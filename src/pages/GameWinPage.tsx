@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { useWallet } from "@/contexts/WalletContext";
 import { MotionCurrencyReveal } from "@/features/game/modules/MotionCurrencyReveal";
 import { loadGameSession } from "@/features/game/modules/gameSession";
 import {
@@ -37,6 +38,7 @@ function isWinPayload(value: unknown): value is MotionWinPayload {
  */
 export function GameWinPage() {
   const location = useLocation();
+  const { addCoins, addDiamonds } = useWallet();
   const payload = useMemo(() => {
     if (isWinPayload(location.state)) return location.state;
     return motionWinPayloadFromPending(loadGameSession()?.pendingMotionResult);
@@ -73,7 +75,10 @@ export function GameWinPage() {
           diamonds={payload.diamonds}
           resultId={payload.resultId}
           onComplete={() => {
-            void resolveMotionWinExitHref(location.search).then((href) => {
+            void resolveMotionWinExitHref(location.search, {
+              addDiamonds,
+              addCoins,
+            }).then((href) => {
               memoryNavigate(href, { replace: true });
             });
           }}

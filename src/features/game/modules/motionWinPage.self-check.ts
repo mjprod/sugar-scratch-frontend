@@ -16,6 +16,7 @@ import {
   motionNowinPayloadFromPending,
   motionWinHref,
   motionWinPayloadFromPending,
+  hrefAfterFinishedMotionHand,
   nextMotionCardId,
   type MotionWinPayload,
 } from "./motionWinPage.ts";
@@ -121,7 +122,26 @@ const session = {
 assert(nextMotionCardId(session) === "m2", "next unfinished motion card");
 assert(
   nextMotionCardId({ ...session, completedMotionIds: ["m1", "m2"] }) === null,
-  "hand done → hub",
+  "hand done → no next motion card",
+);
+const noopWallet = { addDiamonds: () => undefined, addCoins: () => undefined };
+assert(
+  hrefAfterFinishedMotionHand(
+    {
+      phase: "photo_reveal",
+      wonPhotoIds: ["p1"],
+      completedPhotoIds: [],
+    } as unknown as GameSession,
+    noopWallet,
+  ) === "/photo-scratch?card=p1&game=1",
+  "photo wins leave the motion hand for photo scratch",
+);
+assert(
+  hrefAfterFinishedMotionHand(
+    { phase: "done", wonPhotoIds: [] } as unknown as GameSession,
+    noopWallet,
+  ) === Paths.collection,
+  "a finished hand leaves for collection",
 );
 
 const _keepType: MotionWinPayload | null = payload;

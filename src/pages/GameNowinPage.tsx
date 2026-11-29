@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { useWallet } from "@/contexts/WalletContext";
 import {
   MotionCurrencyReveal,
   NOWIN_HERO_LOTTIE_SRC,
@@ -41,6 +42,7 @@ function isNowinPayload(value: unknown): value is MotionNowinPayload {
  */
 export function GameNowinPage() {
   const location = useLocation();
+  const { addCoins, addDiamonds } = useWallet();
   const payload = useMemo(() => {
     if (isNowinPayload(location.state)) return location.state;
     return motionNowinPayloadFromPending(loadGameSession()?.pendingMotionResult);
@@ -78,7 +80,10 @@ export function GameNowinPage() {
           resultId={payload.resultId}
           heroLottieSrc={NOWIN_HERO_LOTTIE_SRC}
           onComplete={() => {
-            void resolveMotionWinExitHref(location.search).then((href) => {
+            void resolveMotionWinExitHref(location.search, {
+              addDiamonds,
+              addCoins,
+            }).then((href) => {
               memoryNavigate(href, { replace: true });
             });
           }}
