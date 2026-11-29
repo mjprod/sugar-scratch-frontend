@@ -5,11 +5,22 @@
  */
 import { Paths } from "../../../routes/Paths";
 import {
+  beginPhotoPhase,
+  clearGameSession,
   clearPendingMotionResult,
   finishMotionHand,
+  finishPhotoHand,
+  gameSessionStorageKey,
   loadGameSession,
+  photoPlayHref,
+  settleDonePhotoHand,
   type GameSession,
 } from "./gameSession";
+
+export type MotionHandExitWallet = {
+  addDiamonds: (amount: number) => void;
+  addCoins?: (amount: number) => void;
+};
 
 export const MOTION_WIN_HOLD_MS = 7000;
 
@@ -88,8 +99,35 @@ export function nextMotionCardId(session: GameSession): string | null {
   );
 }
 
-/** After the win / no-win hold: next motion card, or the pack-fan hub. */
-export async function resolveMotionWinExitHref(search: string): Promise<string> {
+/**
+ * Last motion card is done. Photo wins open photo scratch; a finished hand
+ * banks any unsettled rewards and goes to Collection. Bare `/game` has no hub.
+ */
+export function hrefAfterFinishedMotionHand(
+  session: GameSession | null,
+  wallet: MotionHandExitWallet,
+): string {
+  if (session?.phase === "photo_reveal" && session.wonPhotoIds.length > 0) {
+    const started = beginPhotoPhase() ?? session;
+    return photoPlayHref(started);
+  }
+  // Empty photo_reveal is not "done", and settle no-ops unless it is.
+  if (session?.phase === "photo_reveal") finishPhotoHand();
+  const settled = settleDonePhotoHand(
+    wallet.addDiamonds,
+    wallet.addCoins ?? (() => undefined),
+  );
+  if (!settled && session) {
+    clearGameSession(gameSessionStorageKey(session));
+  }
+  return Paths.collection;
+}
+
+/** After the win / no-win hold: next motion card, or the hand exit above. */
+export async function resolveMotionWinExitHref(
+  search: string,
+  wallet: MotionHandExitWallet,
+): Promise<string> {
   clearPendingMotionResult();
   const session = loadGameSession();
   const nextId = session ? nextMotionCardId(session) : null;
@@ -100,6 +138,6 @@ export async function resolveMotionWinExitHref(search: string): Promise<string> 
     if (!params.get("game")) params.set("game", "1");
     return `${Paths.game}?${params.toString()}`;
   }
-  await finishMotionHand();
-  return Paths.game;
+  const finished = await finishMotionHand();
+  return hrefAfterFinishedMotionHand(finished, wallet);
 }

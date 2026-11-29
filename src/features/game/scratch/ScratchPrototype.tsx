@@ -101,6 +101,7 @@ import {
   themeForMotionCard,
   type GameSession,
 } from "../modules/gameSession";
+import { hrefAfterFinishedMotionHand } from "../modules/motionWinPage";
 import { GameSymbolIcon } from "../modules/GameSymbolIcon";
 import { shouldHalfRateBottomUploads } from "../modules/halfRateBottom";
 import {
@@ -4957,13 +4958,10 @@ export function ScratchPrototype({
     setSelectedCardId("");
     if (gameMode) {
       void finishMotionHand().then((finished) => {
-        if (!finished) {
-          navigateTo("/game");
-          return;
-        }
-        setGameSession(finished);
-        // Return to pack-fan hub for photo reveal / New Game.
-        navigateTo("/game");
+        if (finished) setGameSession(finished);
+        navigateTo(
+          hrefAfterFinishedMotionHand(finished, { addDiamonds, addCoins }),
+        );
       });
       return;
     }
