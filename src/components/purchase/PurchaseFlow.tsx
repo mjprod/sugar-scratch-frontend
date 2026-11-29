@@ -113,6 +113,8 @@ import {
   loadGameSessionForPack,
   activateGameSessionForPack,
   beginPhotoPhase,
+  clearGameSession,
+  finishPhotoHand,
   settleDonePhotoHand,
 } from "@/features/game/modules/gameSession";
 import {
@@ -1371,9 +1373,13 @@ export function PurchaseFlow({
           navigateTo(photoPlayHref(started));
           return;
         }
-        // Finished hand: bank any unsettled rewards once, drop the session so
-        // Collection doesn't keep a stale resume entry, then go to Collection.
-        settleDonePhotoHand(addDiamonds, addCoins);
+        // Nothing left to scratch. An empty photo_reveal is not "done", and
+        // settleDonePhotoHand no-ops unless the phase already is — promote
+        // first so the wallet credit and session drop actually run.
+        if (existing.phase === "photo_reveal") finishPhotoHand();
+        if (!settleDonePhotoHand(addDiamonds, addCoins)) {
+          clearGameSession(readyId);
+        }
         navigateTo(Paths.collection);
         return;
       }
