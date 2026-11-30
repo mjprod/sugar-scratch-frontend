@@ -3228,7 +3228,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   }
 
   const parallaxState = parallaxStateRef.current;
-  const symbolsHuntComplete = hasBodySymbols && revealedSymbols >= huntTotal;
+  const symbolsHuntComplete =
+    hasBodySymbols && huntTotal > 0 && revealedSymbols >= huntTotal;
   const cursorFxPlayWindow =
     entryReady &&
     !introActive &&
@@ -3276,7 +3277,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !gameResult &&
       handSummaryDiamonds == null &&
       topBarPhase !== "center" &&
-      (huntPhase === "hunt" || revealedSymbols >= huntTotal)) ||
+      (huntPhase === "hunt" || symbolsHuntComplete)) ||
     frameSettling;
   const autoScratchLocked =
     introActive ||
