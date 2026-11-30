@@ -137,7 +137,7 @@ import {
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
-  SYMBOL_POINT_COUNT,
+  PHOTO_SYMBOL_POINT_COUNT,
   parseTrackedMesh,
   sampleMeshUvToWorld,
   sampleTrackedMesh,
@@ -326,7 +326,7 @@ type SymbolAudioState = {
 type GameResult = "win" | "lose";
 
 function buildSessionSymbols(): number[] {
-  return buildBodySymbols();
+  return buildBodySymbols("photo");
 }
 
 function isGarmentFullyRevealed(
@@ -889,7 +889,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const marksRef = useRef<ScratchMark[]>([]);
   const bodyMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const revealedPointsRef = useRef<boolean[]>(
-    Array.from({ length: SYMBOL_POINT_COUNT }, () => false),
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
   );
   /** Single shared pulsar — repositioned onto one unfound mark at a time. */
   const huntPulsarRef = useRef<HTMLDivElement | null>(null);
@@ -1044,7 +1044,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     useState<number[]>(buildSessionSymbols);
   const sessionSymbolsRef = useRef(sessionSymbols);
   sessionSymbolsRef.current = sessionSymbols;
-  const [topSymbols, setTopSymbols] = useState(buildTopSymbols);
+  const [topSymbols, setTopSymbols] = useState(() => buildTopSymbols("photo"));
   const topSymbolsRef = useRef(topSymbols);
   topSymbolsRef.current = topSymbols;
   const [dockHidden, setDockHidden] = useState(false);
@@ -1062,10 +1062,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const matchOutcomeRef = useRef<MatchGameOutcome | null>(null);
   const [revealedSymbols, setRevealedSymbols] = useState(0);
   const [bodyRevealed, setBodyRevealed] = useState<boolean[]>(() =>
-    Array.from({ length: SYMBOL_POINT_COUNT }, () => false),
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
   );
   const [bodyFindHits, setBodyFindHits] = useState<boolean[]>(() =>
-    Array.from({ length: SYMBOL_POINT_COUNT }, () => false),
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
   );
   const bodyFindHitsRef = useRef(bodyFindHits);
   bodyFindHitsRef.current = bodyFindHits;
@@ -1390,13 +1390,13 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   function resetMatchRound() {
     clearIntroDockTimer();
-    setTopSymbols(buildTopSymbols());
+    setTopSymbols(buildTopSymbols("photo"));
     setTopBarPhase("center");
     topBarPhaseRef.current = "center";
     setIntroGateActive(false);
     introGateActiveRef.current = false;
     setTopBarRound((n) => n + 1);
-    setSessionSymbols(buildBodySymbols());
+    setSessionSymbols(buildBodySymbols("photo"));
     setMatchOutcome(null);
   }
 
@@ -1418,7 +1418,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     trackedMeshRef.current = mesh;
     trackedSampleRef.current = sampleTrackedMesh(mesh, 0);
     revealedPointsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
+      { length: PHOTO_SYMBOL_POINT_COUNT },
       () => false,
     );
     revealSamplesRef.current = buildRevealSamples(mesh);
@@ -1450,10 +1450,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setRevealedSymbols(0);
     setFrameDiscoveryBatches([]);
     frameDiscoveryKeyRef.current = 0;
-    setBodyRevealed(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
-    setBodyFindHits(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
+    setBodyRevealed(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
+    setBodyFindHits(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
     bodyFindHitsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
+      { length: PHOTO_SYMBOL_POINT_COUNT },
       () => false,
     );
     setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
@@ -1464,7 +1464,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       () => false,
     );
     setFlyingMatches([]);
-    setHasBodySymbols(mesh.symbolPoints?.length === SYMBOL_POINT_COUNT);
+    setHasBodySymbols(mesh.symbolPoints?.length === PHOTO_SYMBOL_POINT_COUNT);
     finishAutoActiveRef.current = false;
     resetGarmentFinale();
     revealedSymbolsRef.current = 0;
@@ -1789,7 +1789,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const autoActive =
         finishAutoActiveRef.current || autoSettings.enabled;
       const huntComplete = hasBodySymbolsRef.current
-        ? revealedSymbolsRef.current >= SYMBOL_POINT_COUNT
+        ? revealedSymbolsRef.current >= PHOTO_SYMBOL_POINT_COUNT
         : true;
       const autoSampleCount = revealSamplesRef.current.length;
       const autoStillScratching =
@@ -1942,7 +1942,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const autoMode = autoScratchRef.current.enabled;
       const canClaim =
         !hasBodySymbolsRef.current ||
-        revealedSymbolsRef.current >= SYMBOL_POINT_COUNT;
+        revealedSymbolsRef.current >= PHOTO_SYMBOL_POINT_COUNT;
       const finaleStart = finaleStartRef.current;
       const finaleTl = finaleTimelineRef.current;
       let finaleHide: boolean | null = null;
@@ -1994,12 +1994,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const stage = stageRef.current;
       if (
         bodyPoints &&
-        bodyPoints.length === SYMBOL_POINT_COUNT &&
+        bodyPoints.length === PHOTO_SYMBOL_POINT_COUNT &&
         sample &&
         stage
       ) {
         const frontCam = fgRenderer.getFrontPresentCamera();
-        for (let index = 0; index < SYMBOL_POINT_COUNT; index += 1) {
+        for (let index = 0; index < PHOTO_SYMBOL_POINT_COUNT; index += 1) {
           const marker = bodyMarkerRefs.current[index];
           if (!marker) continue;
           const revealed = revealedPointsRef.current[index];
@@ -2021,7 +2021,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         // obvious surface to scratch, or is down to the last few.
         const nowMs = performance.now();
         const remainingSymbols =
-          SYMBOL_POINT_COUNT - revealedSymbolsRef.current;
+          PHOTO_SYMBOL_POINT_COUNT - revealedSymbolsRef.current;
         const pulsarEligible =
           hasBodySymbolsRef.current &&
           topBarPhaseRef.current === "docked" &&
@@ -2304,7 +2304,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     );
 
     const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    if (bodyPoints && bodyPoints.length === SYMBOL_POINT_COUNT) {
+    if (bodyPoints && bodyPoints.length === PHOTO_SYMBOL_POINT_COUNT) {
       const newlyRevealed: number[] = [];
       const revealedBefore = revealedPointsRef.current.slice();
       const renderer = fgRendererRef.current;
@@ -2354,7 +2354,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         pushFrameDiscoveryBatch(newlyRevealed, nextSymbolCount);
         spawnBodyMatchFlights(newlyRevealed);
         if (
-          nextSymbolCount >= SYMBOL_POINT_COUNT &&
+          nextSymbolCount >= PHOTO_SYMBOL_POINT_COUNT &&
           !startGarmentFinale(newlyRevealed) &&
           !isProductPhotoScratch()
         ) {
@@ -2365,7 +2365,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
     const canClaim =
       !hasBodySymbolsRef.current ||
-      revealedSymbolsRef.current >= SYMBOL_POINT_COUNT;
+      revealedSymbolsRef.current >= PHOTO_SYMBOL_POINT_COUNT;
     if (
       canClaim &&
       finaleStartRef.current === null &&
@@ -2640,7 +2640,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !shouldExplodeGarment({
         useBodySymbols: hasBodySymbolsRef.current,
         found: revealedSymbolsRef.current,
-        total: SYMBOL_POINT_COUNT,
+        total: PHOTO_SYMBOL_POINT_COUNT,
         alreadyStarted:
           finaleStartRef.current !== null || garmentExplodedRef.current,
         packRevealBlocked:
@@ -2779,7 +2779,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
     if (
       hasBodySymbolsRef.current &&
-      revealedSymbolsRef.current < SYMBOL_POINT_COUNT
+      revealedSymbolsRef.current < PHOTO_SYMBOL_POINT_COUNT
     ) {
       return;
     }
@@ -2996,7 +2996,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     fgRendererRef.current?.clearScratch();
     setScratchCount(0);
     revealedPointsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
+      { length: PHOTO_SYMBOL_POINT_COUNT },
       () => false,
     );
     revealedRef.current = new Array(revealSamplesRef.current.length).fill(
@@ -3012,10 +3012,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setRevealedSymbols(0);
     setFrameDiscoveryBatches([]);
     frameDiscoveryKeyRef.current = 0;
-    setBodyRevealed(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
-    setBodyFindHits(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
+    setBodyRevealed(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
+    setBodyFindHits(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
     bodyFindHitsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
+      { length: PHOTO_SYMBOL_POINT_COUNT },
       () => false,
     );
     setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
@@ -3209,7 +3209,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   const parallaxState = parallaxStateRef.current;
   const symbolsHuntComplete =
-    hasBodySymbols && revealedSymbols >= SYMBOL_POINT_COUNT;
+    hasBodySymbols && revealedSymbols >= PHOTO_SYMBOL_POINT_COUNT;
   const cursorFxPlayWindow =
     entryReady &&
     !introActive &&
@@ -3239,7 +3239,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !gameResult,
     topBarPhase,
     found: revealedSymbols,
-    total: SYMBOL_POINT_COUNT,
+    total: PHOTO_SYMBOL_POINT_COUNT,
   });
   const photoOutcome = resolveScratchOutcome({
     scratchCompleted: photoResult != null,
@@ -3257,7 +3257,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !gameResult &&
       handSummaryDiamonds == null &&
       topBarPhase !== "center" &&
-      (huntPhase === "hunt" || revealedSymbols >= SYMBOL_POINT_COUNT)) ||
+      (huntPhase === "hunt" || revealedSymbols >= PHOTO_SYMBOL_POINT_COUNT)) ||
     frameSettling;
   const autoScratchLocked =
     introActive ||
@@ -3549,7 +3549,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             <span className="photo-scratch-count">Marks: {scratchCount}</span>
             {hasBodySymbols ? (
               <span className="photo-scratch-count">
-                Symbols: {revealedSymbols}/{SYMBOL_POINT_COUNT}
+                Symbols: {revealedSymbols}/{PHOTO_SYMBOL_POINT_COUNT}
               </span>
             ) : null}
             {playlist.length > 0 ? (
@@ -3884,7 +3884,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           <ScratchFrameProgress
             active={frameProgressActive}
             found={revealedSymbols}
-            total={SYMBOL_POINT_COUNT}
+            total={PHOTO_SYMBOL_POINT_COUNT}
             batches={frameDiscoveryBatches}
             settling={frameSettling}
           />
