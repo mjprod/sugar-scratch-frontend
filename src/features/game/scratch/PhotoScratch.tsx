@@ -81,6 +81,7 @@ import {
   applyBodyFindHits,
   buildBodySymbols,
   buildTopSymbols,
+  photoHuntSymbolCount,
   claimNextTopSlot,
   loadSymbolTypes,
   matchedTopSlots,
@@ -1087,6 +1088,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   );
   const matchFlightIdRef = useRef(0);
   const [hasBodySymbols, setHasBodySymbols] = useState(false);
+  /** Points on the loaded mesh that this round actually hunts. 0 = no hunt. */
+  const [huntTotal, setHuntTotal] = useState(0);
+  const huntTotalRef = useRef(0);
   const [soundEnabled, setSoundEnabled] = useState(loadSoundEnabled);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
@@ -1256,6 +1260,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }
 
+  function photoHuntComplete(found: number) {
+    const total = huntTotalRef.current;
+    return total > 0 && found >= total;
+  }
+
   function isBodyScratchLocked() {
     // Garment finale owns the stage — a finger still down must not paint.
     if (finaleStartRef.current !== null || garmentExplodedRef.current) {
@@ -1396,7 +1405,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setIntroGateActive(false);
     introGateActiveRef.current = false;
     setTopBarRound((n) => n + 1);
-    setSessionSymbols(buildBodySymbols("photo"));
+    const symbols = buildBodySymbols(
+      "photo",
+      huntTotalRef.current > 0
+        ? huntTotalRef.current
+        : PHOTO_SYMBOL_POINT_COUNT,
+    );
+    sessionSymbolsRef.current = symbols;
+    setSessionSymbols(symbols);
     setMatchOutcome(null);
   }
 
@@ -1439,6 +1455,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     autoPathProgressRef.current = 0;
     claimedRef.current = false;
     setClaimed(false);
+    const huntCount = photoHuntSymbolCount(mesh.symbolPoints?.length ?? 0);
+    huntTotalRef.current = huntCount;
+    setHuntTotal(huntCount);
+    hasBodySymbolsRef.current = huntCount > 0;
     resetGameOutcome();
     resetMatchRound();
     if (opts?.resumeHand) {
@@ -1464,7 +1484,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       () => false,
     );
     setFlyingMatches([]);
-    setHasBodySymbols(mesh.symbolPoints?.length === PHOTO_SYMBOL_POINT_COUNT);
+    setHasBodySymbols(huntCount > 0);
     finishAutoActiveRef.current = false;
     resetGarmentFinale();
     revealedSymbolsRef.current = 0;
@@ -1789,7 +1809,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const autoActive =
         finishAutoActiveRef.current || autoSettings.enabled;
       const huntComplete = hasBodySymbolsRef.current
-        ? revealedSymbolsRef.current >= PHOTO_SYMBOL_POINT_COUNT
+        ? photoHuntComplete(revealedSymbolsRef.current)
         : true;
       const autoSampleCount = revealSamplesRef.current.length;
       const autoStillScratching =
@@ -1942,7 +1962,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const autoMode = autoScratchRef.current.enabled;
       const canClaim =
         !hasBodySymbolsRef.current ||
-        revealedSymbolsRef.current >= PHOTO_SYMBOL_POINT_COUNT;
+        photoHuntComplete(revealedSymbolsRef.current);
       const finaleStart = finaleStartRef.current;
       const finaleTl = finaleTimelineRef.current;
       let finaleHide: boolean | null = null;
@@ -1994,12 +2014,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const stage = stageRef.current;
       if (
         bodyPoints &&
-        bodyPoints.length === PHOTO_SYMBOL_POINT_COUNT &&
+        photoHuntSymbolCount(bodyPoints.length) > 0 &&
         sample &&
         stage
       ) {
         const frontCam = fgRenderer.getFrontPresentCamera();
-        for (let index = 0; index < PHOTO_SYMBOL_POINT_COUNT; index += 1) {
+        for (let index = 0; index < bodyPoints.length; index += 1) {
           const marker = bodyMarkerRefs.current[index];
           if (!marker) continue;
           const revealed = revealedPointsRef.current[index];
@@ -2021,7 +2041,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         // obvious surface to scratch, or is down to the last few.
         const nowMs = performance.now();
         const remainingSymbols =
-          PHOTO_SYMBOL_POINT_COUNT - revealedSymbolsRef.current;
+          bodyPoints.length - revealedSymbolsRef.current;
         const pulsarEligible =
           hasBodySymbolsRef.current &&
           topBarPhaseRef.current === "docked" &&
@@ -2304,7 +2324,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     );
 
     const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    if (bodyPoints && bodyPoints.length === PHOTO_SYMBOL_POINT_COUNT) {
+    if (bodyPoints && photoHuntSymbolCount(bodyPoints.length) > 0) {
       const newlyRevealed: number[] = [];
       const revealedBefore = revealedPointsRef.current.slice();
       const renderer = fgRendererRef.current;
@@ -2354,7 +2374,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         pushFrameDiscoveryBatch(newlyRevealed, nextSymbolCount);
         spawnBodyMatchFlights(newlyRevealed);
         if (
-          nextSymbolCount >= PHOTO_SYMBOL_POINT_COUNT &&
+          nextSymbolCount >= bodyPoints.length &&
           !startGarmentFinale(newlyRevealed) &&
           !isProductPhotoScratch()
         ) {
@@ -2365,7 +2385,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
     const canClaim =
       !hasBodySymbolsRef.current ||
-      revealedSymbolsRef.current >= PHOTO_SYMBOL_POINT_COUNT;
+      photoHuntComplete(revealedSymbolsRef.current);
     if (
       canClaim &&
       finaleStartRef.current === null &&
@@ -2640,7 +2660,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !shouldExplodeGarment({
         useBodySymbols: hasBodySymbolsRef.current,
         found: revealedSymbolsRef.current,
-        total: PHOTO_SYMBOL_POINT_COUNT,
+        total: huntTotalRef.current,
         alreadyStarted:
           finaleStartRef.current !== null || garmentExplodedRef.current,
         packRevealBlocked:
@@ -2779,7 +2799,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
     if (
       hasBodySymbolsRef.current &&
-      revealedSymbolsRef.current < PHOTO_SYMBOL_POINT_COUNT
+      !photoHuntComplete(revealedSymbolsRef.current)
     ) {
       return;
     }
@@ -3208,8 +3228,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   }
 
   const parallaxState = parallaxStateRef.current;
-  const symbolsHuntComplete =
-    hasBodySymbols && revealedSymbols >= PHOTO_SYMBOL_POINT_COUNT;
+  const symbolsHuntComplete = hasBodySymbols && revealedSymbols >= huntTotal;
   const cursorFxPlayWindow =
     entryReady &&
     !introActive &&
@@ -3239,7 +3258,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !gameResult,
     topBarPhase,
     found: revealedSymbols,
-    total: PHOTO_SYMBOL_POINT_COUNT,
+    total: huntTotal,
   });
   const photoOutcome = resolveScratchOutcome({
     scratchCompleted: photoResult != null,
@@ -3257,7 +3276,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !gameResult &&
       handSummaryDiamonds == null &&
       topBarPhase !== "center" &&
-      (huntPhase === "hunt" || revealedSymbols >= PHOTO_SYMBOL_POINT_COUNT)) ||
+      (huntPhase === "hunt" || revealedSymbols >= huntTotal)) ||
     frameSettling;
   const autoScratchLocked =
     introActive ||
@@ -3549,7 +3568,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             <span className="photo-scratch-count">Marks: {scratchCount}</span>
             {hasBodySymbols ? (
               <span className="photo-scratch-count">
-                Symbols: {revealedSymbols}/{PHOTO_SYMBOL_POINT_COUNT}
+                Symbols: {revealedSymbols}/{huntTotal}
               </span>
             ) : null}
             {playlist.length > 0 ? (
@@ -3884,7 +3903,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           <ScratchFrameProgress
             active={frameProgressActive}
             found={revealedSymbols}
-            total={PHOTO_SYMBOL_POINT_COUNT}
+            total={huntTotal}
             batches={frameDiscoveryBatches}
             settling={frameSettling}
           />
