@@ -1,0 +1,147 @@
+/*
+ * Design layer for .mcp-photo-cell: sits above the background photo and
+ * below the transparent top layer. Everything is sized in cqw so it scales
+ * with the cell width (reference artwork is 504px wide).
+ */
+.mcp-photo-design {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  border-radius: 4px;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: "Bebas Neue", "Oswald", "Anton", "Arial Narrow", Impact,
+    sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+/* Same state filters as .mcp-photo-img so the layer greys out with the photo. */
+.mcp-photo-cell.is-locked .mcp-photo-design {
+  filter: blur(1.5px) grayscale(0.35) brightness(0.55);
+  opacity: 0.4;
+}
+
+.mcp-photo-cell.is-unplayed .mcp-photo-design {
+  filter: grayscale(1);
+}
+
+/* Diagonal panel: pink edge (::before) under dark marble fill (::after). */
+.mcp-photo-design::before,
+.mcp-photo-design::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.mcp-photo-design::before {
+  background: #ff0066a3;
+  clip-path: polygon(0 0, 90% 0, 5% 100%, 0 100%);
+  animation: mcp-photo-design-edge-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  filter: drop-shadow(0 0 3cqw #ff2d8a);
+}
+
+.mcp-photo-design::after {
+  background:
+    radial-gradient(60% 40% at 20% 15%, rgba(255, 255, 255, 0.07), transparent),
+    repeating-linear-gradient(
+      118deg,
+      transparent 0 9cqw,
+      rgba(255, 255, 255, 0.05) 9cqw 9.4cqw
+    ),
+    linear-gradient(160deg, #101014, #030304);
+  clip-path: polygon(0 0, 63% 0, 4% 100%, 0 100%);
+  transform: translateX(-2.3cqw);
+  animation: mcp-photo-design-slide-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mcp-photo-design-edge-in {
+  from {
+    clip-path: polygon(0 0, 60% 0, -5% 100%, 0 100%);
+  }
+
+  to {
+    clip-path: polygon(0 0, 90% 0, 5% 100%, 0 100%);
+  }
+}
+
+@keyframes mcp-photo-design-slide-in {
+  from {
+    transform: translateX(-90.3cqw);
+  }
+
+  to {
+    transform: translateX(-2.3cqw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-photo-design::before,
+  .mcp-photo-design::after {
+    animation: none;
+  }
+}
+
+.mcp-photo-design__rule {
+  position: absolute;
+  left: 3.5cqw;
+  width: 40cqw;
+  height: 0.8cqw;
+  background: #ff2d8a;
+  z-index: 1;
+}
+
+.mcp-photo-design__code {
+  position: absolute;
+  top: 12%;
+  left: 3.5cqw;
+  z-index: 1;
+  margin: 0;
+  font-size: 9.5cqw;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #fff4e6;
+}
+
+.mcp-photo-design__name {
+  position: absolute;
+  top: 21%;
+  left: 3.5cqw;
+  z-index: 1;
+  margin: 0;
+  font-size: 9cqw;
+  line-height: 1.02;
+  color: #fff4e6;
+}
+
+.mcp-photo-design__name span {
+  display: block;
+}
+
+.mcp-photo-design__pills {
+  position: absolute;
+  top: 29%;
+  left: 3.5cqw;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2.4cqw;
+}
+
+/* Same glass pill as .mcp-photo-lock-banner (LockStatusBanner). */
+.mcp-photo-design__pill {
+  padding: 4px 10px;
+  border-radius: 30px;
+  background: rgba(0, 0, 0, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  font-size: 4.2cqw;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.2px;
+  color: #fff;
+}

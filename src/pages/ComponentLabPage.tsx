@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Play } from "lucide-react";
 import { McpPhotoPlayCta } from "@/components/creator/McpPhotoPlayCta";
+import {
+  MCP_PHOTO_CELL_STATES,
+  McpPhotoCell,
+  type McpPhotoCellState,
+} from "@/components/creator/McpPhotoCell";
 import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import {
   LockStatusBanner,
@@ -123,6 +128,13 @@ export function ComponentLabPage() {
   const [sliderCtaVariant, setSliderCtaVariant] =
     useState<LabCssCtaVariant>("default");
   const [dangerCtaDisabled, setDangerCtaDisabled] = useState(false);
+  const [photoCellLayers, setPhotoCellLayers] = useState({
+    background: "",
+    top: "",
+  });
+  const [photoCellDesign, setPhotoCellDesign] = useState(true);
+  const [photoCellState, setPhotoCellState] =
+    useState<McpPhotoCellState>("is-unplayed has-price-cta");
   const [packCurrency, setPackCurrency] =
     useState<CurrencyPackCurrency>("diamonds");
   const [packBadge, setPackBadge] = useState<StoreBadge | "none">("Best Value");
@@ -213,6 +225,19 @@ export function ComponentLabPage() {
         if (cancelled) return;
         const photo = photos[0];
         if (!photo) return;
+        const juliana =
+          photos.find(
+            (entry) =>
+              entry.model_id === "julianaval" &&
+              entry.background?.trim() &&
+              (entry.clothes?.trim() || entry.bikini?.trim()),
+          ) ?? photos.find((entry) => entry.model_id === "julianaval");
+        if (juliana) {
+          setPhotoCellLayers({
+            background: juliana.background?.trim() || "",
+            top: juliana.clothes?.trim() || juliana.bikini?.trim() || "",
+          });
+        }
         const background = photo.background?.trim() || "";
         const topLayer = photo.clothes?.trim() || photo.bikini?.trim() || "";
         if (background) setStaticBackgroundUrl(background);
@@ -506,6 +531,79 @@ export function ComponentLabPage() {
                 onBuy={() => undefined}
               />
             )}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold">Photo cell</h2>
+              <p className="mt-1 text-[12px] text-ink-tertiary">
+                <code className="text-ink-secondary">.mcp-photo-cell</code>{" "}
+                from the creator photo grid — pick a state class combo.
+              </p>
+            </div>
+            <label className="flex flex-col gap-1 text-[11px] font-medium tracking-[0.08em] text-ink-tertiary uppercase">
+              State
+              <select
+                value={photoCellState}
+                onChange={(event) =>
+                  setPhotoCellState(event.target.value as McpPhotoCellState)
+                }
+                className="min-w-[8.5rem] rounded-lg border border-line bg-surface-muted px-2.5 py-1.5 text-[12px] font-medium tracking-normal text-ink normal-case"
+              >
+                {(Object.keys(MCP_PHOTO_CELL_STATES) as McpPhotoCellState[]).map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-medium tracking-[0.08em] text-ink-tertiary uppercase">
+              Theme
+              <select
+                value={motionTheme}
+                onChange={(event) =>
+                  setMotionTheme(event.target.value as MotionCardTheme)
+                }
+                className="min-w-[6.5rem] rounded-lg border border-line bg-surface-muted px-2.5 py-1.5 text-[12px] font-medium tracking-normal text-ink capitalize"
+              >
+                {MOTION_CARD_THEMES.map((theme) => (
+                  <option key={theme} value={theme}>
+                    {theme}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-end gap-2 pb-2 text-[12px] text-ink-secondary">
+              <input
+                type="checkbox"
+                checked={photoCellDesign}
+                onChange={(event) => setPhotoCellDesign(event.target.checked)}
+              />
+              Design layer
+            </label>
+          </div>
+          <div className="mt-6 grid place-items-center rounded-xl bg-[oklch(0.12_0_0)] px-6 py-12">
+            <div className="w-[218px]">
+              <McpPhotoCell
+                key={photoCellState}
+                state={photoCellState}
+                src={photoCellLayers.background || figmaPoster}
+                topSrc={photoCellLayers.top}
+                design={
+                  photoCellDesign
+                    ? {
+                        code: "SNOS-016",
+                        name: holderPreview?.name ?? "Juliana",
+                        tag: motionTheme,
+                      }
+                    : undefined
+                }
+              />
+            </div>
           </div>
         </section>
 
