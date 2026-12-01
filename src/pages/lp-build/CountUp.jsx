@@ -389,6 +389,7 @@ export default function CountUp({
               return (
                 <span
                   key={index}
+                  data-place={slot.place}
                   ref={node => {
                     slotRefs.current[index] = node;
                   }}
@@ -398,6 +399,8 @@ export default function CountUp({
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
+                      alignItems: 'center',
+                      width: '1ch',
                       transform: `translateY(${-CELL}em)`
                     }}
                   >

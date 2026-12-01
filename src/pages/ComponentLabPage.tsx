@@ -40,6 +40,8 @@ import {
   PhotoGateway,
   type PhotoGatewayCard,
 } from "@/components/photo-gateway/PhotoGateway";
+import { PhotoCountdown } from "@/components/photo-countdown/PhotoCountdown";
+import { PhotoPopNumber } from "@/components/photo-pop-number/PhotoPopNumber";
 import "@/components/pack-preview/PackPreview.css";
 import {
   CoinPackCard,
@@ -85,6 +87,9 @@ const MOTION_STATES: Array<[MotionCardState, string]> = [
  * No app chrome — we build pieces here one at a time.
  */
 export function ComponentLabPage() {
+  const [countdownKey, setCountdownKey] = useState(0);
+  const [lastPopNumber, setLastPopNumber] = useState<number | null>(null);
+  const [pinPopPreview, setPinPopPreview] = useState(false);
   const [lockStatus, setLockStatus] = useState<LockStatus>("unlocked");
   const [motionState, setMotionState] =
     useState<MotionCardState>("locked-unselected");
@@ -311,6 +316,76 @@ export function ComponentLabPage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold">photoCountdown</h2>
+              <p className="mt-1 text-[12px] text-ink-tertiary">
+                <code className="text-ink-secondary">PhotoCountdown</code> ·{" "}
+                <code className="text-ink-secondary">
+                  lottieCircleCountdownLoop.lottie
+                </code>{" "}
+                +{" "}
+                <code className="text-ink-secondary">
+                  lottieCircleCountdownText.lottie
+                </code>
+                .
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCountdownKey((key) => key + 1)}
+                className="rounded-full bg-surface-muted px-3 py-1 text-[12px] font-medium text-ink-secondary transition hover:text-ink"
+              >
+                Replay
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-6 grid place-items-center rounded-xl bg-[oklch(0.08_0_0)] px-6 py-12">
+            <PhotoCountdown key={countdownKey} />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold">photoPopNumber</h2>
+              <p className="mt-1 text-[12px] text-ink-tertiary">
+                <code className="text-ink-secondary">PhotoPopNumber</code> · push
+                to pop a random number between 100 and 100,000 above the button.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPinPopPreview((value) => !value)}
+                className={[
+                  "rounded-full px-3 py-1 text-[12px] font-medium transition",
+                  pinPopPreview
+                    ? "bg-white text-black"
+                    : "bg-surface-muted text-ink-secondary hover:text-ink",
+                ].join(" ")}
+              >
+                {pinPopPreview ? "Pinned: On" : "Pinned: Off"}
+              </button>
+              {lastPopNumber !== null ? (
+                <span className="rounded-full bg-surface-muted px-3 py-1 text-[12px] font-medium tabular-nums text-ink-secondary">
+                  Last: {lastPopNumber.toLocaleString()}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="mt-6 grid place-items-center rounded-xl bg-[#F8CE9B] px-6 py-12">
+            <PhotoPopNumber
+              previewValue={pinPopPreview ? (lastPopNumber ?? 100_000) : null}
+              onPop={setLastPopNumber}
+            />
+          </div>
+        </section>
+
         <section className="rounded-2xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
