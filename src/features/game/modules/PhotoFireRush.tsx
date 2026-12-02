@@ -9,7 +9,7 @@ type PhotoFireRushProps = {
 };
 
 /**
- * Top HUD after Ready→Go: 5 → 4 → 3 → 2 → 1.
+ * Top HUD after Ready→Go: 5 → 4 → 3 → 2 → 1, then unmounts via onExpire.
  * pointer-events none — does not block scratching.
  */
 export function PhotoFireRush({
@@ -25,24 +25,31 @@ export function PhotoFireRush({
   useEffect(() => {
     finishedRef.current = false;
     setLeft(start);
-    let current = start;
+    const startedAt = performance.now();
+    const totalMs = start * 1000;
+
+    const finish = () => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      setLeft(0);
+      onExpireRef.current();
+    };
 
     const intervalId = window.setInterval(() => {
-      current -= 1;
-      if (current <= 0) {
+      const remainingMs = totalMs - (performance.now() - startedAt);
+      if (remainingMs <= 0) {
         window.clearInterval(intervalId);
-        if (!finishedRef.current) {
-          finishedRef.current = true;
-          setLeft(0);
-          onExpireRef.current();
-        }
+        finish();
         return;
       }
-      setLeft(current);
-    }, 1000);
+      setLeft(Math.max(1, Math.ceil(remainingMs / 1000)));
+    }, 100);
+
+    const expireId = window.setTimeout(finish, totalMs);
 
     return () => {
       window.clearInterval(intervalId);
+      window.clearTimeout(expireId);
     };
   }, [start]);
 

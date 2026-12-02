@@ -1095,6 +1095,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
    */
   const [fireRushToken, setFireRushToken] = useState<number | null>(null);
   const fireRushStartedAtRef = useRef(0);
+  const fireRushHideTimerRef = useRef<number | null>(null);
   const [fireModeEarned, setFireModeEarned] = useState(false);
   const fireModeEarnedRef = useRef(false);
   const fireModeMissedRef = useRef(false);
@@ -1291,7 +1292,15 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setIntroGateActive(true);
   }
 
+  function clearFireRushHideTimer() {
+    if (fireRushHideTimerRef.current != null) {
+      window.clearTimeout(fireRushHideTimerRef.current);
+      fireRushHideTimerRef.current = null;
+    }
+  }
+
   function clearFireModeState() {
+    clearFireRushHideTimer();
     fireRushStartedAtRef.current = 0;
     fireModeEarnedRef.current = false;
     fireModeMissedRef.current = false;
@@ -1300,19 +1309,26 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   }
 
   function beginFireRush() {
+    clearFireRushHideTimer();
     fireModeEarnedRef.current = false;
     fireModeMissedRef.current = false;
     setFireModeEarned(false);
     fireRushStartedAtRef.current = performance.now();
     setFireRushToken((token) => (token ?? 0) + 1);
+    // Hard hide so the 5→1 HUD cannot linger after the window.
+    fireRushHideTimerRef.current = window.setTimeout(() => {
+      fireRushHideTimerRef.current = null;
+      expireFireRush();
+    }, FIRE_MODE_WINDOW_S * 1000);
   }
 
   const expireFireRush = useCallback(() => {
-    // 5→1 done. If garment isn't 100% yet, fire is no longer possible.
+    clearFireRushHideTimer();
+    // 5→1 done — always tear down the counter HUD.
+    setFireRushToken(null);
     if (!fireModeEarnedRef.current) {
       fireModeMissedRef.current = true;
     }
-    setFireRushToken(null);
   }, []);
 
   /**
@@ -1332,6 +1348,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
     fireModeEarnedRef.current = true;
     setFireModeEarned(true);
+    // Race won — drop the 5→1 HUD immediately.
+    clearFireRushHideTimer();
+    setFireRushToken(null);
   }
 
   function markScratchClaimed() {
