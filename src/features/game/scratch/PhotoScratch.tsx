@@ -15,10 +15,6 @@ import {
   subscribeGameAudioPrefs,
 } from "@/services/gameAudioPrefs";
 import {
-  getScratchZoomEnabled,
-  syncScratchZoomDataset,
-} from "@/services/scratchZoomPref";
-import {
   scratchHandAlreadyIssued,
   startScratchHand,
 } from "@/services/scratchCoinReward";
@@ -70,6 +66,8 @@ import { PhotoHandSummary } from "../modules/PhotoHandSummary";
 import { PhotoDiamondReveal } from "../modules/PhotoDiamondReveal";
 import { NoMatchOutcome } from "../modules/NoMatchOutcome";
 import { gameReturnHrefFromSearch } from "@/shared/navigation/collectionReturn";
+import { PhotoCountdown } from "@/components/photo-countdown/PhotoCountdown";
+import { PhotoReadyGo } from "../modules/PhotoReadyGo";
 import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import {
@@ -252,6 +250,9 @@ const FULL_REVEAL_MANUAL_THRESHOLD = 0.7;
 const AUTO_FINISH_REVEAL_FRACTION = 0.9;
 const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
+/** After scratch: PhotoCountdown window to tap color sets. */
+const BUBBLE_COLLECT_TIMER_S = 15;
+const BUBBLE_COLLECT_TIMER_SIZE_PX = 128;
 const FOREGROUND_CHROMA = false;
 // Room bg needs extra overscan beyond PRESENT_ZOOM so tilt + finger parallax
 // never reveals the stage letterboxing.
@@ -273,7 +274,7 @@ const IDLE_SWAY_PERIOD_MS = 4200;
 const IDLE_SWAY_EASE = 0.04;
 // Softly ease girl cam toward lock (center) / unlock — no hard snap.
 const GIRL_CAM_EASE = 0.085;
-// Room blur/zoom ease slower than girl lock; keep blur subtle.
+// Room blur eases slower than the girl lock; keep blur subtle.
 const BG_FX_EASE = 0.035;
 const BG_BLUR_PX = 7;
 const BG_BRIGHTNESS_DIM = 0.8;
@@ -985,9 +986,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const [ready, setReady] = useState(false);
   useMarkPageReady(ready || loadError != null);
   useEffect(() => {
-    syncScratchZoomDataset(getScratchZoomEnabled("photo"));
-  }, []);
-  useEffect(() => {
     if (!PHOTO_CURSOR_FX.fairyDust) return;
     let cancelled = false;
     void loadLottieUrlSource(COIN_LOTTIE_SRC, "Diamond Coin.lottie")
@@ -1076,6 +1074,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const [introGateActive, setIntroGateActive] = useState(false);
   const introGateActiveRef = useRef(introGateActive);
   introGateActiveRef.current = introGateActive;
+  /** Bumps to remount Ready→Go per card / replay. */
+  const [readyGoToken, setReadyGoToken] = useState(0);
+  const readyGoTokenRef = useRef(0);
+  /** POP COINS countdown while color bubbles are collectible. */
+  const [bubbleCollectTimer, setBubbleCollectTimer] = useState<{
+    token: number;
+  } | null>(null);
+  const bubbleCollectArmedRef = useRef(false);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
   );
@@ -1257,14 +1263,67 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       return true;
     }
     if (!entryReadyRef.current) return true;
+    if (introGateActiveRef.current) return true;
     if (introActiveRef.current) return true;
     return false;
   }
+
+  function beginReadyGoCountdown() {
+    readyGoTokenRef.current += 1;
+    setReadyGoToken(readyGoTokenRef.current);
+    introGateActiveRef.current = true;
+    setIntroGateActive(true);
+  }
+
+  const finishReadyGoCountdown = useCallback(() => {
+    if (!introGateActiveRef.current) return;
+    introGateActiveRef.current = false;
+    setIntroGateActive(false);
+  }, []);
+
+  /** Time’s up: forfeit every unfinished color set, then resolve the card. */
+  const expireBubbleCollectTimer = useCallback(() => {
+    setBubbleCollectTimer(null);
+    if (gameResultPendingRef.current !== null) return;
+    if (scratchCompletionHandledRef.current) return;
+    const body = sessionSymbolsRef.current;
+    const colors = matchBubbleColorsRef.current;
+    const sequence = colorSequenceRef.current;
+    const lost = lostColorSets(
+      body,
+      colors,
+      poppedBubblesRef.current,
+      sequence.done,
+    );
+    let popped = poppedBubblesRef.current.slice();
+    for (const typeId of colors.keys()) {
+      if (sequence.done.includes(typeId) || lost.has(typeId)) continue;
+      popped = popEntireColorSet(body, popped, typeId);
+    }
+    poppedBubblesRef.current = popped;
+    setPoppedBubbles(popped);
+    if (sequence.typeId !== null && !sequence.done.includes(sequence.typeId)) {
+      const clicked = unclickColorSet(
+        body,
+        clickedBubblesRef.current,
+        sequence.typeId,
+      );
+      clickedBubblesRef.current = clicked;
+      setClickedBubbles(clicked);
+    }
+    const cleared = clearInProgressSequence(sequence);
+    colorSequenceRef.current = cleared;
+    setColorSequence(cleared);
+    comboStreakRef.current = 0;
+    tryResolveGameRef.current();
+  }, []);
 
   function onMatchEntryTap() {
     unlockCountdownSound();
     unlockMotionScratchBgm();
     setEntryReady(true);
+    entryReadyRef.current = true;
+    beginReadyGoCountdown();
   }
 
   function armIntroForEntry(entry: PhotoScratchCardEntry | undefined) {
@@ -1411,6 +1470,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     comboStreakRef.current = 0;
     lastRightSoundRef.current = null;
     lastWrongSoundRef.current = null;
+    bubbleCollectArmedRef.current = false;
+    setBubbleCollectTimer(null);
     setMatchOutcome(null);
   }
 
@@ -2624,10 +2685,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     resetScratches();
     setCardFlowState("ready");
     cardFlowStateRef.current = "ready";
-    if (opts?.resumeHand) {
-      setIntroGateActive(false);
-      introGateActiveRef.current = false;
-    }
+    // Hold the gate closed until the next card assets land, then re-arm ready/go.
+    setIntroGateActive(false);
+    introGateActiveRef.current = false;
+    void opts;
   }
 
   function loadNextPackCard(nextCard: PhotoScratchCardEntry) {
@@ -2649,6 +2710,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       .then(() => {
         armIntroForEntry(nextCard);
         cardTransitionRef.current = false;
+        if (entryReadyRef.current) beginReadyGoCountdown();
       })
       .catch((error) => {
         cardTransitionRef.current = false;
@@ -2792,6 +2854,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     armIntroForEntry(pending.entry);
   }, [entryReady]);
 
+  // Audio already unlocked (no Tap to play): start ready/go once the card is on stage.
+  useEffect(() => {
+    if (!entryReady || !ready || loadError) return;
+    if (introGateActiveRef.current) return;
+    if (readyGoTokenRef.current > 0) return;
+    beginReadyGoCountdown();
+  }, [entryReady, ready, loadError]);
+
   // Android/iOS block unmuted autoplay after refresh or async mount — kick
   // playback with a muted fallback so the intro still runs.
   //
@@ -2873,28 +2943,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }, [autoScratch]);
 
-  function applyPhotoScratchZoom(clientX: number, clientY: number, zoomIn: boolean) {
-    if (!getScratchZoomEnabled("photo")) return;
-    const stage = stageRef.current;
-    const canvas = fgCanvasRef.current;
-    if (!stage || !canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      stage.style.setProperty(
-        "--scratch-zoom-x",
-        `${((clientX - rect.left) / rect.width) * 100}%`,
-      );
-      stage.style.setProperty(
-        "--scratch-zoom-y",
-        `${((clientY - rect.top) / rect.height) * 100}%`,
-      );
-    }
-    stage.style.setProperty(
-      "--scratch-zoom-duration",
-      zoomIn ? "1000ms" : "600ms",
-    );
-  }
-
   function trackFingerParallax(clientX: number, clientY: number) {
     const last = lastPointerRef.current;
     lastPointerRef.current = { x: clientX, y: clientY };
@@ -2921,7 +2969,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setIsScratching(true);
     lastScratchWorldRef.current = null;
     lastPointerRef.current = { x: clientX, y: clientY };
-    applyPhotoScratchZoom(clientX, clientY, true);
     addScratch(clientX, clientY);
   }
 
@@ -2935,8 +2982,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   function onPointerUp() {
     // Idle window starts when the finger lifts, so holding still mid-stroke
     // doesn't make the hint appear the instant they let go.
-    const last = lastPointerRef.current;
-    if (last) applyPhotoScratchZoom(last.x, last.y, false);
     huntHintActivityAtRef.current = performance.now();
     endScratchSoundStroke();
     resetStrokeFresh();
@@ -3109,10 +3154,51 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   ).size;
   const setsLeft =
     matchBubbleColors.size - colorSequence.done.length - lostSetCount;
+  const showBubbleCollectTimer =
+    claimed &&
+    matchBubbleColors.size > 0 &&
+    setsLeft > 0 &&
+    !gameResult &&
+    !matchOutcome &&
+    photoResult == null &&
+    handSummaryDiamonds == null &&
+    bubbleCollectTimer != null;
+
+  // Arm the 9s collect timer once when bubbles first become tappable.
+  useEffect(() => {
+    if (
+      !claimed ||
+      matchBubbleColors.size === 0 ||
+      setsLeft <= 0 ||
+      gameResult ||
+      matchOutcome ||
+      photoResult != null
+    ) {
+      if (setsLeft <= 0 || !claimed) {
+        setBubbleCollectTimer(null);
+      }
+      if (!claimed) bubbleCollectArmedRef.current = false;
+      return;
+    }
+    if (bubbleCollectArmedRef.current) return;
+    bubbleCollectArmedRef.current = true;
+    setBubbleCollectTimer((current) => ({
+      token: (current?.token ?? 0) + 1,
+    }));
+  }, [
+    claimed,
+    matchBubbleColors.size,
+    setsLeft,
+    gameResult,
+    matchOutcome,
+    photoResult,
+  ]);
+
   const stageCoachPhase = resolveStageCoachPhase({
     active:
       hasBodySymbols &&
       entryReady &&
+      !introGateActive &&
       !introActive &&
       !gameResult &&
       !matchOutcome &&
@@ -3125,6 +3211,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const cursorFxPlayWindow =
     entryReady &&
     !introActive &&
+    !introGateActive &&
     !introCover &&
     !gameResult &&
     (!hasBodySymbols || (!introGateActive && !symbolsHuntComplete));
@@ -3137,7 +3224,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       hasBodySymbols &&
       entryReady &&
       !introActive &&
-      !introGateActive &&
       !gameResult,
     topBarPhase: "docked",
     src: bgmSrc,
@@ -3497,7 +3583,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           className={`stage photo-scratch-stage${ready ? " is-ready" : ""}${isScratching ? " is-finger-dragging is-scratching" : ""}${showLayerBg ? "" : " is-bg-hidden"}${
             gameResult ? " is-game-over" : ""
           }${handSummaryDiamonds != null ? " is-hand-summary" : ""}${
-            hasBodySymbols && introGateActive ? " is-countdown-phase" : ""
+            introGateActive ? " is-countdown-phase" : ""
           }${introActive ? " is-intro-video-phase" : ""}${
             finalePhase === "charge" ? " is-finale-charge" : ""
           }${
@@ -3560,6 +3646,22 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               }}
             >
               <span className="match-audio-gate-label">Tap to play</span>
+            </div>
+          ) : null}
+          {entryReady && introGateActive ? (
+            <PhotoReadyGo
+              key={readyGoToken}
+              onComplete={finishReadyGoCountdown}
+            />
+          ) : null}
+          {showBubbleCollectTimer && bubbleCollectTimer ? (
+            <div className="photo-bubble-collect-timer" aria-live="polite">
+              <PhotoCountdown
+                key={bubbleCollectTimer.token}
+                size={BUBBLE_COLLECT_TIMER_SIZE_PX}
+                duration={BUBBLE_COLLECT_TIMER_S}
+                onComplete={expireBubbleCollectTimer}
+              />
             </div>
           ) : null}
           {introCover || (introActive && introVideoUrl) ? (

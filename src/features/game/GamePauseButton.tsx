@@ -152,9 +152,15 @@ function GamePauseModal({
         <h2 id={titleId} className="game-pause__title">
           Game Paused
         </h2>
-        <div className="game-pause__toggles">
+        <div
+          className={
+            zoomMode === "photo"
+              ? "game-pause__toggles game-pause__toggles--solo"
+              : "game-pause__toggles"
+          }
+        >
           <StageMuteButton className="game-pause__mute" showLabel />
-          <ScratchZoomButton mode={zoomMode} />
+          {zoomMode === "motion" ? <ScratchZoomButton mode="motion" /> : null}
         </div>
         <button
           ref={resumeRef}

@@ -1722,6 +1722,10 @@
   margin: 0 0 var(--space-6);
 }
 
+.game-pause__toggles--solo {
+  grid-template-columns: 1fr;
+}
+
 .game-pause__toggles .game-pause__mute,
 .game-pause__toggles .game-pause__zoom {
   margin: 0;

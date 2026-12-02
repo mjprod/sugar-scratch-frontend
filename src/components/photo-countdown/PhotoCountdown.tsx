@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DotLottieReact, type DotLottie } from "@lottiefiles/dotlottie-react";
 import CountUp from "@/pages/lp-build/CountUp.jsx";
 import "@/lib/lottie/setupWasm";
@@ -10,6 +10,15 @@ export const PHOTO_COUNTDOWN_LOOP_LOTTIE_SRC =
 export const PHOTO_COUNTDOWN_TEXT_LOTTIE_SRC =
   "/lottie/lottieCircleCountdownText.lottie";
 
+/** Extra ms after `duration` so a late Lottie complete cannot strand the gate. */
+const COMPLETE_BUFFER_MS = 400;
+
+/** Authored length of both circle lotties (360 frames @ 60fps). */
+const LOTTIE_NATIVE_DURATION_S = 6;
+/** CoreArc trim hits 100% at this frame — use as segment end so loading spans full duration. */
+const TEXT_FILL_END_FRAME = 270;
+const TEXT_FILL_NATIVE_DURATION_S = TEXT_FILL_END_FRAME / 60;
+
 export type PhotoCountdownProps = {
   /** Square edge length in CSS px. Default 192. */
   size?: number;
@@ -17,7 +26,7 @@ export type PhotoCountdownProps = {
   from?: number;
   /** Ending countdown number. Default 100. */
   to?: number;
-  /** Digit countdown duration in seconds. Default 4. */
+  /** Digit + ring duration in seconds. Default 4. */
   duration?: number;
   autoplay?: boolean;
   speed?: number;
@@ -29,7 +38,13 @@ export type PhotoCountdownProps = {
 function useSyncLottieSize(player: DotLottie | null, size: number) {
   useEffect(() => {
     if (!player) return;
-    const syncSize = () => player.resize();
+    const syncSize = () => {
+      try {
+        player.resize();
+      } catch {
+        /* torn down */
+      }
+    };
     syncSize();
     player.addEventListener("load", syncSize);
     return () => {
@@ -39,8 +54,60 @@ function useSyncLottieSize(player: DotLottie | null, size: number) {
 }
 
 /**
+ * Stretch playback so one pass spans `duration` wall-clock seconds.
+ * Digits already use CountUp `duration`. For the text/progress lottie, pin the
+ * segment to the CoreArc fill (0→270) so the circle loads across the full window
+ * instead of finishing at ~75% and holding.
+ */
+function useSyncLottieToDuration(
+  player: DotLottie | null,
+  duration: number,
+  autoplay: boolean,
+  speedOverride?: number,
+  fillSegment?: boolean,
+) {
+  useEffect(() => {
+    if (!player) return;
+
+    const apply = () => {
+      try {
+        if (fillSegment) {
+          player.setSegment(0, TEXT_FILL_END_FRAME);
+        }
+        const native = fillSegment
+          ? TEXT_FILL_NATIVE_DURATION_S
+          : player.duration > 0
+            ? player.duration
+            : LOTTIE_NATIVE_DURATION_S;
+        const speed =
+          speedOverride != null && speedOverride > 0
+            ? speedOverride
+            : duration > 0
+              ? native / duration
+              : 1;
+        player.setSpeed(speed);
+        player.resize();
+        if (autoplay) {
+          player.setFrame(0);
+          if (!player.isPlaying) player.play();
+        }
+      } catch {
+        /* torn down */
+      }
+    };
+
+    player.addEventListener("load", apply);
+    if (player.isLoaded) apply();
+    return () => {
+      player.removeEventListener("load", apply);
+    };
+  }, [player, duration, autoplay, speedOverride, fillSegment]);
+}
+
+/**
  * Circular countdown for photo scratch flows:
  * looping ring Lottie + run-once text Lottie stacked with rolling digits.
+ * Completion is timer-owned (Lottie complete is only a fast-path).
  */
 export function PhotoCountdown({
   size = 192,
@@ -48,28 +115,60 @@ export function PhotoCountdown({
   to = 100,
   duration = 4,
   autoplay = true,
-  speed = 1,
+  speed,
   onComplete,
   className,
   style,
 }: PhotoCountdownProps) {
   const [loopPlayer, setLoopPlayer] = useState<DotLottie | null>(null);
   const [textPlayer, setTextPlayer] = useState<DotLottie | null>(null);
+  const finishedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
   const renderConfig = useMemo(
-    () => lottieRenderConfig({ autoResize: true, freezeOnOffscreen: false }),
+    () =>
+      lottieRenderConfig({
+        autoResize: true,
+        freezeOnOffscreen: false,
+      }),
     [],
   );
 
   useSyncLottieSize(loopPlayer, size);
   useSyncLottieSize(textPlayer, size);
+  useSyncLottieToDuration(loopPlayer, duration, autoplay, speed);
+  useSyncLottieToDuration(textPlayer, duration, autoplay, speed, true);
+
+  const startedAtRef = useRef(0);
+
+  const finish = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    onCompleteRef.current?.();
+  };
+
+  // Timer owns completion — DotLottie can emit a spurious early "complete".
+  useEffect(() => {
+    finishedRef.current = false;
+    startedAtRef.current = performance.now();
+    if (!onComplete) return;
+    const ms = Math.max(0, duration) * 1000 + COMPLETE_BUFFER_MS;
+    const timer = window.setTimeout(finish, ms);
+    return () => window.clearTimeout(timer);
+  }, [duration, onComplete, from, to, size]);
 
   useEffect(() => {
     if (!textPlayer || !onComplete) return;
-    textPlayer.addEventListener("complete", onComplete);
-    return () => {
-      textPlayer.removeEventListener("complete", onComplete);
+    const minMs = Math.max(0, duration) * 1000 * 0.85;
+    const onLottieComplete = () => {
+      if (performance.now() - startedAtRef.current < minMs) return;
+      finish();
     };
-  }, [textPlayer, onComplete]);
+    textPlayer.addEventListener("complete", onLottieComplete);
+    return () => {
+      textPlayer.removeEventListener("complete", onLottieComplete);
+    };
+  }, [textPlayer, onComplete, duration]);
 
   return (
     <div
@@ -82,23 +181,25 @@ export function PhotoCountdown({
       style={{ width: size, height: size, ...style }}
       aria-label="Photo countdown"
     >
-      <div className="pointer-events-none absolute inset-0">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <DotLottieReact
           src={PHOTO_COUNTDOWN_LOOP_LOTTIE_SRC}
           autoplay={autoplay}
           loop
-          speed={speed}
+          width={size}
+          height={size}
           style={{ width: size, height: size }}
           renderConfig={renderConfig}
           dotLottieRefCallback={setLoopPlayer}
         />
       </div>
-      <div className="pointer-events-none absolute inset-0">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <DotLottieReact
           src={PHOTO_COUNTDOWN_TEXT_LOTTIE_SRC}
           autoplay={autoplay}
           loop={false}
-          speed={speed}
+          width={size}
+          height={size}
           style={{ width: size, height: size }}
           renderConfig={renderConfig}
           dotLottieRefCallback={setTextPlayer}
