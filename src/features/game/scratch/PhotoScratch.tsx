@@ -78,15 +78,18 @@ import { useWallet } from "@/contexts/WalletContext";
 import {
   advanceHuntHintCycle,
   buildBodySymbols,
+  clearInProgressSequence,
   clickColorSequence,
   EMPTY_COLOR_SEQUENCE,
   loadSymbolTypes,
   lostColorSets,
   outcomeForColorSets,
   photoHuntSymbolCount,
+  popEntireColorSet,
   resolveScratchOutcome,
   SYMBOL_TYPE_COUNT,
   tripleBubbleColors,
+  unclickColorSet,
   type ColorSequence,
   type HuntHintCycle,
   type MatchGameOutcome,
@@ -1070,6 +1073,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   );
   const bubbleSoundBankRef = useRef<BubbleSoundBank>(EMPTY_BUBBLE_SOUND_BANK);
   const tapStepRef = useRef(0);
+  /** Consecutive finished sets without a wrong tap — drives combo moan / burst. */
+  const comboStreakRef = useRef(0);
   const lastRightSoundRef = useRef<string | null>(null);
   const lastWrongSoundRef = useRef<string | null>(null);
   const bubblePlayersRef = useRef(new Map<number, DotLottie>());
@@ -1412,6 +1417,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setPopError(null);
     setComboBurst(null);
     tapStepRef.current = 0;
+    comboStreakRef.current = 0;
     lastRightSoundRef.current = null;
     lastWrongSoundRef.current = null;
     setMatchOutcome(null);
@@ -2994,9 +3000,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     playBubbleSound(src);
   }
 
-  /** Plays on top of the last tap of a set: 2nd set combo, 3rd nice combo, 4th on ultra. */
-  function playComboSoundForSet(setsDone: number) {
-    const burstSrc = comboBurstSrc(setsDone);
+  /** Plays on top of the last tap of a set: streak 2 = combo, 3 = nice, 4+ = ultra. */
+  function playComboSoundForSet(streak: number) {
+    const burstSrc = comboBurstSrc(streak);
     if (burstSrc && !prefersReducedMotion()) {
       setComboBurst((current) => ({
         src: burstSrc,
@@ -3004,18 +3010,62 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       }));
     }
     if (!soundEnabledRef.current) return;
-    const src = comboSound(bubbleSoundBankRef.current, setsDone);
+    const src = comboSound(bubbleSoundBankRef.current, streak);
     if (src) playBubbleSound(src);
   }
 
-  /** A wrong tap plays the pop error, then the bubble is gone and its set is lost. */
-  function popBubble(index: number) {
-    const popped = poppedBubblesRef.current.slice();
-    popped[index] = true;
+  /**
+   * Wrong color while a same-color set is in play (or tapping a lost set):
+   * - First miss: one error pop + ouch, combo streak restarts, in-progress taps clear.
+   * - Leftover bubbles of that lost color: remove silently (no second error).
+   */
+  function penalizeWrongTap(index: number, typeId: number) {
+    const body = sessionSymbolsRef.current;
+    const sequence = colorSequenceRef.current;
+    const alreadyLost = lostColorSets(
+      body,
+      matchBubbleColorsRef.current,
+      poppedBubblesRef.current,
+      sequence.done,
+    ).has(typeId);
+
+    if (alreadyLost) {
+      // Same lost color again — just clear the leftover bubble, no error / restart.
+      const popped = poppedBubblesRef.current.slice();
+      popped[index] = true;
+      poppedBubblesRef.current = popped;
+      setPoppedBubbles(popped);
+      tryResolveGameRef.current();
+      return;
+    }
+
+    // Fresh wrong color: one error on this bubble; the whole mistyped set is gone.
+    const popped = popEntireColorSet(body, poppedBubblesRef.current, typeId);
     poppedBubblesRef.current = popped;
     setPoppedBubbles(popped);
+
+    // Undo partial taps on the color that was in play so that set can restart.
+    if (
+      sequence.typeId !== null &&
+      sequence.typeId !== typeId &&
+      !sequence.done.includes(sequence.typeId)
+    ) {
+      const clicked = unclickColorSet(
+        body,
+        clickedBubblesRef.current,
+        sequence.typeId,
+      );
+      clickedBubblesRef.current = clicked;
+      setClickedBubbles(clicked);
+    }
+
+    const cleared = clearInProgressSequence(sequence);
+    colorSequenceRef.current = cleared;
+    setColorSequence(cleared);
+
     showPopError(index);
     playWrongTapSound();
+    comboStreakRef.current = 0;
     tryResolveGameRef.current();
   }
 
@@ -3033,12 +3083,13 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       poppedBubblesRef.current,
       sequence.done,
     );
+    // Combo / sequence needs the same color: any other color in play is wrong.
     const wrong =
       lostSets.has(typeId) ||
       sequence.done.includes(typeId) ||
       (sequence.typeId !== null && sequence.typeId !== typeId);
     if (wrong) {
-      popBubble(index);
+      penalizeWrongTap(index, typeId);
       return;
     }
     const next = clickColorSequence(
@@ -3048,7 +3099,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       index,
     );
     if (!next) {
-      popBubble(index);
+      penalizeWrongTap(index, typeId);
       return;
     }
     const clicked = clickedBubblesRef.current.slice();
@@ -3060,7 +3111,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setColorSequence(next);
     playRightTapSound();
     if (completed) {
-      playComboSoundForSet(next.done.length);
+      comboStreakRef.current += 1;
+      playComboSoundForSet(comboStreakRef.current);
       tryResolveGameRef.current();
     }
   }

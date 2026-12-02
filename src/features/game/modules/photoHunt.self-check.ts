@@ -5,6 +5,7 @@
 import {
   buildBodySymbols,
   buildPhotoBodySymbols,
+  clearInProgressSequence,
   clickColorSequence,
   COLOR_BUBBLE_SLOTS,
   EMPTY_COLOR_SEQUENCE,
@@ -12,8 +13,10 @@ import {
   outcomeForColorSets,
   PHOTO_SYMBOL_REPEAT_MAX,
   photoHuntSymbolCount,
+  popEntireColorSet,
   prizeForMatches,
   tripleBubbleColors,
+  unclickColorSet,
 } from "./matchGame";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -79,6 +82,25 @@ for (let i = 0; i < 40; i += 1) {
   const popped = [false, false, false, true, false, false];
   const lost = lostColorSets(body, colors, popped, []);
   assert(lost.has(1) && !lost.has(0), "wrong tap loses only that set");
+}
+
+{
+  const body = [0, 0, 0, 1, 1, 1];
+  const colors = tripleBubbleColors(body);
+  let sequence = EMPTY_COLOR_SEQUENCE;
+  sequence = clickColorSequence(body, colors, sequence, 0)!;
+  sequence = clickColorSequence(body, colors, sequence, 1)!;
+  assert(sequence.typeId === 0 && sequence.step === 2, "two blues in play");
+  assert(clickColorSequence(body, colors, sequence, 3) === null, "other color is wrong");
+
+  const popped = popEntireColorSet(body, [false, false, false, false, false, false], 1);
+  assert(popped[3] && popped[4] && popped[5], "wrong color removes the whole set");
+  assert(!popped[0] && !popped[1] && !popped[2], "in-play color stays until restarted");
+
+  const clicked = unclickColorSet(body, [true, true, false, false, false, false], 0);
+  assert(!clicked[0] && !clicked[1], "interrupted color taps clear");
+  const cleared = clearInProgressSequence(sequence);
+  assert(cleared.typeId === null && cleared.step === 0, "sequence restarts after a miss");
 }
 
 assert(prizeForMatches(0) === 0, "0 sets pay 0");

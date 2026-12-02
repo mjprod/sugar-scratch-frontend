@@ -400,9 +400,9 @@ export const EMPTY_COLOR_SEQUENCE: ColorSequence = {
 };
 
 /**
- * Tap any remaining copy of the symbol in play. A different symbol does not
- * advance, even when it wears the same bubble color. Returns null when the
- * tap does not count. That copy stays in its set.
+ * Tap any remaining copy of the same-color set in play. A different color
+ * (different symbol type) does not advance. Returns null when the tap does not
+ * count — caller treats that as a wrong tap.
  */
 export function clickColorSequence(
   body: readonly number[],
@@ -421,6 +421,41 @@ export function clickColorSequence(
     return { typeId: null, step: 0, done: [...sequence.done, typeId] };
   }
   return { typeId, step, done: sequence.done };
+}
+
+/** Drop in-progress taps; finished sets in `done` stay. */
+export function clearInProgressSequence(sequence: ColorSequence): ColorSequence {
+  if (sequence.typeId === null && sequence.step === 0) return sequence;
+  return { typeId: null, step: 0, done: sequence.done };
+}
+
+/**
+ * Mark every body copy of `typeId` as popped. Used so a wrong-color tap removes
+ * the whole set with a single error pop.
+ */
+export function popEntireColorSet(
+  body: readonly number[],
+  popped: readonly boolean[],
+  typeId: number,
+): boolean[] {
+  const next = popped.slice();
+  body.forEach((id, index) => {
+    if (id === typeId) next[index] = true;
+  });
+  return next;
+}
+
+/** Un-mark clicked copies of an interrupted in-progress set so it can restart. */
+export function unclickColorSet(
+  body: readonly number[],
+  clicked: readonly boolean[],
+  typeId: number,
+): boolean[] {
+  const next = clicked.slice();
+  body.forEach((id, index) => {
+    if (id === typeId) next[index] = false;
+  });
+  return next;
 }
 
 /**
