@@ -3645,10 +3645,204 @@ dd {
   animation: none;
 }
 
-/* Found on her body but no top-bar claim left — same desat as dormant slots. */
+/* After the scratch, symbols outside a set of three go gray. */
 .body-symbol-marker.is-missed {
   filter: saturate(0) brightness(1.25);
   opacity: 0.45;
+}
+
+.photo-scratch-stage .body-symbol-marker {
+  transition: filter 240ms ease, opacity 240ms ease;
+}
+
+.photo-scratch-stage .body-symbol-marker.is-color {
+  overflow: visible;
+  z-index: 8;
+}
+
+.photo-scratch-stage .body-symbol-marker.is-color .body-symbol-icon {
+  position: relative;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+}
+
+/* On-stage coaching — body-symbol hunt, then color-set taps. */
+.stage-coach {
+  position: absolute;
+  left: 50%;
+  z-index: 8;
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgba(22, 18, 14, 0.72) 0%,
+    rgba(10, 8, 6, 0.78) 100%
+  );
+  border: 1px solid rgba(255, 236, 200, 0.22);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: rgba(255, 248, 235, 0.95);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transform: translateX(-50%);
+}
+
+.stage-coach-label {
+  display: inline-block;
+}
+
+.stage-coach--hunt,
+.stage-coach--sequence {
+  top: calc(max(12px, env(safe-area-inset-top)) + 62px);
+  animation: stage-coach-enter 560ms cubic-bezier(0.22, 1, 0.36, 1) 380ms both;
+}
+
+.stage-coach--hunt .stage-coach-label,
+.stage-coach--sequence .stage-coach-label {
+  animation: stage-coach-tick 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes stage-coach-enter {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(14px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes stage-coach-tick {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Combo burst — same lottie as before, pinned to the AutoScratch top slot. */
+.photo-scratch-stage .combo-burst {
+  position: absolute;
+  left: 50%;
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 2px);
+  z-index: 40;
+  width: min(58%, 220px);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.photo-scratch-stage {
+  --bubble-size: 64px;
+  --bubble-ring-size: 52px;
+  --bubble-ring-width: 3px;
+}
+
+.photo-scratch-stage .bubble-hit,
+.photo-scratch-stage .body-symbol-bubble-overlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--bubble-size);
+  height: var(--bubble-size);
+  margin: calc(var(--bubble-size) / -2) 0 0 calc(var(--bubble-size) / -2);
+  z-index: 2;
+}
+
+.photo-scratch-stage .body-symbol-bubble {
+  width: var(--bubble-size);
+  height: var(--bubble-size);
+  pointer-events: none;
+}
+
+.photo-scratch-stage .bubble-hit {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.photo-scratch-stage .bubble-hit[aria-disabled="true"] {
+  cursor: default;
+}
+
+.photo-scratch-stage .bubble-ring {
+  width: var(--bubble-ring-size);
+  height: var(--bubble-ring-size);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--bubble-ring-width) rgb(255 255 255 / 0.92);
+  pointer-events: none;
+}
+
+.photo-scratch-stage .bubble-ring[data-color="blue"] {
+  box-shadow: inset 0 0 0 var(--bubble-ring-width) #3b82f6;
+}
+.photo-scratch-stage .bubble-ring[data-color="green"] {
+  box-shadow: inset 0 0 0 var(--bubble-ring-width) #22c55e;
+}
+.photo-scratch-stage .bubble-ring[data-color="pink"] {
+  box-shadow: inset 0 0 0 var(--bubble-ring-width) #ec4899;
+}
+.photo-scratch-stage .bubble-ring[data-color="orange"] {
+  box-shadow: inset 0 0 0 var(--bubble-ring-width) #f97316;
+}
+
+@keyframes bubble-bounce-in {
+  0% {
+    transform: scale(0);
+  }
+  55% {
+    transform: scale(1.25);
+  }
+  75% {
+    transform: scale(0.88);
+  }
+  90% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .photo-scratch-stage .bubble-hit {
+    /* `backwards` keeps the bubble hidden through its stagger delay. */
+    animation: bubble-bounce-in 520ms cubic-bezier(0.34, 1.2, 0.5, 1) backwards;
+  }
+
+  .photo-scratch-stage .bubble-hit:active {
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-coach--hunt,
+  .stage-coach--sequence,
+  .stage-coach--hunt .stage-coach-label,
+  .stage-coach--sequence .stage-coach-label {
+    animation: none;
+  }
 }
 
 /* Soft rings on one unfound body mark at a time when ≤3 remain (idle). */
