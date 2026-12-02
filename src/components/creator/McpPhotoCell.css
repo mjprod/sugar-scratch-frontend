@@ -6,6 +6,7 @@
 .mcp-photo-design {
   position: absolute;
   inset: 0;
+  z-index: 0;
   container-type: inline-size;
   border-radius: 4px;
   overflow: hidden;

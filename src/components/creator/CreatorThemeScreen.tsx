@@ -8,14 +8,13 @@ import {
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel";
-import { LockStatusBanner } from "@/components/lock-status/LockStatusBanner";
-import { McpPhotoPlayCta } from "@/components/creator/McpPhotoPlayCta";
+import { McpPhotoCell } from "@/components/creator/McpPhotoCell";
 import { CtaButton } from "@/components/cta";
 import { useAuth } from "@/contexts/useAuth";
 import "@/components/creator/mcp-photo-play-cta-css.css";
 import { usePlayedCards } from "@/hooks/usePlayedCards";
 import { useRegisterCardPlayOutcome } from "@/hooks/useRegisterCardPlay";
-import { CatalogProvider } from "@/shared/catalog/CatalogContext";
+import { CatalogProvider, useCatalog } from "@/shared/catalog/CatalogContext";
 import { useCreatorCollection } from "@/features/collection/useCreatorCollection";
 import {
   buildPhotoSlotFills,
@@ -24,10 +23,13 @@ import {
 } from "@/features/collection/lib/photoSlots";
 import type { CardConfig } from "@/features/collection/lib/cards";
 import { resolveModelIdForCreator } from "@/features/collection/lib/resolveCreatorModel";
+import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import {
   fetchPhotoScratchSlots,
   photoScratchSlotPrices,
+  type BackendPhotoScratchSlot,
 } from "@/shared/backend/collection";
+import { modelDisplayName } from "@/shared/backend/modelProfile";
 import {
   matchLiveThemeId,
   type ThemeCardData,
@@ -49,6 +51,31 @@ import { packUnitCost } from "@/services/purchase";
 import { useMarkPageReady } from "@/shared/ui/usePageReady";
 import "./creator-influencer.css";
 import "./motion-card-page.css";
+
+/**
+ * Lab-style stack: scene bg under the design layer, transparent cutout on top.
+ * Opaque clothes/bikini plates must NOT be the top layer — they bury the design.
+ * When no cutout exists yet, fall back to a single plate (no topSrc).
+ */
+function photoScratchLayers(slot: BackendPhotoScratchSlot | null | undefined) {
+  if (!slot) return { background: "", top: "" };
+  const background = normalizeMediaUrl(
+    slot.background || slot.pending_bg || "",
+  );
+  const cutout = normalizeMediaUrl(
+    slot.clothes_cutout || slot.bikini_cutout || "",
+  );
+  if (cutout) return { background, top: cutout };
+  const plate = normalizeMediaUrl(
+    slot.clothes ||
+      slot.pending_clothes ||
+      slot.bikini ||
+      slot.pending_bikini ||
+      "",
+  );
+  // No alpha cutout → one composite plate (woman stays visible; design overlays).
+  return { background: plate || background, top: "" };
+}
 
 const EMPTY_PHOTOS = Array.from({ length: PHOTO_SLOTS }, () => "");
 
@@ -251,7 +278,14 @@ function CreatorThemeScreenInner({
   const [slotPrices, setSlotPrices] = useState<Array<number | null>>(() =>
     Array.from({ length: PHOTO_SLOTS }, () => null),
   );
+  const [photoScratchSlots, setPhotoScratchSlots] = useState<
+    BackendPhotoScratchSlot[]
+  >([]);
   const [board, setBoard] = useState<CreatorBoard | null>(null);
+  const { modelsById } = useCatalog();
+  const influencerName =
+    (modelId ? modelDisplayName(modelsById[modelId]) : "") ||
+    creatorId;
   const [progressOpen, setProgressOpen] = useState(false);
   const [chevronAnimReady, setChevronAnimReady] = useState(false);
   const [progressPlayId, setProgressPlayId] = useState(0);
@@ -351,6 +385,7 @@ function CreatorThemeScreenInner({
   useEffect(() => {
     const motionId = (activeCard?.id ?? "").trim();
     if (!motionId || motionId.includes("-placeholder-")) {
+      setPhotoScratchSlots([]);
       setSlotPrices(Array.from({ length: PHOTO_SLOTS }, () => null));
       return;
     }
@@ -358,6 +393,7 @@ function CreatorThemeScreenInner({
     const themeKey = (activeCard?.groupId || activeCard?.groupTheme || "").trim();
     void fetchPhotoScratchSlots(motionId, themeKey).then((slots) => {
       if (cancelled) return;
+      setPhotoScratchSlots(slots);
       setSlotPrices(photoScratchSlotPrices(slots));
     });
     return () => {
@@ -796,57 +832,43 @@ function CreatorThemeScreenInner({
                 freePlay && Boolean(boardSlot?.freePlayable);
               // Free Play on + locked → tuck CTA down (still mounted for exit anim).
               const tuckedAway = freePlay && !photoUnlocked;
+              const showCta = Boolean(
+                boardSlot && (photoUnlocked || photoForSale),
+              );
+              const layers = photoScratchLayers(photoScratchSlots[index]);
+              const cellSrc =
+                layers.background || src || "/img/placeholder.webp";
+              const cellTop =
+                layers.top && layers.top !== cellSrc ? layers.top : undefined;
               return (
-                <div
+                <McpPhotoCell
                   key={`${activeCardId ?? "theme"}-photo-${index}`}
-                  className={[
-                    "mcp-photo-cell",
-                    // Purchased once → full color (not grayscale unplayed).
-                    photoUnlocked
-                      ? "is-unlocked"
-                      : slot.src
-                        ? "is-unplayed"
-                        : "is-locked",
-                    // Clip while tucking; glow room when CTA is interactive.
-                    boardSlot && (photoUnlocked || photoForSale)
-                      ? tuckedAway
-                        ? "is-tucking-cta"
-                        : "has-price-cta"
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                  src={cellSrc}
+                  topSrc={cellTop}
+                  design={{
+                    code: photoCardLabel || `PHOTO${String(index + 1).padStart(3, "0")}`,
+                    name: influencerName,
+                    tag: motionTheme,
+                  }}
+                  unlocked={photoUnlocked}
+                  hasPhoto={Boolean(slot.src)}
+                  showCta={showCta}
+                  freePlay={useFreePlay}
+                  tuckedAway={tuckedAway}
+                  playPrice={playPrice}
+                  ariaLabel={
+                    useFreePlay
+                      ? `Free Play ${photoTitle} ${index + 1}`
+                      : `Play ${photoTitle} ${index + 1} for ${playPrice} diamonds`
+                  }
+                  onPlay={() => void openPhoto(index)}
                   style={
                     {
                       // Column index — stagger left → right on motion change.
                       ["--mcp-photo-i" as string]: index % 3,
                     } as CSSProperties
                   }
-                >
-                  <img
-                    src={src || "/img/placeholder.webp"}
-                    alt=""
-                    className="mcp-photo-img"
-                  />
-                  <div className="mcp-photo-lock-banner">
-                    <LockStatusBanner
-                      status={photoUnlocked ? "unlocked" : "locked"}
-                    />
-                  </div>
-                  {boardSlot && (photoUnlocked || photoForSale) ? (
-                    <McpPhotoPlayCta
-                      playPrice={playPrice}
-                      freePlay={useFreePlay}
-                      tuckedAway={tuckedAway}
-                      ariaLabel={
-                        useFreePlay
-                          ? `Free Play ${photoTitle} ${index + 1}`
-                          : `Play ${photoTitle} ${index + 1} for ${playPrice} diamonds`
-                      }
-                      onPlay={() => void openPhoto(index)}
-                    />
-                  ) : null}
-                </div>
+                />
               );
             })}
             </div>

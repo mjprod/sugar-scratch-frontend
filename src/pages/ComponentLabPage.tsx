@@ -624,6 +624,7 @@ export function ComponentLabPage() {
                 state={photoCellState}
                 src={photoCellLayers.background || figmaPoster}
                 topSrc={photoCellLayers.top}
+                coins
                 design={
                   photoCellDesign
                     ? {

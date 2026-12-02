@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { LockStatusBanner } from "@/components/lock-status/LockStatusBanner";
 import { McpPhotoPlayCta } from "@/components/creator/McpPhotoPlayCta";
 import "./motion-card-page.css";
@@ -43,25 +44,81 @@ export type McpPhotoCellDesign = {
 };
 
 type Props = {
-  state: McpPhotoCellState;
   src: string;
   /** Transparent overlay layer (clothes / bikini) stacked over `src`. */
   topSrc?: string;
   /** CSS-drawn card art between `src` and `topSrc`. */
   design?: McpPhotoCellDesign;
+  /** Lab: force a named class/CTA combo. Prefer flags below on live screens. */
+  state?: McpPhotoCellState;
+  unlocked?: boolean;
+  /** false → empty locked slot (no photo art yet). */
+  hasPhoto?: boolean;
+  showCta?: boolean;
+  freePlay?: boolean;
+  tuckedAway?: boolean;
   playPrice?: number;
+  coins?: boolean;
+  ariaLabel?: string;
   onPlay?: () => void;
+  style?: CSSProperties;
 };
 
-/** One photo-grid cell (`.mcp-photo-cell`) with a forced state, for the lab. */
-export function McpPhotoCell({ state, src, topSrc, design, playPrice = 8, onPlay }: Props) {
-  const cfg: {
-    cls: string;
-    unlocked: boolean;
-    cta?: { freePlay?: boolean; tuckedAway?: boolean };
-  } = MCP_PHOTO_CELL_STATES[state];
+function resolveCell({
+  state,
+  unlocked = false,
+  hasPhoto = true,
+  showCta = false,
+  freePlay = false,
+  tuckedAway = false,
+}: Pick<
+  Props,
+  "state" | "unlocked" | "hasPhoto" | "showCta" | "freePlay" | "tuckedAway"
+>): {
+  cls: string;
+  unlocked: boolean;
+  cta?: { freePlay?: boolean; tuckedAway?: boolean };
+} {
+  if (state) return MCP_PHOTO_CELL_STATES[state];
+  return {
+    cls: [
+      unlocked ? "is-unlocked" : hasPhoto ? "is-unplayed" : "is-locked",
+      showCta ? (tuckedAway ? "is-tucking-cta" : "has-price-cta") : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    unlocked,
+    cta: showCta ? { freePlay, tuckedAway } : undefined,
+  };
+}
+
+/** One photo-grid cell (`.mcp-photo-cell`) — lab + creator theme screens. */
+export function McpPhotoCell({
+  state,
+  src,
+  topSrc,
+  design,
+  unlocked,
+  hasPhoto,
+  showCta,
+  freePlay,
+  tuckedAway,
+  playPrice = 8,
+  coins = false,
+  ariaLabel,
+  onPlay,
+  style,
+}: Props) {
+  const cfg = resolveCell({
+    state,
+    unlocked,
+    hasPhoto,
+    showCta,
+    freePlay,
+    tuckedAway,
+  });
   return (
-    <div className={`mcp-photo-cell ${cfg.cls}`}>
+    <div className={`mcp-photo-cell ${cfg.cls}`} style={style}>
       <img src={src} alt="" className="mcp-photo-img" />
       {design ? (
         <div className="mcp-photo-design" aria-hidden="true">
@@ -69,7 +126,7 @@ export function McpPhotoCell({ state, src, topSrc, design, playPrice = 8, onPlay
           <p className="mcp-photo-design__code">{design.code}</p>
           <span className="mcp-photo-design__rule" style={{ top: "19%" }} />
           <p className="mcp-photo-design__name">
-            {design.name.split(" ").map((word) => (
+            {design.name.split(/\s+/).filter(Boolean).map((word) => (
               <span key={word}>{word}</span>
             ))}
           </p>
@@ -82,20 +139,24 @@ export function McpPhotoCell({ state, src, topSrc, design, playPrice = 8, onPlay
         <img
           src={topSrc}
           alt=""
-          className="mcp-photo-img"
-          style={{ position: "absolute", inset: 0 }}
+          className="mcp-photo-img mcp-photo-img--top"
+          style={{ position: "absolute", inset: 0, zIndex: 1 }}
         />
-      ) : null}
-      <div className="mcp-photo-lock-banner">
+      ) : null}      <div className="mcp-photo-lock-banner">
         <LockStatusBanner status={cfg.unlocked ? "unlocked" : "locked"} />
       </div>
       {cfg.cta ? (
         <McpPhotoPlayCta
           playPrice={playPrice}
-          coins
+          coins={coins}
           freePlay={cfg.cta.freePlay}
           tuckedAway={cfg.cta.tuckedAway}
-          ariaLabel={`Play photo for ${playPrice} coins`}
+          ariaLabel={
+            ariaLabel ??
+            (cfg.cta.freePlay
+              ? "Free Play photo"
+              : `Play photo for ${playPrice} ${coins ? "coins" : "diamonds"}`)
+          }
           onPlay={onPlay ?? (() => undefined)}
         />
       ) : null}
