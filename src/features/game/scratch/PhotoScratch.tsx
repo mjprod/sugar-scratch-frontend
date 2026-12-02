@@ -3840,6 +3840,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                           style={{
                             animationDelay: `${Math.min(index, BUBBLE_POP_STAGGER_MAX_STEPS) * BUBBLE_POP_STAGGER_MS}ms`,
                           }}
+                          disabled={clickedBubbles[index] || poppedBubbles[index]}
                           aria-disabled={
                             clickedBubbles[index] || poppedBubbles[index] || undefined
                           }
