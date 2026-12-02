@@ -68,6 +68,10 @@ import { NoMatchOutcome } from "../modules/NoMatchOutcome";
 import { gameReturnHrefFromSearch } from "@/shared/navigation/collectionReturn";
 import { PhotoCountdown } from "@/components/photo-countdown/PhotoCountdown";
 import { PhotoReadyGo } from "../modules/PhotoReadyGo";
+import {
+  PHOTO_FIRE_RUSH_S,
+  PhotoFireRush,
+} from "../modules/PhotoFireRush";
 import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import {
@@ -253,6 +257,9 @@ const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
 /** After scratch: PhotoCountdown window to tap color sets. */
 const BUBBLE_COLLECT_TIMER_S = 15;
 const BUBBLE_COLLECT_TIMER_SIZE_PX = 128;
+/** After Ready→Go: start scratching before this window ends → fire mode ×10. */
+const FIRE_MODE_WINDOW_S = PHOTO_FIRE_RUSH_S;
+const FIRE_MODE_MULTIPLIER = 10;
 const FOREGROUND_CHROMA = false;
 // Room bg needs extra overscan beyond PRESENT_ZOOM so tilt + finger parallax
 // never reveals the stage letterboxing.
@@ -1082,6 +1089,15 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     token: number;
   } | null>(null);
   const bubbleCollectArmedRef = useRef(false);
+  /**
+   * After Ready→Go: top 5→1. Clear the garment 100% before 5s → fire ×10.
+   * Slower than 5s → normal. Badge shows once earned (at 100% in time).
+   */
+  const [fireRushToken, setFireRushToken] = useState<number | null>(null);
+  const fireRushStartedAtRef = useRef(0);
+  const [fireModeEarned, setFireModeEarned] = useState(false);
+  const fireModeEarnedRef = useRef(false);
+  const fireModeMissedRef = useRef(false);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
   );
@@ -1275,10 +1291,61 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setIntroGateActive(true);
   }
 
+  function clearFireModeState() {
+    fireRushStartedAtRef.current = 0;
+    fireModeEarnedRef.current = false;
+    fireModeMissedRef.current = false;
+    setFireRushToken(null);
+    setFireModeEarned(false);
+  }
+
+  function beginFireRush() {
+    fireModeEarnedRef.current = false;
+    fireModeMissedRef.current = false;
+    setFireModeEarned(false);
+    fireRushStartedAtRef.current = performance.now();
+    setFireRushToken((token) => (token ?? 0) + 1);
+  }
+
+  const expireFireRush = useCallback(() => {
+    // 5→1 done. If garment isn't 100% yet, fire is no longer possible.
+    if (!fireModeEarnedRef.current) {
+      fireModeMissedRef.current = true;
+    }
+    setFireRushToken(null);
+  }, []);
+
+  /**
+   * Garment hit 100% clear. Under 5s from GO → fire ×10; at/after 5s → normal.
+   */
+  function tryEarnFireModeOnFullScratch() {
+    if (fireModeEarnedRef.current || fireModeMissedRef.current) return;
+    const startedAt = fireRushStartedAtRef.current;
+    if (startedAt <= 0) {
+      fireModeMissedRef.current = true;
+      return;
+    }
+    const elapsedMs = performance.now() - startedAt;
+    if (elapsedMs >= FIRE_MODE_WINDOW_S * 1000) {
+      fireModeMissedRef.current = true;
+      return;
+    }
+    fireModeEarnedRef.current = true;
+    setFireModeEarned(true);
+  }
+
+  function markScratchClaimed() {
+    if (claimedRef.current) return;
+    claimedRef.current = true;
+    setClaimed(true);
+    tryEarnFireModeOnFullScratch();
+  }
+
   const finishReadyGoCountdown = useCallback(() => {
     if (!introGateActiveRef.current) return;
     introGateActiveRef.current = false;
     setIntroGateActive(false);
+    beginFireRush();
   }, []);
 
   /** Time’s up: forfeit every unfinished color set, then resolve the card. */
@@ -1472,6 +1539,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     lastWrongSoundRef.current = null;
     bubbleCollectArmedRef.current = false;
     setBubbleCollectTimer(null);
+    clearFireModeState();
     setMatchOutcome(null);
   }
 
@@ -2030,8 +2098,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         !cardTransitionRef.current &&
         !scratchCompletionHandledRef.current
       ) {
-        claimedRef.current = true;
-        setClaimed(true);
+        markScratchClaimed();
         tryResolveGameRef.current();
       }
 
@@ -2343,10 +2410,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         autoScratchRef.current.enabled,
       )
     ) {
-      if (!claimedRef.current) {
-        claimedRef.current = true;
-        setClaimed(true);
-      }
+      markScratchClaimed();
       tryResolveGameRef.current();
     }
     return freshCells;
@@ -2463,7 +2527,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     finaleStartRef.current = performance.now();
     finishAutoActiveRef.current = false;
     onPointerUp();
-    claimedRef.current = true;
+    markScratchClaimed();
     if (!timeline.reducedMotion) {
       if (soundEnabledRef.current) {
         playFinaleChargeSound(timeline.burstAtMs / 1000);
@@ -2497,7 +2561,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     if (!timeline.reducedMotion) {
       renderer?.explodeForeground(origin.x, origin.y);
     }
-    setClaimed(true);
+    if (!claimedRef.current) markScratchClaimed();
+    else setClaimed(true);
     if (soundEnabledRef.current) playFinaleBoomSound();
     if (timeline.reducedMotion) return;
     finaleHaptics("burst");
@@ -2640,6 +2705,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     } else if (result === "win") {
       diamonds = 1;
     }
+    if (fireModeEarnedRef.current && diamonds > 0) {
+      diamonds *= FIRE_MODE_MULTIPLIER;
+    }
 
     if (inGame) {
       // Bank 0 in free play so the hand summary / settle cannot keep the win.
@@ -2657,7 +2725,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setPhotoResult({
       win: diamonds > 0,
       diamonds,
-      resultId: `${finishedId}:${diamonds}`,
+      resultId: `${finishedId}:${diamonds}${
+        fireModeEarnedRef.current ? ":fire" : ""
+      }`,
     });
   }
 
@@ -2688,6 +2758,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     // Hold the gate closed until the next card assets land, then re-arm ready/go.
     setIntroGateActive(false);
     introGateActiveRef.current = false;
+    clearFireModeState();
     void opts;
   }
 
@@ -3653,6 +3724,18 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               key={readyGoToken}
               onComplete={finishReadyGoCountdown}
             />
+          ) : null}
+          {entryReady && fireRushToken != null ? (
+            <PhotoFireRush
+              key={fireRushToken}
+              seconds={FIRE_MODE_WINDOW_S}
+              onExpire={expireFireRush}
+            />
+          ) : null}
+          {entryReady && fireModeEarned ? (
+            <div className="photo-fire-mode-badge" aria-live="polite">
+              FIRE ×{FIRE_MODE_MULTIPLIER}
+            </div>
           ) : null}
           {showBubbleCollectTimer && bubbleCollectTimer ? (
             <div className="photo-bubble-collect-timer" aria-live="polite">
