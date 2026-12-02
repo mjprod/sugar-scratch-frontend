@@ -391,7 +391,18 @@ export function buildPhotoBodySymbols(
   count: number,
   pool: readonly number[] = symbolPool("photo"),
 ): number[] {
-  const types = shuffleIds(pool.length > 0 ? [...pool] : [0]);
+  const minTypes = Math.ceil(count / PHOTO_SYMBOL_REPEAT_MAX);
+  const poolIds = pool.length > 0 ? [...pool] : [0];
+  if (poolIds.length < minTypes) {
+    for (
+      let id = 0;
+      id < PHOTO_SYMBOL_TYPE_COUNT && poolIds.length < minTypes;
+      id += 1
+    ) {
+      if (!poolIds.includes(id)) poolIds.push(id);
+    }
+  }
+  const types = shuffleIds(poolIds);
   const sizes = partitionPhotoRepeats(count, types.length);
   const symbols: number[] = [];
   sizes.forEach((size, group) => {
