@@ -3806,6 +3806,9 @@ dd {
 .photo-scratch-stage .bubble-ring[data-color="orange"] {
   box-shadow: inset 0 0 0 var(--bubble-ring-width) #f97316;
 }
+.photo-scratch-stage .bubble-ring[data-color="yellow"] {
+  box-shadow: inset 0 0 0 var(--bubble-ring-width) #eab308;
+}
 
 @keyframes bubble-bounce-in {
   0% {

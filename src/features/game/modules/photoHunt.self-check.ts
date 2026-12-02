@@ -46,7 +46,7 @@ for (let i = 0; i < 40; i += 1) {
 }
 
 {
-  // First-seen order: type 7 first, then 1, then 3 — colors wrap after 4.
+  // First-seen order: type 7 first, then 1, then 3. Colors stay unique.
   const body = [7, 7, 7, 1, 1, 1, 3, 3, 3, 2, 2, 2, 0, 4, 4, 5];
   const colors = tripleBubbleColors(body);
   assert(colors.size === 4, "four triples get four colors");
@@ -56,6 +56,20 @@ for (let i = 0; i < 40; i += 1) {
   assert(colors.get(2) === COLOR_BUBBLE_SLOTS[3], "fourth triple is orange");
   assert(!colors.has(0), "singles stay bare");
   assert(!colors.has(4), "pairs stay bare");
+}
+
+{
+  // 16-point hunt: 5 triples + 1 leftover. Palette must not wrap — tap rules
+  // key off typeId, so two blue sets would look like one color and a "correct"
+  // tap on the other type would pop that whole set.
+  const body = [7, 7, 7, 1, 1, 1, 3, 3, 3, 2, 2, 2, 0, 0, 0, 5];
+  const colors = tripleBubbleColors(body);
+  assert(colors.size === 5, "five triples get five colors");
+  assert(colors.get(0) === COLOR_BUBBLE_SLOTS[4], "fifth triple is yellow");
+  assert(
+    new Set(colors.values()).size === colors.size,
+    "no two triples share a color",
+  );
 }
 
 {
