@@ -68,12 +68,17 @@ for (let i = 0; i < 40; i += 1) {
 }
 
 {
-  // Five triples used to wrap blue onto a second set; fifth must stay uncolored.
-  const body = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4];
+  // 16-point hunt: 5 triples + 1 leftover. Palette must not wrap — tap rules
+  // key off typeId, so two blue sets would look like one color and a "correct"
+  // tap on the other type would pop that whole set.
+  const body = [7, 7, 7, 1, 1, 1, 3, 3, 3, 2, 2, 2, 0, 0, 0, 5];
   const colors = tripleBubbleColors(body);
-  assert(colors.size === 4, "palette does not wrap a fifth triple");
-  assert(colors.get(0) === "blue" && colors.get(1) === "green", "first colors intact");
-  assert(!colors.has(4), "fifth triple gets no bubble rather than a duplicate blue");
+  assert(colors.size === 5, "five triples get five colors");
+  assert(colors.get(0) === COLOR_BUBBLE_SLOTS[4], "fifth triple is yellow");
+  assert(
+    new Set(colors.values()).size === colors.size,
+    "no two triples share a color",
+  );
 }
 
 {

@@ -300,8 +300,18 @@ export function photoHuntSymbolCount(pointCount: number): number {
 
 /** A photo symbol is placed once, twice, or three times. Three share one color. */
 export const PHOTO_SYMBOL_REPEAT_MAX = 3;
-/** Only these bubble arts exist — never assign more triples than this or colors collide. */
-export const COLOR_BUBBLE_SLOTS = ["blue", "green", "pink", "orange"] as const;
+/**
+ * One slot per triple. A 16-point hunt can deal 5 triples (15 + leftover);
+ * wrapping would give two types the same color while tap rules key off typeId,
+ * so a same-color tap can pop the other set.
+ */
+export const COLOR_BUBBLE_SLOTS = [
+  "blue",
+  "green",
+  "pink",
+  "orange",
+  "yellow",
+] as const;
 
 function shuffleIds(ids: number[]): number[] {
   const next = ids.slice();
@@ -414,7 +424,8 @@ export function buildPhotoBodySymbols(
 
 /**
  * Symbol types that appear exactly three times, in the order their first
- * copy sits on the body. Each gets a unique bubble color (no palette wrap).
+ * copy sits on the body. Each gets the next unused color. Do not wrap — tap
+ * rules key off typeId, so a shared color looks like one set and pops the other.
  */
 export function tripleBubbleColors(body: readonly number[]): Map<number, string> {
   const counts = new Map<number, number>();
@@ -428,14 +439,14 @@ export function tripleBubbleColors(body: readonly number[]): Map<number, string>
     .sort((a, b) => (firstAt.get(a[0]) ?? 0) - (firstAt.get(b[0]) ?? 0));
   const colors = new Map<number, string>();
   triples.forEach(([typeId], index) => {
-    const slot = COLOR_BUBBLE_SLOTS[index];
-    if (slot) colors.set(typeId, slot);
+    const color = COLOR_BUBBLE_SLOTS[index];
+    if (color) colors.set(typeId, color);
   });
   return colors;
 }
 
 export type ColorSequence = {
-  /** Symbol type in play, or null when any set may start. One color per set. */
+  /** Symbol type in play, or null when any set may start. */
   typeId: number | null;
   /** How many copies of that symbol have been tapped. */
   step: number;
