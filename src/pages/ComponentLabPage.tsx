@@ -39,6 +39,8 @@ import {
   InfluencerHolder,
   InfluencerHolderSkeleton,
 } from "@/components/collection/InfluencerHolder";
+import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
+import { InfluencerCarousel03 } from "@/components/creator/InfluencerCarousel03";
 import { fetchCatalogPhotoCards } from "@/features/game/shared/catalog";
 import { PackPreview } from "@/components/pack-preview/PackPreview";
 import {
@@ -341,6 +343,35 @@ export function ComponentLabPage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div>
+            <h2 className="text-[15px] font-semibold">influencerCarsousel02</h2>
+            <p className="mt-1 text-[12px] text-ink-tertiary">
+              Offline demo · 5 theme cards (Firefighter, Gym, Nurse, Police,
+              Teacher). Outfit{" "}
+              <code className="text-ink-secondary">jxl → webp → png</code>, scene
+              bg <code className="text-ink-secondary">webp → jpg</code> (@1x /
+              @2x). No API.
+            </p>
+          </div>
+          <div className="mt-6 overflow-hidden rounded-xl bg-[oklch(0.12_0_0)]">
+            <InfluencerCarsousel02 />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div>
+            <h2 className="text-[15px] font-semibold">influencerCarousel03</h2>
+            <p className="mt-1 text-[12px] text-ink-tertiary">
+              Variant of influencerCarsousel02 for client comparison · same
+              offline 5-theme demo and assets. No API.
+            </p>
+          </div>
+          <div className="mt-6 overflow-hidden rounded-xl bg-[oklch(0.12_0_0)]">
+            <InfluencerCarousel03 />
+          </div>
+        </section>
+
         <section className="rounded-2xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

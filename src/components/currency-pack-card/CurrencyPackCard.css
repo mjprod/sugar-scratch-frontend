@@ -12,6 +12,7 @@
   width: 100%;
   max-width: 14rem;
   min-height: 20.8rem;
+  container-type: inline-size;
   border-radius: 18px;
   border: 1px solid oklch(1.000 0.000 89.9 / 0.12);
   background: linear-gradient(103deg, oklch(0.213 0.110 306.3), oklch(0.285 0.149 303.5), oklch(0.209 0.107 306.7), oklch(0.244 0.127 304.8));
@@ -236,10 +237,13 @@
   gap: 0.4rem;
   margin: var(--space-7) 0 0;
   align-self: center;
+  max-width: 100%;
   white-space: nowrap;
-  font-size: var(--text-display);
+  /* Scales with card width so "DIAMOND PACK" fits the well. */
+  font-size: 10.5cqi;
   font-weight: 900;
-  letter-spacing: -1px;
+  letter-spacing: -0.05cqi;
+  line-height: 1.05;
   text-transform: uppercase;
   color: oklch(1.000 0.000 89.9 / 0.92);
 }

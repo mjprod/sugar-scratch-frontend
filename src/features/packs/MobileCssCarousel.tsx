@@ -680,6 +680,7 @@ export function MobileCssCarousel({
   stageBackdropSrc2x,
   stageBackdropLabel,
   slideCta = "buy",
+  viewCssTone = "black",
   freePlayMode = false,
   ownedFreePlayIds = null,
   lockedMotionIds = null,
@@ -694,6 +695,8 @@ export function MobileCssCarousel({
   /** Home pocket path. When omitted, adds directly to the pack cart. */
   onAddToPocket?: (item: Iteration) => void;
   onFocusChange?: (item: Iteration | null) => void;
+  /** Flat View Theme / Play plate tone. Default black (profile). */
+  viewCssTone?: "default" | "black" | "red";
   /** Profile coverflow: View Now instead of Buy Pack. */
   onView?: (item: Iteration) => void;
   /** Compact resume strip: tap active pack (or play) instead of Buy Pack. */
@@ -1784,8 +1787,8 @@ export function MobileCssCarousel({
                       />
                       <img
                         className="mobile-css-carousel__poster"
-                        src={`${item.posterArtBase}.webp`}
-                        srcSet={`${item.posterArtBase}.webp 1x, ${item.posterArtBase}@2x.webp 2x`}
+                        src={`${item.posterArtBase}.png`}
+                        srcSet={`${item.posterArtBase}.png 1x, ${item.posterArtBase}@2x.png 2x`}
                         alt=""
                         width={242}
                         height={300}
@@ -1833,12 +1836,18 @@ export function MobileCssCarousel({
                     <div className="mobile-css-carousel__glass-plate">
                       <CtaButton
                         forceCss
-                        cssTone="black"
+                        cssTone={viewCssTone}
                         fillParent
                         type="button"
                         label={slideCta === "play" ? "Play" : "View Theme"}
                         costAmount={null}
-                        labelColor="#f0f0f0"
+                        labelColor={
+                          viewCssTone === "red"
+                            ? "#ffe8e4"
+                            : viewCssTone === "default"
+                              ? "#ffe0e8"
+                              : "#f0f0f0"
+                        }
                         strokeWidth={1}
                         cornerRadius={16}
                         className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
