@@ -43,10 +43,19 @@ for (let i = 0; i < 40; i += 1) {
       `photo repeat must be 1–${PHOTO_SYMBOL_REPEAT_MAX}, got ${count}`,
     );
   }
+  const colors = tripleBubbleColors(body);
+  assert(
+    colors.size <= COLOR_BUBBLE_SLOTS.length,
+    "no more triples than bubble colors",
+  );
+  assert(
+    new Set(colors.values()).size === colors.size,
+    "each triple gets a unique color (no palette wrap)",
+  );
 }
 
 {
-  // First-seen order: type 7 first, then 1, then 3 — colors wrap after 4.
+  // First-seen order: type 7 first, then 1, then 3, then 2 — four unique colors.
   const body = [7, 7, 7, 1, 1, 1, 3, 3, 3, 2, 2, 2, 0, 4, 4, 5];
   const colors = tripleBubbleColors(body);
   assert(colors.size === 4, "four triples get four colors");
@@ -56,6 +65,15 @@ for (let i = 0; i < 40; i += 1) {
   assert(colors.get(2) === COLOR_BUBBLE_SLOTS[3], "fourth triple is orange");
   assert(!colors.has(0), "singles stay bare");
   assert(!colors.has(4), "pairs stay bare");
+}
+
+{
+  // Five triples used to wrap blue onto a second set; fifth must stay uncolored.
+  const body = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4];
+  const colors = tripleBubbleColors(body);
+  assert(colors.size === 4, "palette does not wrap a fifth triple");
+  assert(colors.get(0) === "blue" && colors.get(1) === "green", "first colors intact");
+  assert(!colors.has(4), "fifth triple gets no bubble rather than a duplicate blue");
 }
 
 {

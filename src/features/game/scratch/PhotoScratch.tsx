@@ -18,10 +18,7 @@ import {
   getScratchZoomEnabled,
   syncScratchZoomDataset,
 } from "@/services/scratchZoomPref";
-import { noteCoinsReceived } from "@/services/coinReceipt";
 import {
-  claimScratchCoins,
-  scratchCoinAwardAction,
   scratchHandAlreadyIssued,
   startScratchHand,
 } from "@/services/scratchCoinReward";
@@ -181,7 +178,6 @@ import {
   celebrateBurstCount,
   celebrateDurationMs,
   celebrateParticleBoost,
-  crossedProgressMilestones,
   CURSOR_FX_EMIT_MODE,
   CURSOR_FX_FALL_GRAVITY,
   CURSOR_FX_FALL_VELOCITY,
@@ -193,11 +189,6 @@ import {
   shouldSpawnFairyDust,
 } from "../modules/fairyDustSpawnPolicy";
 import {
-  COIN_BADGE_AWARD_HOLD_MS,
-  rollSparkleCoinAward,
-} from "../modules/sparkleCoinAward";
-import {
-  playSparkleCoinSound,
   preloadSparkleCoinSounds,
   stopSparkleCoinSounds,
 } from "../modules/sparkleCoinSound";
@@ -2170,10 +2161,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }
 
-  function creditScratchMilestone(_milestone: number, _handId: string) {
-    // Photo scratch does not award sparkle coins.
-  }
-
   function flushHeldScratchMilestones(_handId: string) {
     pendingMilestonesRef.current = [];
   }
@@ -2358,12 +2345,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       stopCountdownAudio();
     }
     setGameSoundOn(enabled);
-  }
-
-  function updateAutoScratch(patch: Partial<AutoScratchSettings>) {
-    // Photo scratch has no AutoScratch control — ignore enable requests.
-    if (patch.enabled) return;
-    setAutoScratch((current) => ({ ...current, ...patch, enabled: false }));
   }
 
   function beginFinishAutoScratch() {
