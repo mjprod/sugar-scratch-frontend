@@ -43,16 +43,20 @@ export function buildBubbleSoundBank(sounds: readonly BubbleSoundInfo[]): Bubble
   const combos = new Map<number, string>();
   for (const sound of sounds) {
     if (!sound.ready || !sound.src) continue;
-    if (sound.group === "scale" && sound.step) {
-      scale[sound.step - 1] = sound.src;
+    const step =
+      typeof sound.step === "number" && Number.isInteger(sound.step) && sound.step > 0
+        ? sound.step
+        : null;
+    if (sound.group === "scale" && step !== null) {
+      scale[step - 1] = sound.src;
     } else if (sound.group === "wrong") {
       wrong.push(sound.src);
-    } else if (sound.group === "moan" && sound.step) {
-      const takes = moans.get(sound.step) ?? [];
+    } else if (sound.group === "moan" && step !== null) {
+      const takes = moans.get(step) ?? [];
       takes.push(sound.src);
-      moans.set(sound.step, takes);
-    } else if (sound.group === "combo" && sound.step) {
-      combos.set(sound.step, sound.src);
+      moans.set(step, takes);
+    } else if (sound.group === "combo" && step !== null) {
+      combos.set(step, sound.src);
     }
   }
   for (let index = 0; index < scale.length; index += 1) {
@@ -68,8 +72,10 @@ export function pickVariation(
   random: () => number = Math.random,
 ): string | null {
   if (options.length === 0) return null;
-  const pool = options.length > 1 ? options.filter((src) => src !== previous) : options;
-  return pool[Math.floor(random() * pool.length)] ?? null;
+  const pool =
+    options.length > 1 ? options.filter((src) => src !== previous) : options;
+  const effectivePool = pool.length > 0 ? pool : options;
+  return effectivePool[Math.floor(random() * effectivePool.length)] ?? null;
 }
 
 /**

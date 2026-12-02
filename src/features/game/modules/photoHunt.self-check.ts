@@ -43,10 +43,19 @@ for (let i = 0; i < 40; i += 1) {
       `photo repeat must be 1–${PHOTO_SYMBOL_REPEAT_MAX}, got ${count}`,
     );
   }
+  const colors = tripleBubbleColors(body);
+  assert(
+    colors.size <= COLOR_BUBBLE_SLOTS.length,
+    "no more triples than bubble colors",
+  );
+  assert(
+    new Set(colors.values()).size === colors.size,
+    "each triple gets a unique color (no palette wrap)",
+  );
 }
 
 {
-  // First-seen order: type 7 first, then 1, then 3. Colors stay unique.
+  // First-seen order: type 7 first, then 1, then 3, then 2 — four unique colors.
   const body = [7, 7, 7, 1, 1, 1, 3, 3, 3, 2, 2, 2, 0, 4, 4, 5];
   const colors = tripleBubbleColors(body);
   assert(colors.size === 4, "four triples get four colors");
