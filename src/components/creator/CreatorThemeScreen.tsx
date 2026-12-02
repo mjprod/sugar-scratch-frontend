@@ -864,8 +864,10 @@ function CreatorThemeScreenInner({
                   onPlay={() => void openPhoto(index)}
                   style={
                     {
-                      // Column index — stagger left → right on motion change.
+                      // Column index — cell fade left → right on motion change.
                       ["--mcp-photo-i" as string]: index % 3,
+                      // Per-card index — design clip wipe stagger across the grid.
+                      ["--mcp-photo-design-i" as string]: index,
                     } as CSSProperties
                   }
                 />
