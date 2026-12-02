@@ -72,8 +72,10 @@ export function pickVariation(
   random: () => number = Math.random,
 ): string | null {
   if (options.length === 0) return null;
-  const pool = options.length > 1 ? options.filter((src) => src !== previous) : options;
-  return pool[Math.floor(random() * pool.length)] ?? null;
+  const pool =
+    options.length > 1 ? options.filter((src) => src !== previous) : options;
+  const effectivePool = pool.length > 0 ? pool : options;
+  return effectivePool[Math.floor(random() * effectivePool.length)] ?? null;
 }
 
 /**
