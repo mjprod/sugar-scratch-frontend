@@ -27,15 +27,15 @@ export type SoundMix = Record<SoundMixChannel, number>;
 
 /** Shipped levels. 1 = the hardcoded gain each player already used. */
 export const SOUND_MIX_DEFAULTS: SoundMix = {
-  bgm: 0.45,
-  scratch: 0.4,
-  coins: 0.2,
-  match: 0.25,
-  symbols: 0.3,
-  win: 0.15,
-  lose: 1,
-  countdown: 0.7,
-  intro: 1,
+  bgm: 0.2,
+  scratch: 0.18,
+  coins: 0.1,
+  match: 0.12,
+  symbols: 0.14,
+  win: 0.08,
+  lose: 0.4,
+  countdown: 0.32,
+  intro: 0.4,
 };
 
 export const SOUND_MIX_LABELS: Record<SoundMixChannel, string> = {

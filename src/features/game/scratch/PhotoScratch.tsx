@@ -18,10 +18,7 @@ import {
   getScratchZoomEnabled,
   syncScratchZoomDataset,
 } from "@/services/scratchZoomPref";
-import { noteCoinsReceived } from "@/services/coinReceipt";
 import {
-  claimScratchCoins,
-  scratchCoinAwardAction,
   scratchHandAlreadyIssued,
   startScratchHand,
 } from "@/services/scratchCoinReward";
@@ -35,13 +32,12 @@ import {
   PRESENT_ZOOM,
   type ImageLayerCameras,
 } from "./glRenderer";
-import { AutoScratchHudIcon } from "../AutoScratchHudIcon";
 import { GamePauseButton } from "../GamePauseButton";
-import { StageCoinCount } from "../StageCoinCount";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import { formatBalance } from "@/lib/formatBalance";
+import { DotLottieReact } from "@lottiefiles/dotlottie-react";
+import type { DotLottie } from "@lottiefiles/dotlottie-web";
 import { GameSymbolIcon } from "../modules/GameSymbolIcon";
-import { MatchFlight } from "../modules/MatchFlight";
 import {
   finaleHaptics,
   playFinaleBoomSound,
@@ -78,24 +74,33 @@ import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import {
   advanceHuntHintCycle,
-  applyBodyFindHits,
   buildBodySymbols,
-  buildTopSymbols,
-  photoHuntSymbolCount,
-  claimNextTopSlot,
+  clearInProgressSequence,
+  clickColorSequence,
+  EMPTY_COLOR_SEQUENCE,
   loadSymbolTypes,
-  matchedTopSlots,
-  resolveHuntPhase,
-  resolveMatchGame,
+  lostColorSets,
+  outcomeForColorSets,
+  photoHuntSymbolCount,
+  popEntireColorSet,
   resolveScratchOutcome,
   SYMBOL_TYPE_COUNT,
-  TOP_SYMBOL_COUNT,
+  tripleBubbleColors,
+  unclickColorSet,
+  type ColorSequence,
   type HuntHintCycle,
   type MatchGameOutcome,
 } from "../modules/matchGame";
 import {
+  ComboBurst,
+  comboBurstSrc,
+} from "../modules/ComboBurst";
+import {
+  resolveStageCoachPhase,
+  StageCoachHint,
+} from "../modules/StageCoachHint";
+import {
   isCountdownSoundUnlocked,
-  TOP_BAR_DOCK_MS,
   unlockCountdownSound,
   resumeCountdownAudioIfActive,
   stopCountdownAudio,
@@ -127,15 +132,6 @@ import {
   stampScratchCoverage,
 } from "../modules/scratchCoverage";
 import {
-  ScratchFrameProgress,
-  type SymbolDiscoveryBatch,
-} from "../modules/ScratchFrameProgress";
-import {
-  TopSymbolBar,
-  TOP_BAR_SHOWCASE_MS,
-  type TopBarPhase,
-} from "../modules/TopSymbolBar";
-import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   PHOTO_SYMBOL_POINT_COUNT,
@@ -157,7 +153,22 @@ import {
   unbindThemeIntroVideo,
 } from "../shared/media";
 import { soundMixOutput } from "../shared/soundMix";
-import { THEME_INTROS_ENABLED } from "../shared/themes";
+import {
+  buildBubbleSoundBank,
+  comboSound,
+  correctTapSound,
+  EMPTY_BUBBLE_SOUND_BANK,
+  fetchBubbleSounds,
+  playBubbleSound,
+  preloadBubbleSounds,
+  wrongTapSound,
+  type BubbleSoundBank,
+} from "../shared/bubbleSounds";
+import {
+  fetchThemeCatalog,
+  THEME_INTROS_ENABLED,
+  type BubbleSlotInfo,
+} from "../shared/themes";
 import { useMotion } from "@/features/collection/hooks/useMotion";
 import { useDeviceParallax, type ParallaxState } from "../useDeviceParallax";
 import { COIN_LOTTIE_SRC } from "@/components/ui/CoinLottie";
@@ -167,7 +178,6 @@ import {
   celebrateBurstCount,
   celebrateDurationMs,
   celebrateParticleBoost,
-  crossedProgressMilestones,
   CURSOR_FX_EMIT_MODE,
   CURSOR_FX_FALL_GRAVITY,
   CURSOR_FX_FALL_VELOCITY,
@@ -179,11 +189,6 @@ import {
   shouldSpawnFairyDust,
 } from "../modules/fairyDustSpawnPolicy";
 import {
-  COIN_BADGE_AWARD_HOLD_MS,
-  rollSparkleCoinAward,
-} from "../modules/sparkleCoinAward";
-import {
-  playSparkleCoinSound,
   preloadSparkleCoinSounds,
   stopSparkleCoinSounds,
 } from "../modules/sparkleCoinSound";
@@ -204,7 +209,8 @@ function detectPhotoCursorFx() {
   });
 }
 
-const PHOTO_CURSOR_FX = detectPhotoCursorFx();
+/** Photo scratch keeps the coin trail off — diamonds are the prize, not FX coins. */
+const PHOTO_CURSOR_FX = { ...detectPhotoCursorFx(), fairyDust: false };
 const PHOTO_CURSOR_FX_REDUCED =
   typeof window !== "undefined" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -242,6 +248,8 @@ const AUTO_SCRATCH_PATH_STEP_UV = AUTO_SCRATCH_RADIUS * 0.72;
 const AUTO_SCRATCH_FILL_BATCH = 36;
 const AUTO_SCRATCH_MAX_PER_FRAME = 32;
 const FULL_REVEAL_MANUAL_THRESHOLD = 0.7;
+/** Once this share of the garment is scratched, auto scratch clears the rest. */
+const AUTO_FINISH_REVEAL_FRACTION = 0.9;
 const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
 const FOREGROUND_CHROMA = false;
@@ -280,6 +288,16 @@ const SYMBOL_SCRATCH_REVEAL_THRESHOLD = 0.55;
 /** Lottie backing store matches the CSS marker so the find-bounce doesn't
  * upscale a soft canvas. */
 const BODY_SYMBOL_ICON_PX = 44;
+/** Played on a successful tap once that file is in the bubble set. */
+const AFTER_CLICK_SLOT = "after_click";
+/** Played on a tap that is not the color in play. */
+const POP_ERROR_SLOT = "pop_error";
+const POP_ERROR_MS = 900;
+/** Bubbles bounce in one after another: delay per bubble, and how many steps before it stops growing. */
+const BUBBLE_POP_STAGGER_MS = 45;
+const BUBBLE_POP_STAGGER_MAX_STEPS = 8;
+/** Square drawing buffer a bubble lottie uses when it cannot be measured (mid-bounce). */
+const BUBBLE_CANVAS_FALLBACK_PX = 128;
 
 // Ring one unfound mark at a time once the player is idle and either only a few
 // remain or the garment already reads as finished. The garment threshold is the
@@ -292,19 +310,20 @@ const HINT_IDLE_MS = 2200;
 const HINT_PULSE_DWELL_MS = 2600;
 const HINT_PULSE_GAP_MS = 1600;
 
-type FlyingMatch = {
-  id: number;
-  typeId: number;
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
-  delayMs: number;
-  bodyIndex: number;
-  topSlot: number;
-};
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
-const MATCH_FLIGHT_STAGGER_MS = 90;
+function bubbleSlotSrc(
+  slots: readonly BubbleSlotInfo[],
+  slot: string,
+): string | null {
+  const found = slots.find((entry) => entry.slot === slot && entry.ready && entry.src);
+  return found?.src ?? null;
+}
 
 function clamp(value: number, lo: number, hi: number) {
   return value < lo ? lo : value > hi ? hi : value;
@@ -328,6 +347,12 @@ type GameResult = "win" | "lose";
 
 function buildSessionSymbols(): number[] {
   return buildBodySymbols("photo");
+}
+
+/** True once enough is scratched for auto scratch to take over the last stretch. */
+function hasReachedAutoFinish(revealedCount: number, sampleCount: number) {
+  if (sampleCount === 0) return false;
+  return revealedCount >= Math.ceil(sampleCount * AUTO_FINISH_REVEAL_FRACTION);
 }
 
 function isGarmentFullyRevealed(
@@ -378,13 +403,16 @@ function playlistForGameSession(
 const loadSoundEnabled = () => effectiveSoundEffect();
 
 function loadAutoScratchSettings(): AutoScratchSettings {
-  if (typeof window === "undefined") return AUTO_SCRATCH_DEFAULTS;
+  // Photo scratch hides AutoScratch — never restore a motion-card "on" toggle.
+  if (typeof window === "undefined") {
+    return { ...AUTO_SCRATCH_DEFAULTS, enabled: false };
+  }
   try {
     const raw = localStorage.getItem(AUTO_SCRATCH_STORAGE_KEY);
-    if (!raw) return AUTO_SCRATCH_DEFAULTS;
+    if (!raw) return { ...AUTO_SCRATCH_DEFAULTS, enabled: false };
     const parsed = JSON.parse(raw) as Partial<AutoScratchSettings>;
     return {
-      enabled: parsed.enabled ?? AUTO_SCRATCH_DEFAULTS.enabled,
+      enabled: false,
       speed: clamp(
         Number(parsed.speed) || AUTO_SCRATCH_DEFAULTS.speed,
         1,
@@ -392,7 +420,7 @@ function loadAutoScratchSettings(): AutoScratchSettings {
       ),
     };
   } catch {
-    return AUTO_SCRATCH_DEFAULTS;
+    return { ...AUTO_SCRATCH_DEFAULTS, enabled: false };
   }
 }
 
@@ -402,43 +430,6 @@ function ensureSymbolAudio(state: SymbolAudioState) {
   if (!state.ctx) return null;
   if (state.ctx.state === "suspended") void state.ctx.resume();
   return state.ctx;
-}
-
-function playMatchFindSound(
-  state: SymbolAudioState,
-  enabled: boolean,
-  startOffsetS = 0,
-) {
-  if (!enabled) return;
-  const ctx = ensureSymbolAudio(state);
-  if (!ctx) return;
-  const t = gameAudioStartTime(ctx) + startOffsetS;
-  // Bright ascending ding — claims a top-bar slot.
-  const out = soundMixOutput("match") ?? getGameAudioOutput(ctx);
-  scheduleTone(ctx, t, 659.25, 0.1, 0.2, "triangle", out);
-  scheduleTone(ctx, t + 0.055, 880, 0.12, 0.18, "sine", out);
-  scheduleTone(ctx, t + 0.11, 1174.66, 0.14, 0.12, "sine", out);
-}
-
-/** Per newly revealed body icon: ding only when it claims a top-bar slot. */
-function playBodyFindSounds(
-  state: SymbolAudioState,
-  top: number[],
-  body: number[],
-  revealedBefore: readonly boolean[],
-  newlyRevealed: readonly number[],
-  enabled: boolean,
-) {
-  if (!enabled || newlyRevealed.length === 0) return;
-  const revealed = revealedBefore.slice();
-  newlyRevealed.forEach((index, i) => {
-    const before = matchedTopSlots(top, body, revealed).filter(Boolean).length;
-    revealed[index] = true;
-    const after = matchedTopSlots(top, body, revealed).filter(Boolean).length;
-    if (after > before) {
-      playMatchFindSound(state, true, i * 0.07);
-    }
-  });
 }
 
 function scheduleTone(
@@ -1045,18 +1036,46 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     useState<number[]>(buildSessionSymbols);
   const sessionSymbolsRef = useRef(sessionSymbols);
   sessionSymbolsRef.current = sessionSymbols;
-  const [topSymbols, setTopSymbols] = useState(() => buildTopSymbols("photo"));
-  const topSymbolsRef = useRef(topSymbols);
-  topSymbolsRef.current = topSymbols;
-  const [dockHidden, setDockHidden] = useState(false);
-  const [topBarPhase, setTopBarPhase] = useState<TopBarPhase>("center");
-  const topBarPhaseRef = useRef(topBarPhase);
-  topBarPhaseRef.current = topBarPhase;
-  const [topBarRound, setTopBarRound] = useState(0);
+  const [matchBubbleColors, setMatchBubbleColors] = useState<
+    ReadonlyMap<number, string>
+  >(() => new Map());
+  const matchBubbleColorsRef = useRef(matchBubbleColors);
+  matchBubbleColorsRef.current = matchBubbleColors;
+  const [colorSequence, setColorSequence] =
+    useState<ColorSequence>(EMPTY_COLOR_SEQUENCE);
+  const colorSequenceRef = useRef(colorSequence);
+  colorSequenceRef.current = colorSequence;
+  const [clickedBubbles, setClickedBubbles] = useState<boolean[]>(() =>
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
+  );
+  const clickedBubblesRef = useRef(clickedBubbles);
+  clickedBubblesRef.current = clickedBubbles;
+  const [poppedBubbles, setPoppedBubbles] = useState<boolean[]>(() =>
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
+  );
+  const poppedBubblesRef = useRef(poppedBubbles);
+  poppedBubblesRef.current = poppedBubbles;
+  const [popError, setPopError] = useState<{ index: number; token: number } | null>(
+    null,
+  );
+  const popErrorTimerRef = useRef<number | null>(null);
+  const [comboBurst, setComboBurst] = useState<{ src: string; token: number } | null>(
+    null,
+  );
+  const bubbleSoundBankRef = useRef<BubbleSoundBank>(EMPTY_BUBBLE_SOUND_BANK);
+  const tapStepRef = useRef(0);
+  /** Consecutive finished sets without a wrong tap — drives combo moan / burst. */
+  const comboStreakRef = useRef(0);
+  const lastRightSoundRef = useRef<string | null>(null);
+  const lastWrongSoundRef = useRef<string | null>(null);
+  const bubblePlayersRef = useRef(new Map<number, DotLottie>());
+  const [themeBubbles, setThemeBubbles] = useState<
+    ReadonlyMap<string, BubbleSlotInfo[]>
+  >(() => new Map());
+  const autoFinishStartedRef = useRef(false);
   const [introGateActive, setIntroGateActive] = useState(false);
   const introGateActiveRef = useRef(introGateActive);
   introGateActiveRef.current = introGateActive;
-  const introDockTimerRef = useRef<number | null>(null);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
   );
@@ -1065,28 +1084,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const [bodyRevealed, setBodyRevealed] = useState<boolean[]>(() =>
     Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
   );
-  const [bodyFindHits, setBodyFindHits] = useState<boolean[]>(() =>
-    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
-  );
-  const bodyFindHitsRef = useRef(bodyFindHits);
-  bodyFindHitsRef.current = bodyFindHits;
-  const [litTopSlots, setLitTopSlots] = useState<boolean[]>(() =>
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => false),
-  );
-  const [shakingTopSlots, setShakingTopSlots] = useState<boolean[]>(() =>
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => false),
-  );
-  const [shakeDelayMs, setShakeDelayMs] = useState<number[]>(() =>
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => 0),
-  );
-  const [flyingMatches, setFlyingMatches] = useState<FlyingMatch[]>([]);
-  const claimedTopSlotsRef = useRef<boolean[]>(
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => false),
-  );
-  const topBarSlotElsRef = useRef<(HTMLDivElement | null)[]>(
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => null),
-  );
-  const matchFlightIdRef = useRef(0);
   const [hasBodySymbols, setHasBodySymbols] = useState(false);
   /** Points on the loaded mesh that this round actually hunts. 0 = no hunt. */
   const [huntTotal, setHuntTotal] = useState(0);
@@ -1189,10 +1186,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const [handSummaryDiamonds, setHandSummaryDiamonds] = useState<number | null>(
     null,
   );
-  const [frameDiscoveryBatches, setFrameDiscoveryBatches] = useState<
-    SymbolDiscoveryBatch[]
-  >([]);
-  const frameDiscoveryKeyRef = useRef(0);
   const [photoResult, setPhotoResult] = useState<{
     win: boolean;
     diamonds: number;
@@ -1253,13 +1246,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }
 
-  function clearIntroDockTimer() {
-    if (introDockTimerRef.current !== null) {
-      window.clearTimeout(introDockTimerRef.current);
-      introDockTimerRef.current = null;
-    }
-  }
-
   function photoHuntComplete(found: number) {
     const total = huntTotalRef.current;
     return total > 0 && found >= total;
@@ -1272,10 +1258,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
     if (!entryReadyRef.current) return true;
     if (introActiveRef.current) return true;
-    return (
-      hasBodySymbolsRef.current &&
-      (topBarPhaseRef.current === "center" || introGateActiveRef.current)
-    );
+    return false;
   }
 
   function onMatchEntryTap() {
@@ -1350,7 +1333,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   function skipIntro() {
     setIntroGateActive(false);
     introGateActiveRef.current = false;
-    clearIntroDockTimer();
     dismissIntro();
   }
 
@@ -1398,13 +1380,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   }
 
   function resetMatchRound() {
-    clearIntroDockTimer();
-    setTopSymbols(buildTopSymbols("photo"));
-    setTopBarPhase("center");
-    topBarPhaseRef.current = "center";
     setIntroGateActive(false);
     introGateActiveRef.current = false;
-    setTopBarRound((n) => n + 1);
     const symbols = buildBodySymbols(
       "photo",
       huntTotalRef.current > 0
@@ -1413,21 +1390,28 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     );
     sessionSymbolsRef.current = symbols;
     setSessionSymbols(symbols);
+    const colors = tripleBubbleColors(symbols);
+    matchBubbleColorsRef.current = colors;
+    setMatchBubbleColors(colors);
+    colorSequenceRef.current = EMPTY_COLOR_SEQUENCE;
+    setColorSequence(EMPTY_COLOR_SEQUENCE);
+    clickedBubblesRef.current = Array.from(
+      { length: PHOTO_SYMBOL_POINT_COUNT },
+      () => false,
+    );
+    setClickedBubbles(clickedBubblesRef.current.slice());
+    poppedBubblesRef.current = Array.from(
+      { length: PHOTO_SYMBOL_POINT_COUNT },
+      () => false,
+    );
+    setPoppedBubbles(poppedBubblesRef.current.slice());
+    setPopError(null);
+    setComboBurst(null);
+    tapStepRef.current = 0;
+    comboStreakRef.current = 0;
+    lastRightSoundRef.current = null;
+    lastWrongSoundRef.current = null;
     setMatchOutcome(null);
-  }
-
-  function onTopBarAllRevealed() {
-    setTopBarPhase("docked");
-    topBarPhaseRef.current = "docked";
-    setIntroGateActive(true);
-    introGateActiveRef.current = true;
-    clearIntroDockTimer();
-    // Photo scratch has no 3-2-1 — unlock body play after the bar docks.
-    introDockTimerRef.current = window.setTimeout(() => {
-      introDockTimerRef.current = null;
-      setIntroGateActive(false);
-      introGateActiveRef.current = false;
-    }, TOP_BAR_DOCK_MS);
   }
 
   function applyMesh(mesh: TrackedMesh, opts?: { resumeHand?: boolean }) {
@@ -1462,30 +1446,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     resetGameOutcome();
     resetMatchRound();
     if (opts?.resumeHand) {
-      setTopBarPhase("docked");
-      topBarPhaseRef.current = "docked";
       setIntroGateActive(false);
       introGateActiveRef.current = false;
     }
     setRevealedSymbols(0);
-    setFrameDiscoveryBatches([]);
-    frameDiscoveryKeyRef.current = 0;
     setBodyRevealed(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
-    setBodyFindHits(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
-    bodyFindHitsRef.current = Array.from(
-      { length: PHOTO_SYMBOL_POINT_COUNT },
-      () => false,
-    );
-    setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakingTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakeDelayMs(Array.from({ length: TOP_SYMBOL_COUNT }, () => 0));
-    claimedTopSlotsRef.current = Array.from(
-      { length: TOP_SYMBOL_COUNT },
-      () => false,
-    );
-    setFlyingMatches([]);
     setHasBodySymbols(huntCount > 0);
     finishAutoActiveRef.current = false;
+    autoFinishStartedRef.current = false;
     resetGarmentFinale();
     revealedSymbolsRef.current = 0;
     setCardFlowState("ready");
@@ -1806,15 +1774,24 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       );
 
       const autoSettings = autoScratchRef.current;
+      const huntComplete =
+        !hasBodySymbolsRef.current ||
+        photoHuntComplete(revealedSymbolsRef.current);
+      // Past 90% scratched, auto scratch may clear the rest even with symbols unfound.
+      const autoMayRun =
+        huntComplete ||
+        finishAutoActiveRef.current ||
+        (autoFinishStartedRef.current &&
+          hasReachedAutoFinish(
+            revealedCountRef.current,
+            revealSamplesRef.current.length,
+          ));
       const autoActive =
         finishAutoActiveRef.current || autoSettings.enabled;
-      const huntComplete = hasBodySymbolsRef.current
-        ? photoHuntComplete(revealedSymbolsRef.current)
-        : true;
       const autoSampleCount = revealSamplesRef.current.length;
       const autoStillScratching =
         autoActive &&
-        (autoSettings.enabled || huntComplete) &&
+        autoMayRun &&
         !isBodyScratchLocked() &&
         !introActiveRef.current &&
         cardFlowStateRef.current !== "showing-result" &&
@@ -1831,7 +1808,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       let autoNotedSound = false;
       if (
         autoActive &&
-        (autoSettings.enabled || huntComplete) &&
+        autoMayRun &&
         !isBodyScratchLocked() &&
         !introActiveRef.current &&
         cardFlowStateRef.current !== "showing-result" &&
@@ -2023,18 +2000,17 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           const marker = bodyMarkerRefs.current[index];
           if (!marker) continue;
           const revealed = revealedPointsRef.current[index];
-          const visible = revealed && !bodyFindHitsRef.current[index];
           const world = sampleMeshUvToWorld(
             sample,
             bodyPoints[index].u,
             bodyPoints[index].v,
           );
           const stagePos = worldPointToStage(world, fgCanvas, stage, frontCam);
-          marker.style.display = visible ? "flex" : "none";
-          if (visible) {
+          marker.style.display = revealed ? "flex" : "none";
+          if (revealed) {
             marker.style.transform = `translate(${stagePos.x}px, ${stagePos.y}px)`;
           }
-          marker.classList.toggle("is-revealed", visible);
+          marker.classList.toggle("is-revealed", revealed);
         }
 
         // Nudge toward one still-unfound mark once the player has run out of
@@ -2044,7 +2020,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           bodyPoints.length - revealedSymbolsRef.current;
         const pulsarEligible =
           hasBodySymbolsRef.current &&
-          topBarPhaseRef.current === "docked" &&
           !claimedRef.current &&
           !isBodyScratchLocked() &&
           remainingSymbols > 0 &&
@@ -2186,95 +2161,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }
 
-  function creditScratchMilestone(milestone: number, handId: string) {
-    const award = rollSparkleCoinAward();
-    const cardId = handCardIdRef.current || undefined;
-    const paysDiamonds = handCurrencyRef.current === "diamonds";
-    queueMicrotask(() => {
-      coinBadge.award(award.amount);
-      if (!paysDiamonds) {
-        addCoins(award.amount);
-        if (freePlayLaunch) freePlayCreditRef.current.coins += award.amount;
-        else noteCoinsReceived(award.amount);
-      }
-      playSparkleCoinSound(award.soundSrc);
-      // Persist only with a server-issued hand — forged client ids are rejected.
-      // Free play is juice only: the wallet is put back when the card ends.
-      if (handId && authed && !freePlayLaunch) {
-        void claimScratchCoins({
-          handId,
-          milestone,
-          cardId,
-          amount: award.amount,
-        }).then((claimed) => {
-          if (!claimed || claimed.currency !== "diamonds") return;
-          const paid = Math.max(0, Math.trunc(claimed.diamonds ?? 0));
-          if (paid <= 0) return;
-          addDiamonds(paid);
-          if (freePlayLaunch) freePlayCreditRef.current.diamonds += paid;
-        });
-      }
-      // Milestone counts as activity — hold longer so +N / count-up can read.
-      huntHintActivityAtRef.current = performance.now();
-      coinBadge.scheduleIdleHide(COIN_BADGE_AWARD_HOLD_MS);
-    });
-  }
-
-  function flushHeldScratchMilestones(handId: string) {
-    const held = pendingMilestonesRef.current;
+  function flushHeldScratchMilestones(_handId: string) {
     pendingMilestonesRef.current = [];
-    for (const milestone of held) {
-      creditScratchMilestone(milestone, handId);
-    }
   }
 
   function maybeCelebrateScratchProgress(nextProgress: number) {
-    const crossedBands = crossedProgressMilestones(
-      celebrateProgressRef.current,
-      nextProgress,
-    );
+    // Photo scratch pays diamonds from color sets only — no sparkle coins,
+    // coin badge pops, or cursor FX coin bursts on scratch progress.
     celebrateProgressRef.current = nextProgress;
-    if (crossedBands.length === 0) return;
-    const crossed = crossedBands[crossedBands.length - 1];
-    // Award sparkle coins on every hand, including a replay. Free play shows
-    // them too, then gives the wallet back when the card ends.
-    // One finalize can jump several 10% bands; persist each band or those coins
-    // never get claimed. Signed-in awards wait for a server hand.
-    const awardAction = scratchCoinAwardAction({
-      freePlay: false,
-      practice: practiceRef.current,
-      coinsDisabled: coinAwardsDisabledRef.current,
-      authed,
-      handId: handIdRef.current,
-    });
-    if (awardAction === "hold") {
-      pendingMilestonesRef.current.push(...crossedBands);
-    } else if (awardAction === "persist") {
-      for (const milestone of crossedBands) {
-        creditScratchMilestone(milestone, handIdRef.current);
-      }
-    } else if (awardAction === "local") {
-      for (const milestone of crossedBands) {
-        creditScratchMilestone(milestone, "");
-      }
-    }
-
-    if (PHOTO_CURSOR_FX_REDUCED) return;
-
-    const celebrateMs = celebrateDurationMs(PHOTO_CURSOR_FX.coarsePointer);
-    celebrateUntilRef.current = performance.now() + celebrateMs;
-    setCursorFxCelebrate(true);
-    setCursorFxBurstCount(
-      celebrateBurstCount(crossed, PHOTO_CURSOR_FX.coarsePointer),
-    );
-    setCursorFxBurstNonce((n) => n + 1);
-    clearCelebrateTimer();
-    celebrateTimerRef.current = window.setTimeout(() => {
-      celebrateTimerRef.current = null;
-      if (performance.now() >= celebrateUntilRef.current) {
-        setCursorFxCelebrate(false);
-      }
-    }, celebrateMs + 40);
   }
 
   function applyScratchAtUv(u: number, v: number, radius: number): number {
@@ -2323,10 +2217,17 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       samples.length ? revealedCountRef.current / samples.length : 0,
     );
 
+    if (
+      !autoFinishStartedRef.current &&
+      hasReachedAutoFinish(revealedCountRef.current, samples.length)
+    ) {
+      autoFinishStartedRef.current = true;
+      beginFinishAutoScratch();
+    }
+
     const bodyPoints = trackedMeshRef.current?.symbolPoints;
     if (bodyPoints && photoHuntSymbolCount(bodyPoints.length) > 0) {
       const newlyRevealed: number[] = [];
-      const revealedBefore = revealedPointsRef.current.slice();
       const renderer = fgRendererRef.current;
       for (let index = 0; index < bodyPoints.length; index += 1) {
         if (revealedPointsRef.current[index]) continue;
@@ -2352,27 +2253,13 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         revealedSymbolsRef.current = nextSymbolCount;
         setRevealedSymbols(nextSymbolCount);
         setBodyRevealed(revealedPointsRef.current.slice());
-        setBodyFindHits((prev) => {
-          const next = applyBodyFindHits(
-            topSymbolsRef.current,
-            sessionSymbolsRef.current,
-            revealedBefore,
-            newlyRevealed,
-            prev,
-          );
-          bodyFindHitsRef.current = next;
-          return next;
-        });
-        playBodyFindSounds(
-          symbolAudioRef.current,
-          topSymbolsRef.current,
-          sessionSymbolsRef.current,
-          revealedBefore,
-          newlyRevealed,
-          soundEnabledRef.current,
-        );
-        pushFrameDiscoveryBatch(newlyRevealed, nextSymbolCount);
-        spawnBodyMatchFlights(newlyRevealed);
+        for (const bodyIndex of newlyRevealed) {
+          const marker = bodyMarkerRefs.current[bodyIndex];
+          if (!marker) continue;
+          marker.classList.remove("is-symbol-pop");
+          void marker.offsetWidth;
+          marker.classList.add("is-symbol-pop");
+        }
         if (
           nextSymbolCount >= bodyPoints.length &&
           !startGarmentFinale(newlyRevealed) &&
@@ -2404,182 +2291,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     return freshCells;
   }
   applyScratchAtUvRef.current = applyScratchAtUv;
-
-  function pushFrameDiscoveryBatch(
-    newlyRevealed: readonly number[],
-    foundAfter: number,
-  ) {
-    const stage = stageRef.current;
-    const sample = trackedSampleRef.current;
-    const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    const fgCanvas = fgCanvasRef.current;
-    if (
-      !stage ||
-      !sample ||
-      !bodyPoints ||
-      !fgCanvas ||
-      newlyRevealed.length === 0
-    ) {
-      return;
-    }
-
-    const stageRect = stage.getBoundingClientRect();
-    if (stageRect.width <= 0 || stageRect.height <= 0) return;
-    const frontCam = fgRendererRef.current?.getFrontPresentCamera() ?? {
-      x: 0,
-      y: 0,
-    };
-    const positions: SymbolDiscoveryBatch["positions"] = [];
-
-    for (const bodyIndex of newlyRevealed) {
-      const point = bodyPoints[bodyIndex];
-      if (!point) continue;
-      const world = sampleMeshUvToWorld(sample, point.u, point.v);
-      const from = worldPointToStage(world, fgCanvas, stage, frontCam);
-      positions.push({
-        nx: from.x / stageRect.width,
-        ny: from.y / stageRect.height,
-      });
-      const marker = bodyMarkerRefs.current[bodyIndex];
-      if (marker) {
-        marker.classList.remove("is-symbol-pop");
-        void marker.offsetWidth;
-        marker.classList.add("is-symbol-pop");
-      }
-    }
-
-    if (positions.length === 0) return;
-    setFrameDiscoveryBatches((prev) => [
-      ...prev,
-      {
-        key: (frameDiscoveryKeyRef.current += 1),
-        positions,
-        foundAfter,
-      },
-    ]);
-  }
-
-  function removeFlyingMatch(id: number) {
-    setFlyingMatches((current) => {
-      const coin = current.find((entry) => entry.id === id);
-      const rest = current.filter((entry) => entry.id !== id);
-      if (coin && coin.topSlot >= 0) {
-        const slot = coin.topSlot;
-        queueMicrotask(() => {
-          setShakingTopSlots((prev) => {
-            if (!prev[slot]) return prev;
-            const next = prev.slice();
-            next[slot] = false;
-            return next;
-          });
-          setLitTopSlots((prev) => {
-            if (prev[slot]) return prev;
-            const next = prev.slice();
-            next[slot] = true;
-            return next;
-          });
-        });
-      }
-      return rest;
-    });
-  }
-
-  function spawnBodyMatchFlights(newlyRevealed: readonly number[]) {
-    const stage = stageRef.current;
-    const sample = trackedSampleRef.current;
-    const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    const fgCanvas = fgCanvasRef.current;
-    if (
-      !stage ||
-      !sample ||
-      !bodyPoints ||
-      !fgCanvas ||
-      newlyRevealed.length === 0
-    ) {
-      return;
-    }
-
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const stageRect = stage.getBoundingClientRect();
-    const frontCam = fgRendererRef.current?.getFrontPresentCamera() ?? {
-      x: 0,
-      y: 0,
-    };
-    const top = topSymbolsRef.current;
-    const body = sessionSymbolsRef.current;
-    const claimed = claimedTopSlotsRef.current.slice();
-    const coins: FlyingMatch[] = [];
-    let flightIndex = 0;
-
-    for (const bodyIndex of newlyRevealed) {
-      const typeId = body[bodyIndex];
-      if (typeId === undefined) continue;
-      const topSlot = claimNextTopSlot(top, typeId, claimed);
-      if (topSlot < 0) continue;
-      claimed[topSlot] = true;
-
-      if (reduceMotion) {
-        setLitTopSlots((prev) => {
-          if (prev[topSlot]) return prev;
-          const next = prev.slice();
-          next[topSlot] = true;
-          return next;
-        });
-        continue;
-      }
-
-      const point = bodyPoints[bodyIndex];
-      const world = sampleMeshUvToWorld(sample, point.u, point.v);
-      const from = worldPointToStage(world, fgCanvas, stage, frontCam);
-      const slotEl = topBarSlotElsRef.current[topSlot];
-      if (!slotEl) {
-        setLitTopSlots((prev) => {
-          if (prev[topSlot]) return prev;
-          const next = prev.slice();
-          next[topSlot] = true;
-          return next;
-        });
-        continue;
-      }
-
-      const slotRect = slotEl.getBoundingClientRect();
-      const toX = slotRect.left - stageRect.left + slotRect.width / 2;
-      const toY = slotRect.top - stageRect.top + slotRect.height / 2;
-      coins.push({
-        id: (matchFlightIdRef.current += 1),
-        typeId,
-        fromX: from.x,
-        fromY: from.y,
-        toX,
-        toY,
-        delayMs: flightIndex * MATCH_FLIGHT_STAGGER_MS,
-        bodyIndex,
-        topSlot,
-      });
-      flightIndex += 1;
-    }
-
-    claimedTopSlotsRef.current = claimed;
-    if (coins.length > 0) {
-      setShakingTopSlots((prev) => {
-        const next = prev.slice();
-        for (const coin of coins) {
-          if (coin.topSlot >= 0) next[coin.topSlot] = true;
-        }
-        return next;
-      });
-      setShakeDelayMs((prev) => {
-        const next = prev.slice();
-        for (const coin of coins) {
-          if (coin.topSlot >= 0) next[coin.topSlot] = coin.delayMs;
-        }
-        return next;
-      });
-      setFlyingMatches((current) => [...current, ...coins]);
-    }
-  }
 
   function addScratch(clientX: number, clientY: number) {
     huntHintActivityAtRef.current = performance.now();
@@ -2636,22 +2347,19 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setGameSoundOn(enabled);
   }
 
-  function updateAutoScratch(patch: Partial<AutoScratchSettings>) {
-    if (patch.enabled && isBodyScratchLocked()) {
-      return;
-    }
-    if (patch.enabled && soundEnabledRef.current) {
-      ensureSymbolAudio(symbolAudioRef.current);
-      preloadScratchSounds();
-    }
-    setAutoScratch((current) => ({ ...current, ...patch }));
-  }
-
   function beginFinishAutoScratch() {
-    autoPathIndexRef.current = 0;
-    autoPathProgressRef.current = 0;
+    // Already running (user toggle, or the 90% trigger fired first): keep the
+    // current path position so the reveal continues instead of restarting.
+    if (!autoScratchRef.current.enabled && !finishAutoActiveRef.current) {
+      autoPathIndexRef.current = 0;
+      autoPathProgressRef.current = 0;
+    }
     if (soundEnabledRef.current) ensureSymbolAudio(symbolAudioRef.current);
     finishAutoActiveRef.current = true;
+    autoScratchRef.current = { ...autoScratchRef.current, enabled: true };
+    setAutoScratch((current) =>
+      current.enabled ? current : { ...current, enabled: true },
+    );
   }
 
   /** Last symbol found: charge up, then shatter the remaining clothes. */
@@ -2806,10 +2514,16 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     let outcome: GameResult;
     let match: MatchGameOutcome | null = null;
     if (hasBodySymbolsRef.current) {
-      match = resolveMatchGame(
-        topSymbolsRef.current,
+      const sets = matchBubbleColorsRef.current.size;
+      const done = colorSequenceRef.current.done.length;
+      const lost = lostColorSets(
         sessionSymbolsRef.current,
-      );
+        matchBubbleColorsRef.current,
+        poppedBubblesRef.current,
+        colorSequenceRef.current.done,
+      ).size;
+      if (sets > 0 && done + lost < sets) return;
+      match = outcomeForColorSets(done);
       outcome = match.result;
     } else {
       const LEGACY_WIN_MATCH_COUNT = 3;
@@ -2839,26 +2553,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       soundEnabledRef.current,
     );
     clearGameResultTimer();
-    // Showcase top bar briefly, then enter per-card result (overlay handles ~2s hold).
-    if (hasBodySymbolsRef.current) {
-      setTopBarPhase("showcase");
-      topBarPhaseRef.current = "showcase";
-      const reduceMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const showcaseMs = reduceMotion
-        ? 200
-        : Math.min(advanceDelayMs, TOP_BAR_SHOWCASE_MS);
-      gameResultTimerRef.current = window.setTimeout(() => {
-        gameResultTimerRef.current = null;
-        enterCardResultRef.current();
-      }, showcaseMs);
-      return;
-    }
     gameResultTimerRef.current = window.setTimeout(() => {
       gameResultTimerRef.current = null;
       enterCardResultRef.current();
-    }, Math.min(advanceDelayMs, 300));
+    }, Math.min(advanceDelayMs, hasBodySymbolsRef.current ? 400 : 300));
   }
   tryResolveGameRef.current = tryResolveGame;
 
@@ -2914,6 +2612,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     cardTransitionRef.current = true;
     scratchCompletionHandledRef.current = false;
     finishAutoActiveRef.current = false;
+    autoFinishStartedRef.current = false;
     revealedSymbolsRef.current = 0;
     autoPathIndexRef.current = 0;
     autoPathProgressRef.current = 0;
@@ -2926,8 +2625,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setCardFlowState("ready");
     cardFlowStateRef.current = "ready";
     if (opts?.resumeHand) {
-      setTopBarPhase("docked");
-      topBarPhaseRef.current = "docked";
       setIntroGateActive(false);
       introGateActiveRef.current = false;
     }
@@ -3030,23 +2727,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     resetGameOutcome();
     resetMatchRound();
     setRevealedSymbols(0);
-    setFrameDiscoveryBatches([]);
-    frameDiscoveryKeyRef.current = 0;
     setBodyRevealed(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
-    setBodyFindHits(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
-    bodyFindHitsRef.current = Array.from(
-      { length: PHOTO_SYMBOL_POINT_COUNT },
-      () => false,
-    );
-    setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakingTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakeDelayMs(Array.from({ length: TOP_SYMBOL_COUNT }, () => 0));
-    claimedTopSlotsRef.current = Array.from(
-      { length: TOP_SYMBOL_COUNT },
-      () => false,
-    );
-    setFlyingMatches([]);
     finishAutoActiveRef.current = false;
+    autoFinishStartedRef.current = false;
     resetGarmentFinale();
     revealedSymbolsRef.current = 0;
     scratchCompletionHandledRef.current = false;
@@ -3056,11 +2739,49 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   useEffect(() => () => {
     clearGameResultTimer();
-    clearIntroDockTimer();
+    if (popErrorTimerRef.current !== null) {
+      window.clearTimeout(popErrorTimerRef.current);
+    }
     if (introFadeTimerRef.current !== null) {
       window.clearTimeout(introFadeTimerRef.current);
       introFadeTimerRef.current = null;
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchBubbleSounds()
+      .then((sounds) => {
+        if (cancelled) return;
+        const bank = buildBubbleSoundBank(sounds);
+        bubbleSoundBankRef.current = bank;
+        preloadBubbleSounds(bank);
+      })
+      .catch(() => {
+        // If the tap-sound catalog is unavailable, taps stay silent.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchThemeCatalog()
+      .then((catalog) => {
+        if (cancelled) return;
+        const next = new Map<string, BubbleSlotInfo[]>();
+        for (const theme of catalog.themes) {
+          if (theme.id && theme.bubbles?.length) next.set(theme.id, theme.bubbles);
+        }
+        setThemeBubbles(next);
+      })
+      .catch(() => {
+        // A missing catalog still lets the round play; finds fall back to the icon.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -3227,9 +2948,180 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     coinBadge.scheduleIdleHide();
   }
 
+  function showPopError(index: number) {
+    if (popErrorTimerRef.current !== null) {
+      window.clearTimeout(popErrorTimerRef.current);
+    }
+    setPopError((current) => ({ index, token: (current?.token ?? 0) + 1 }));
+    popErrorTimerRef.current = window.setTimeout(() => {
+      popErrorTimerRef.current = null;
+      setPopError((current) => (current?.index === index ? null : current));
+    }, POP_ERROR_MS);
+  }
+
+  function playWrongTapSound() {
+    if (!soundEnabledRef.current) return;
+    const src = wrongTapSound(bubbleSoundBankRef.current, lastWrongSoundRef.current);
+    if (!src) return;
+    lastWrongSoundRef.current = src;
+    playBubbleSound(src);
+  }
+
+  /** Next note up the scale. */
+  function playRightTapSound() {
+    tapStepRef.current += 1;
+    if (!soundEnabledRef.current) return;
+    const src = correctTapSound(
+      bubbleSoundBankRef.current,
+      tapStepRef.current,
+      lastRightSoundRef.current,
+    );
+    if (!src) return;
+    lastRightSoundRef.current = src;
+    playBubbleSound(src);
+  }
+
+  /** Plays on top of the last tap of a set: streak 2 = combo, 3 = nice, 4+ = ultra. */
+  function playComboSoundForSet(streak: number) {
+    const burstSrc = comboBurstSrc(streak);
+    if (burstSrc && !prefersReducedMotion()) {
+      setComboBurst((current) => ({
+        src: burstSrc,
+        token: (current?.token ?? 0) + 1,
+      }));
+    }
+    if (!soundEnabledRef.current) return;
+    const src = comboSound(bubbleSoundBankRef.current, streak);
+    if (src) playBubbleSound(src);
+  }
+
+  /**
+   * Wrong color while a same-color set is in play (or tapping a lost set):
+   * - First miss: one error pop + ouch, combo streak restarts, in-progress taps clear.
+   * - Leftover bubbles of that lost color: remove silently (no second error).
+   */
+  function penalizeWrongTap(index: number, typeId: number) {
+    const body = sessionSymbolsRef.current;
+    const sequence = colorSequenceRef.current;
+    const alreadyLost = lostColorSets(
+      body,
+      matchBubbleColorsRef.current,
+      poppedBubblesRef.current,
+      sequence.done,
+    ).has(typeId);
+
+    if (alreadyLost) {
+      // Same lost color again — just clear the leftover bubble, no error / restart.
+      const popped = poppedBubblesRef.current.slice();
+      popped[index] = true;
+      poppedBubblesRef.current = popped;
+      setPoppedBubbles(popped);
+      tryResolveGameRef.current();
+      return;
+    }
+
+    // Fresh wrong color: one error on this bubble; the whole mistyped set is gone.
+    const popped = popEntireColorSet(body, poppedBubblesRef.current, typeId);
+    poppedBubblesRef.current = popped;
+    setPoppedBubbles(popped);
+
+    // Undo partial taps on the color that was in play so that set can restart.
+    if (
+      sequence.typeId !== null &&
+      sequence.typeId !== typeId &&
+      !sequence.done.includes(sequence.typeId)
+    ) {
+      const clicked = unclickColorSet(
+        body,
+        clickedBubblesRef.current,
+        sequence.typeId,
+      );
+      clickedBubblesRef.current = clicked;
+      setClickedBubbles(clicked);
+    }
+
+    const cleared = clearInProgressSequence(sequence);
+    colorSequenceRef.current = cleared;
+    setColorSequence(cleared);
+
+    showPopError(index);
+    playWrongTapSound();
+    comboStreakRef.current = 0;
+    tryResolveGameRef.current();
+  }
+
+  function onBubbleClick(index: number) {
+    if (clickedBubblesRef.current[index] || poppedBubblesRef.current[index]) return;
+    const body = sessionSymbolsRef.current;
+    const typeId = body[index];
+    const color =
+      typeId === undefined ? undefined : matchBubbleColorsRef.current.get(typeId);
+    if (typeId === undefined || color === undefined) return;
+    const sequence = colorSequenceRef.current;
+    const lostSets = lostColorSets(
+      body,
+      matchBubbleColorsRef.current,
+      poppedBubblesRef.current,
+      sequence.done,
+    );
+    // Combo / sequence needs the same color: any other color in play is wrong.
+    const wrong =
+      lostSets.has(typeId) ||
+      sequence.done.includes(typeId) ||
+      (sequence.typeId !== null && sequence.typeId !== typeId);
+    if (wrong) {
+      penalizeWrongTap(index, typeId);
+      return;
+    }
+    const next = clickColorSequence(
+      body,
+      matchBubbleColorsRef.current,
+      sequence,
+      index,
+    );
+    if (!next) {
+      penalizeWrongTap(index, typeId);
+      return;
+    }
+    const clicked = clickedBubblesRef.current.slice();
+    clicked[index] = true;
+    clickedBubblesRef.current = clicked;
+    setClickedBubbles(clicked);
+    const completed = next.done.length > sequence.done.length;
+    colorSequenceRef.current = next;
+    setColorSequence(next);
+    playRightTapSound();
+    if (completed) {
+      comboStreakRef.current += 1;
+      playComboSoundForSet(comboStreakRef.current);
+      tryResolveGameRef.current();
+    }
+  }
+
   const parallaxState = parallaxStateRef.current;
   const symbolsHuntComplete =
     hasBodySymbols && huntTotal > 0 && revealedSymbols >= huntTotal;
+  const lostSetCount = lostColorSets(
+    sessionSymbols,
+    matchBubbleColors,
+    poppedBubbles,
+    colorSequence.done,
+  ).size;
+  const setsLeft =
+    matchBubbleColors.size - colorSequence.done.length - lostSetCount;
+  const stageCoachPhase = resolveStageCoachPhase({
+    active:
+      hasBodySymbols &&
+      entryReady &&
+      !introActive &&
+      !gameResult &&
+      !matchOutcome &&
+      photoResult == null &&
+      handSummaryDiamonds == null,
+    found: revealedSymbols,
+    total: huntTotal,
+    awaitingSequence: claimed && setsLeft > 0,
+  });
   const cursorFxPlayWindow =
     entryReady &&
     !introActive &&
@@ -3247,50 +3139,23 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       !introActive &&
       !introGateActive &&
       !gameResult,
-    topBarPhase,
+    topBarPhase: "docked",
     src: bgmSrc,
-  });
-  const huntPhase = resolveHuntPhase({
-    active:
-      hasBodySymbols &&
-      entryReady &&
-      !introActive &&
-      !introGateActive &&
-      !gameResult,
-    topBarPhase,
-    found: revealedSymbols,
-    total: huntTotal,
   });
   const photoOutcome = resolveScratchOutcome({
     scratchCompleted: photoResult != null,
     photoCardFound: false,
     diamondFound: (photoResult?.diamonds ?? 0) > 0,
   });
-  // Keep the frame mounted through the no-match beat so its energy can drain
-  // instead of vanishing with the rest of the gameplay HUD.
-  const frameSettling = hasBodySymbols && photoOutcome === "no-match";
-  const frameProgressActive =
-    (hasBodySymbols &&
-      entryReady &&
-      !introActive &&
-      !introGateActive &&
-      !gameResult &&
-      handSummaryDiamonds == null &&
-      topBarPhase !== "center" &&
-      (huntPhase === "hunt" || symbolsHuntComplete)) ||
-    frameSettling;
-  const autoScratchLocked =
-    introActive ||
-    cardFlowState === "showing-result" ||
-    packFlowState === "complete" ||
-    cardTransitionRef.current ||
-    (hasBodySymbols &&
-      (topBarPhase === "center" || introGateActive));
   const remainingCards = playlist.filter(
     (entry) => !completedCardIds.includes(entry.id),
   );
   const activePlaylistLabel =
     playlist.find((entry) => entry.id === selectedCardId)?.label ?? uploadLabel;
+  const activeThemeId =
+    playlist.find((entry) => entry.id === selectedCardId)?.theme_id?.trim() ?? "";
+  const activeBubbles = themeBubbles.get(activeThemeId) ?? [];
+  const reducedMotion = prefersReducedMotion();
   const immersive =
     isGameModeUrl() || Boolean(readCardIdFromLocation());
 
@@ -3594,44 +3459,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             </label>
           </fieldset>
 
-          <fieldset className="photo-scratch-settings">
-            <legend>Auto scratch</legend>
-            {autoScratchLocked ? (
-              <p className="auto-scratch-hint">
-                {topBarPhase === "center"
-                  ? "Scratch the foil to unlock play controls."
-                  : introGateActive
-                    ? "Get ready — play starts when the top bar docks."
-                    : "Wait for play to unlock."}
-              </p>
-            ) : null}
-            <label className="checkbox-label">
-              <input
-                checked={autoScratch.enabled}
-                disabled={autoScratchLocked}
-                onChange={(event) =>
-                  updateAutoScratch({ enabled: event.currentTarget.checked })
-                }
-                type="checkbox"
-              />
-              Enable auto scratch
-            </label>
-            <label>
-              Speed ({autoScratch.speed.toFixed(0)} pts/s)
-              <input
-                disabled={!autoScratch.enabled}
-                max={120}
-                min={1}
-                onChange={(event) =>
-                  updateAutoScratch({ speed: Number(event.currentTarget.value) })
-                }
-                step={1}
-                type="range"
-                value={autoScratch.speed}
-              />
-            </label>
-          </fieldset>
-
           {loadError ? (
             <p className="photo-scratch-error">{loadError}</p>
           ) : null}
@@ -3669,11 +3496,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           data-tutorial-target="reveal"
           className={`stage photo-scratch-stage${ready ? " is-ready" : ""}${isScratching ? " is-finger-dragging is-scratching" : ""}${showLayerBg ? "" : " is-bg-hidden"}${
             gameResult ? " is-game-over" : ""
-          }${handSummaryDiamonds != null ? " is-hand-summary" : ""}${topBarPhase === "showcase" ? " is-showcase-phase" : ""}${
-            hasBodySymbols && !introActive && topBarPhase === "center"
-              ? " is-bar-phase"
-              : ""
-          }${hasBodySymbols && introGateActive ? " is-countdown-phase" : ""}${introActive ? " is-intro-video-phase" : ""}${
+          }${handSummaryDiamonds != null ? " is-hand-summary" : ""}${
+            hasBodySymbols && introGateActive ? " is-countdown-phase" : ""
+          }${introActive ? " is-intro-video-phase" : ""}${
             finalePhase === "charge" ? " is-finale-charge" : ""
           }${
             finalePhase === "burst" || finalePhase === "hold"
@@ -3773,93 +3598,15 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           {/* Top chrome — match motion cards:
                 row 1: pause | icon-bar track
                 row 2: cards left | progress toast slot */}
-          <div
-            className={`stage-game__top-chrome${
-              topBarPhase === "docked" ? " is-docked" : ""
-            }`}
-          >
+          <div className="stage-game__top-chrome is-docked">
             <div className="stage-game__top-chrome-row is-controls">
               <div className="stage-game__top-chrome-side is-start">
                 {onLeave ? (
                   <GamePauseButton onLeave={onLeave} zoomMode="photo" />
                 ) : null}
               </div>
-              <div className="stage-game__top-chrome-center">
-                {selectedCardId &&
-                dockHidden &&
-                handSummaryDiamonds == null &&
-                photoResult == null &&
-                gameResult == null ? (
-                  <button
-                    type="button"
-                    className={[
-                      "stage-game__auto-scratch",
-                      autoScratch.enabled ? "is-active" : "",
-                      symbolsHuntComplete ? "is-symbols-complete" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    disabled={autoScratchLocked}
-                    aria-label={
-                      autoScratchLocked
-                        ? "Auto scratch unlocks when play starts"
-                        : autoScratch.enabled
-                          ? "Auto scratch running"
-                          : "Enable auto scratch"
-                    }
-                    aria-pressed={autoScratch.enabled}
-                    onClick={() =>
-                      updateAutoScratch({ enabled: !autoScratch.enabled })
-                    }
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 18.45 16.95"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M9.28,9.47c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5ZM7.57,8.19c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0s.2.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM12.27,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM7.14,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM8.08,5.29c-.13,0-.26-.05-.35-.15l-.51-.51c-.2-.19-.2-.51,0-.71s.51-.2.71,0l.51.51c.2.19.2.51,0,.71-.1.1-.23.15-.35.15ZM10.47,5.29c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0,.19.2.19.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM9.28,4.35c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5Z" />
-                      <rect x="13.27" y="5.83" width="1.5" height="9.79" transform="translate(-3.48 13.06) rotate(-45)" />
-                      <path d="M9.21,13.38c-.19,0-.38-.07-.53-.22L3.1,7.59c-.29-.29-.29-.77,0-1.06s.77-.29,1.06,0l5.57,5.57c.29.29.29.77,0,1.06-.15.15-.34.22-.53.22Z" />
-                      <rect x="8.53" y="5.48" width="2.09" height="1.5" transform="translate(7.21 -4.95) rotate(45)" />
-                      <path d="M6.26,13.51c-.16,0-.32-.06-.44-.18l-2.78-2.78c-.24-.24-.24-.64,0-.88s.64-.24.88,0l2.78,2.78c.24.24.24.64,0,.88-.12.12-.28.18-.44.18Z" />
-                      <path d="M4.25,13.75c-.1,0-.19-.04-.27-.11l-.91-.91c-.15-.15-.15-.38,0-.53s.38-.15.53,0l.91.91c.15.15.15.38,0,.53-.07.07-.17.11-.27.11Z" />
-                      <path d="M13.3,12.13v1.17c0,.61-.49,1.1-1.1,1.1H3.2c-.61,0-1.1-.49-1.1-1.1V3.3c0-.61.49-1.1,1.1-1.1h9c.61,0,1.1.49,1.1,1.1v4.58l1.8,1.8V3.3c0-1.6-1.3-2.9-2.9-2.9H3.2C1.6.4.3,1.7.3,3.3v10c0,1.6,1.3,2.9,2.9,2.9h9c1.4,0,2.58-1,2.84-2.33l-1.74-1.74Z" />
-                    </svg>
-                    <span className="stage-game__auto-scratch-label">AutoScratch</span>
-                  </button>
-                ) : null}
-              </div>
-              <div className="stage-game__top-chrome-side is-end">
-                <button
-                  type="button"
-                  className={[
-                    "stage-game__auto-scratch-a",
-                    topBarPhase !== "docked" ? "is-waiting" : "",
-                    autoScratch.enabled ? "is-active" : "",
-                    symbolsHuntComplete ? "is-symbols-complete" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  disabled={autoScratchLocked || topBarPhase !== "docked"}
-                  aria-label={
-                    topBarPhase !== "docked"
-                      ? "Auto scratch unlocks when the symbol dock reaches the top"
-                      : autoScratchLocked
-                        ? "Auto scratch unlocks when play starts"
-                        : autoScratch.enabled
-                          ? "Auto scratch running"
-                          : "Enable auto scratch"
-                  }
-                  aria-pressed={autoScratch.enabled}
-                  onClick={() =>
-                    updateAutoScratch({ enabled: !autoScratch.enabled })
-                  }
-                >
-                  <AutoScratchHudIcon />
-                </button>
-              </div>
+              <div className="stage-game__top-chrome-center" />
+              <div className="stage-game__top-chrome-side is-end" />
             </div>
             <div className="stage-game__top-chrome-row is-status">
               <div className="stage-game__top-chrome-status-cards">
@@ -3885,28 +3632,22 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               />
             </div>
           </div>
-          {hasBodySymbols ? (
-            <TopSymbolBar
-              symbols={topSymbols}
-              phase={topBarPhase}
-              roundKey={topBarRound}
-              matchedSlots={litTopSlots}
-              shakingSlots={shakingTopSlots}
-              matchInFlight={flyingMatches.length > 0}
-              shakeDelayMs={shakeDelayMs}
-              slotElsOutRef={topBarSlotElsRef}
-              onAllRevealed={onTopBarAllRevealed}
-              onDockHiddenChange={setDockHidden}
-              zoomMode="photo"
-              holdAfterPointerMs={getScratchZoomEnabled("photo") ? 600 : 0}
+          {comboBurst ? (
+            <ComboBurst
+              key={comboBurst.token}
+              src={comboBurst.src}
+              onDone={() =>
+                setComboBurst((current) =>
+                  current?.token === comboBurst.token ? null : current,
+                )
+              }
             />
           ) : null}
-          <ScratchFrameProgress
-            active={frameProgressActive}
+          <StageCoachHint
+            key={stageCoachPhase}
+            phase={stageCoachPhase}
             found={revealedSymbols}
             total={huntTotal}
-            batches={frameDiscoveryBatches}
-            settling={frameSettling}
           />
           {/* Bottom HUD: [ coin count | Sugar Scratch logo ], same as motion. Badge idle-hides. */}
           <div className="stage-game__bottom-chrome">
@@ -3917,35 +3658,28 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     Free play · no rewards
                   </span>
                 ) : null}
-                {topBarPhase === "docked" ? (
-                  <div
-                    key={coinBadge.enterKey}
-                    className={[
-                      "stage-game__cards-left",
-                      "pack-progress-shell",
-                      "pack-progress-shell--bottom-left",
-                      coinBadge.leaving ? "is-leaving" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onAnimationEnd={coinBadge.onLeaveEnd}
-                  >
-                    {handCurrency === "diamonds" ? (
-                      <div
-                        className="stage-game__coin-count"
-                        aria-label={`${formatBalance(diamonds)} diamonds`}
-                      >
-                        <DiamondLottie size={22} aria-hidden />
-                        <span className="tabular-nums">{formatBalance(diamonds)}</span>
-                      </div>
-                    ) : (
-                      <StageCoinCount
-                        popNonce={coinBadge.popNonce}
-                        awardAmount={coinBadge.awardFlash}
-                      />
-                    )}
-                  </div>
-                ) : null}
+                <div
+                  key={coinBadge.enterKey}
+                  className={[
+                    "stage-game__cards-left",
+                    "pack-progress-shell",
+                    "pack-progress-shell--bottom-left",
+                    coinBadge.leaving ? "is-leaving" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onAnimationEnd={coinBadge.onLeaveEnd}
+                >
+                  {handCurrency === "diamonds" ? (
+                    <div
+                      className="stage-game__coin-count"
+                      aria-label={`${formatBalance(diamonds)} diamonds`}
+                    >
+                      <DiamondLottie size={22} aria-hidden />
+                      <span className="tabular-nums">{formatBalance(diamonds)}</span>
+                    </div>
+                  ) : null}
+                </div>
               </div>
               <div className="stage-game__bottom-chrome-brand" aria-hidden="true">
                 <img
@@ -4020,31 +3754,111 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               onPointerCancel={onPointerUp}
             />
             {hasBodySymbols
-              ? sessionSymbols.map((typeId, index) => (
-                  <div
-                    key={`body-symbol-${index}`}
-                    ref={(el) => {
-                      bodyMarkerRefs.current[index] = el;
-                    }}
-                    className={`body-symbol-marker${
-                      bodyRevealed[index] && !bodyFindHits[index]
-                        ? " is-missed"
-                        : ""
-                    }`}
-                    style={{ display: "none" }}
-                  >
-                    {bodyRevealed[index] && !bodyFindHits[index] ? (
-                      <span className="body-symbol-icon">
-                        <GameSymbolIcon
-                          typeId={typeId}
-                          size={BODY_SYMBOL_ICON_PX}
-                          pixelScale={1.2}
-                          paused
-                        />
-                      </span>
-                    ) : null}
-                  </div>
-                ))
+              ? sessionSymbols.map((typeId, index) => {
+                  const revealed = Boolean(bodyRevealed[index]);
+                  const color = revealed ? matchBubbleColors.get(typeId) : undefined;
+                  const bubbleSrc = color ? bubbleSlotSrc(activeBubbles, color) : null;
+                  const picked = Boolean(color && clickedBubbles[index]);
+                  const finished =
+                    color !== undefined && colorSequence.done.includes(typeId);
+                  const markerClass = [
+                    "body-symbol-marker",
+                    revealed ? "is-revealed" : "",
+                    color ? "is-color" : "",
+                    claimed && revealed && !color ? "is-missed" : "",
+                    picked ? "is-picked" : "",
+                    finished ? "is-done" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+                  const afterSrc = bubbleSlotSrc(activeBubbles, AFTER_CLICK_SLOT);
+                  const popSrc = bubbleSlotSrc(activeBubbles, POP_ERROR_SLOT);
+                  const showPop =
+                    popError?.index === index && Boolean(popSrc) && !reducedMotion;
+                  const bubbleGone = Boolean(poppedBubbles[index]) && !showPop;
+                  const showAfter = Boolean(
+                    clickedBubbles[index] && afterSrc && !reducedMotion && !showPop,
+                  );
+                  const overlaySrc = showPop
+                    ? popSrc
+                    : showAfter
+                      ? afterSrc
+                      : bubbleSrc;
+                  const bubbleFace = overlaySrc ? (
+                    <span className="body-symbol-bubble" aria-hidden="true">
+                      <DotLottieReact
+                        key={
+                          showPop
+                            ? `pop-${index}-${popError?.token}`
+                            : showAfter
+                              ? `after-${index}`
+                              : `bubble-${index}`
+                        }
+                        src={overlaySrc}
+                        autoplay={!reducedMotion}
+                        loop={!showPop && !showAfter && !reducedMotion}
+                        useFrameInterpolation={false}
+                        width={BUBBLE_CANVAS_FALLBACK_PX}
+                        height={BUBBLE_CANVAS_FALLBACK_PX}
+                        dotLottieRefCallback={(player) => {
+                          if (player) bubblePlayersRef.current.set(index, player);
+                          else bubblePlayersRef.current.delete(index);
+                        }}
+                        style={{ width: "100%", height: "100%" }}
+                      />
+                    </span>
+                  ) : (
+                    <span
+                      className="bubble-ring"
+                      data-color={showPop ? "pop" : color}
+                      aria-hidden="true"
+                    />
+                  );
+                  return (
+                    <div
+                      key={`body-symbol-${index}`}
+                      ref={(el) => {
+                        bodyMarkerRefs.current[index] = el;
+                      }}
+                      className={markerClass}
+                      style={{ display: "none" }}
+                    >
+                      {revealed ? (
+                        <span className="body-symbol-icon">
+                          <GameSymbolIcon
+                            typeId={typeId}
+                            size={BODY_SYMBOL_ICON_PX}
+                            pixelScale={1.2}
+                            paused
+                          />
+                        </span>
+                      ) : null}
+                      {claimed && revealed && color && !bubbleGone ? (
+                        <button
+                          type="button"
+                          className="bubble-hit"
+                          style={{
+                            animationDelay: `${Math.min(index, BUBBLE_POP_STAGGER_MAX_STEPS) * BUBBLE_POP_STAGGER_MS}ms`,
+                          }}
+                          disabled={clickedBubbles[index] || poppedBubbles[index]}
+                          aria-disabled={
+                            clickedBubbles[index] || poppedBubbles[index] || undefined
+                          }
+                          aria-label={`${color.charAt(0).toUpperCase()}${color.slice(1)} bubble`}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => onBubbleClick(index)}
+                          onAnimationEnd={(event) => {
+                            if (event.target === event.currentTarget) {
+                              bubblePlayersRef.current.get(index)?.resize();
+                            }
+                          }}
+                        >
+                          {bubbleFace}
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })
               : null}
             {hasBodySymbols ? (
               <div
@@ -4057,18 +3871,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                 <span className="hunt-hint-pulsar-core" />
               </div>
             ) : null}
-            {flyingMatches.map((coin) => (
-              <MatchFlight
-                key={coin.id}
-                typeId={coin.typeId}
-                fromX={coin.fromX}
-                fromY={coin.fromY}
-                toX={coin.toX}
-                toY={coin.toY}
-                delayMs={coin.delayMs}
-                onArrive={() => removeFlyingMatch(coin.id)}
-              />
-            ))}
           </div>
           {photoResult && photoOutcome === "diamond" ? (
             <PhotoDiamondReveal

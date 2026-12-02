@@ -2,6 +2,14 @@ import { CATALOG_TTL_MS, cachedRequest } from '../../../lib/cachedRequest'
 import { normalizeMediaUrl } from '../../../lib/mediaUrl'
 import { api } from '../scratch/api'
 
+export type BubbleSlotInfo = {
+  slot: string
+  label: string
+  file: string
+  src: string | null
+  ready: boolean
+}
+
 export type ThemeInfo = {
   id: string
   label: string
@@ -11,6 +19,10 @@ export type ThemeInfo = {
   intro?: string | null
   /** Optional loop that replaces the game-wide default for this theme. */
   bgm?: string | null
+  /** reuse plays a symbol group. own plays files uploaded for this theme. */
+  bubble_mode?: 'reuse' | 'own'
+  bubble_group_id?: string | null
+  bubbles?: BubbleSlotInfo[]
   cardOverlayColorStart?: string | null
   cardOverlayColorEnd?: string | null
   cardLightColor1?: string | null
