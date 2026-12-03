@@ -67,6 +67,12 @@ import { PhotoDiamondReveal } from "../modules/PhotoDiamondReveal";
 import { NoMatchOutcome } from "../modules/NoMatchOutcome";
 import { gameReturnHrefFromSearch } from "@/shared/navigation/collectionReturn";
 import { PhotoCountdown } from "@/components/photo-countdown/PhotoCountdown";
+import {
+  PHOTO_COUNTDOWN_FROM,
+  PHOTO_COUNTDOWN_TO,
+  countdownDigits,
+} from "@/components/photo-countdown/countdownValue";
+import { PhotoScorePops, type PhotoScorePop } from "@/components/photo-pop-number/PhotoScorePops";
 import { PhotoReadyGo } from "../modules/PhotoReadyGo";
 import {
   PHOTO_FIRE_RUSH_S,
@@ -1089,6 +1095,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     token: number;
   } | null>(null);
   const bubbleCollectArmedRef = useRef(false);
+  const bubbleCollectStartedAtRef = useRef(0);
+  const scorePopIdRef = useRef(1);
+  /** Last popped score this collect window — next pop may only stay flat or fall. */
+  const lastScorePopValueRef = useRef(Number.POSITIVE_INFINITY);
+  const [scorePops, setScorePops] = useState<PhotoScorePop[]>([]);
   /**
    * After Ready→Go: top 5→1. Clear the garment 100% before 5s → fire ×10.
    * Slower than 5s → normal. Badge shows once earned (at 100% in time).
@@ -1369,6 +1380,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   /** Time’s up: forfeit every unfinished color set, then resolve the card. */
   const expireBubbleCollectTimer = useCallback(() => {
+    bubbleCollectStartedAtRef.current = 0;
+    lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
     setBubbleCollectTimer(null);
     if (gameResultPendingRef.current !== null) return;
     if (scratchCompletionHandledRef.current) return;
@@ -1557,7 +1570,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     lastRightSoundRef.current = null;
     lastWrongSoundRef.current = null;
     bubbleCollectArmedRef.current = false;
+    bubbleCollectStartedAtRef.current = 0;
+    lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
     setBubbleCollectTimer(null);
+    setScorePops([]);
     clearFireModeState();
     setMatchOutcome(null);
   }
@@ -3226,11 +3242,54 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     colorSequenceRef.current = next;
     setColorSequence(next);
     playRightTapSound();
+    spawnBubbleScorePop(index);
     if (completed) {
       comboStreakRef.current += 1;
       playComboSoundForSet(comboStreakRef.current);
       tryResolveGameRef.current();
     }
+  }
+
+  /** Combo multiplier for the streak already earned (cap ×4). Streak 0/1 → ×1. */
+  function bubbleScoreMultiplier(streak: number): number {
+    return Math.min(4, Math.max(1, streak || 1));
+  }
+
+  function spawnBubbleScorePop(index: number) {
+    const startedAt = bubbleCollectStartedAtRef.current;
+    if (startedAt <= 0) return;
+    const elapsedSec = Math.max(
+      0,
+      (performance.now() - startedAt) / 1000,
+    );
+    // Same digits the top HUD is rolling (999→100) — always falling with the timer.
+    const base = countdownDigits(
+      elapsedSec,
+      BUBBLE_COLLECT_TIMER_S,
+      PHOTO_COUNTDOWN_FROM,
+      PHOTO_COUNTDOWN_TO,
+    );
+    const mult = bubbleScoreMultiplier(comboStreakRef.current);
+    const score = Math.round(base * mult);
+    const stage = stageRef.current;
+    const marker = bodyMarkerRefs.current[index];
+    let x = stage ? stage.clientWidth / 2 : 0;
+    let y = 80;
+    if (stage && marker) {
+      const stageBox = stage.getBoundingClientRect();
+      const markerBox = marker.getBoundingClientRect();
+      x = markerBox.left + markerBox.width / 2 - stageBox.left;
+      y = markerBox.top - stageBox.top;
+    }
+    // Timer falls; never let a pop climb above the previous one (combo can't reverse that).
+    const value = Math.min(score, lastScorePopValueRef.current);
+    lastScorePopValueRef.current = value;
+    const id = scorePopIdRef.current++;
+    setScorePops((current) => [...current.slice(-7), { id, value, x, y }]);
+  }
+
+  function dismissScorePop(id: number) {
+    setScorePops((current) => current.filter((pop) => pop.id !== id));
   }
 
   const parallaxState = parallaxStateRef.current;
@@ -3265,13 +3324,18 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       photoResult != null
     ) {
       if (setsLeft <= 0 || !claimed) {
+        bubbleCollectStartedAtRef.current = 0;
+        lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
         setBubbleCollectTimer(null);
+        setScorePops([]);
       }
       if (!claimed) bubbleCollectArmedRef.current = false;
       return;
     }
     if (bubbleCollectArmedRef.current) return;
     bubbleCollectArmedRef.current = true;
+    bubbleCollectStartedAtRef.current = performance.now();
+    lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
     setBubbleCollectTimer((current) => ({
       token: (current?.token ?? 0) + 1,
     }));
@@ -3761,11 +3825,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               <PhotoCountdown
                 key={bubbleCollectTimer.token}
                 size={BUBBLE_COLLECT_TIMER_SIZE_PX}
+                from={PHOTO_COUNTDOWN_FROM}
+                to={PHOTO_COUNTDOWN_TO}
                 duration={BUBBLE_COLLECT_TIMER_S}
                 onComplete={expireBubbleCollectTimer}
               />
             </div>
           ) : null}
+          <PhotoScorePops pops={scorePops} onDone={dismissScorePop} />
           {introCover || (introActive && introVideoUrl) ? (
             <div
               className={`photo-scratch-intro-video${introLeaving ? " is-leaving" : ""}`}
