@@ -3262,7 +3262,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       0,
       (performance.now() - startedAt) / 1000,
     );
-    // Same digits the top HUD is rolling (999→100) — always falling with the timer.
+    // Base value derived from the countdown easing (approx; CountUp roll digits may stagger/overspin).
     const base = countdownDigits(
       elapsedSec,
       BUBBLE_COLLECT_TIMER_S,
