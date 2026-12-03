@@ -3264,7 +3264,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       0,
       (performance.now() - startedAt) / 1000,
     );
-    // Same digits the top HUD is rolling (999→100) — always falling with the timer.
+    // Base value derived from the countdown easing (approx; CountUp roll digits may stagger/overspin).
     const base = countdownDigits(
       elapsedSec,
       BUBBLE_COLLECT_TIMER_S,
@@ -3315,7 +3315,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     handSummaryDiamonds == null &&
     bubbleCollectTimer != null;
 
-  // Arm the 9s collect timer once when bubbles first become tappable.
+  // Arm the bubble-collect timer once when bubbles first become tappable.
   useEffect(() => {
     if (
       !claimed ||
