@@ -1489,8 +1489,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   }
 
   function skipIntro() {
-    setIntroGateActive(false);
-    introGateActiveRef.current = false;
+    // Finish Ready→Go through the normal path so fire rush still arms.
+    // Clearing the gate alone would unmount PhotoReadyGo without beginFireRush.
+    if (introGateActiveRef.current) {
+      finishReadyGoCountdown();
+    }
     dismissIntro();
   }
 
@@ -2773,7 +2776,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setCompletedCardIds(nextCompleted);
   }
 
-  function resetScratchStateForNewCard(opts?: { resumeHand?: boolean }) {
+  function resetScratchStateForNewCard() {
     clearGameResultTimer();
     cardTransitionRef.current = true;
     scratchCompletionHandledRef.current = false;
@@ -2794,13 +2797,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setIntroGateActive(false);
     introGateActiveRef.current = false;
     clearFireModeState();
-    void opts;
   }
 
   function loadNextPackCard(nextCard: PhotoScratchCardEntry) {
     const resumeHand =
       isGameModeUrl() && completedCardIdsRef.current.length > 0;
-    resetScratchStateForNewCard({ resumeHand });
+    resetScratchStateForNewCard();
 
     void loadCardAssets(nextCard.id)
       .then((assets) => {
