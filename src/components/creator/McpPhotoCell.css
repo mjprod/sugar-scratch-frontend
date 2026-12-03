@@ -1,8 +1,57 @@
 /*
- * Design layer for .mcp-photo-cell: sits above the background photo and
- * below the transparent top layer. Everything is sized in cqw so it scales
- * with the cell width (reference artwork is 504px wide).
+ * Enter sequence (staggered by --mcp-photo-design-i):
+ *   loading → skeleton only
+ *   fade    → media/chrome opacity up
+ *   design  → clip-path wipe + labels
  */
+
+.mcp-photo-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: 4px;
+  background: linear-gradient(
+    -45deg,
+    oklch(1 0 0 / 0.05) 0%,
+    oklch(1 0 0 / 0.05) 35%,
+    oklch(1 0 0 / 0.14) 50%,
+    oklch(1 0 0 / 0.05) 65%,
+    oklch(1 0 0 / 0.05) 100%
+  );
+  background-size: 220% 220%;
+  animation: mcp-photo-skeleton-shimmer 1.2s ease-in-out infinite;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+
+.mcp-photo-cell.is-fade .mcp-photo-skeleton,
+.mcp-photo-cell.is-design .mcp-photo-skeleton {
+  opacity: 0;
+  animation: none;
+}
+
+@keyframes mcp-photo-skeleton-shimmer {
+  0% {
+    background-position: 100% 100%;
+  }
+  100% {
+    background-position: 0% 0%;
+  }
+}
+
+/* Opacity is set inline from JS phases (avoids cascade flash). */
+.mcp-photo-reveal {
+  position: absolute;
+  inset: 0;
+}
+
+.mcp-photo-img--top {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
 .mcp-photo-design {
   position: absolute;
   inset: 0;
@@ -18,7 +67,6 @@
   color: #fff;
 }
 
-/* Same state filters as .mcp-photo-img so the layer greys out with the photo. */
 .mcp-photo-cell.is-locked .mcp-photo-design {
   filter: blur(1.5px) grayscale(0.35) brightness(0.55);
   opacity: 0.4;
@@ -28,7 +76,6 @@
   filter: grayscale(1);
 }
 
-/* Diagonal panel: pink edge (::before) under dark marble fill (::after). */
 .mcp-photo-design::before,
 .mcp-photo-design::after {
   content: "";
@@ -40,8 +87,6 @@
   background: #ff0066a3;
   clip-path: polygon(0 0, 90% 0, 5% 100%, 0 100%);
   animation: mcp-photo-design-edge-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  /* Grid sets --mcp-photo-design-i so panels don't all wipe in together. */
-  animation-delay: calc(var(--mcp-photo-design-i, 0) * 90ms);
   filter: drop-shadow(0 0 3cqw #ff2d8a);
 }
 
@@ -57,7 +102,6 @@
   clip-path: polygon(0 0, 63% 0, 4% 100%, 0 100%);
   transform: translateX(-2.3cqw);
   animation: mcp-photo-design-slide-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--mcp-photo-design-i, 0) * 90ms);
 }
 
 @keyframes mcp-photo-design-edge-in {
@@ -81,9 +125,26 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mcp-photo-skeleton {
+    animation: none;
+  }
+
+  .mcp-photo-cell.is-fade .mcp-photo-reveal,
+  .mcp-photo-cell.is-design .mcp-photo-reveal {
+    transition: none;
+  }
+
   .mcp-photo-design::before,
   .mcp-photo-design::after {
     animation: none;
+  }
+
+  .mcp-photo-design::before {
+    clip-path: polygon(0 0, 90% 0, 5% 100%, 0 100%);
+  }
+
+  .mcp-photo-design::after {
+    transform: translateX(-2.3cqw);
   }
 }
 
@@ -134,7 +195,6 @@
   gap: 2.4cqw;
 }
 
-/* Same glass pill as .mcp-photo-lock-banner (LockStatusBanner). */
 .mcp-photo-design__pill {
   padding: 4px 10px;
   border-radius: 30px;

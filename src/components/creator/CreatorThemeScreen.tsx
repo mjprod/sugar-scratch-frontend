@@ -281,6 +281,8 @@ function CreatorThemeScreenInner({
   const [photoScratchSlots, setPhotoScratchSlots] = useState<
     BackendPhotoScratchSlot[]
   >([]);
+  /** false until scratch fetch settles — avoids poster→scratch src flash. */
+  const [photoScratchReady, setPhotoScratchReady] = useState(false);
   const [board, setBoard] = useState<CreatorBoard | null>(null);
   const { modelsById } = useCatalog();
   const influencerName =
@@ -387,15 +389,26 @@ function CreatorThemeScreenInner({
     if (!motionId || motionId.includes("-placeholder-")) {
       setPhotoScratchSlots([]);
       setSlotPrices(Array.from({ length: PHOTO_SLOTS }, () => null));
+      setPhotoScratchReady(true);
       return;
     }
     let cancelled = false;
+    setPhotoScratchReady(false);
+    setPhotoScratchSlots([]);
     const themeKey = (activeCard?.groupId || activeCard?.groupTheme || "").trim();
-    void fetchPhotoScratchSlots(motionId, themeKey).then((slots) => {
-      if (cancelled) return;
-      setPhotoScratchSlots(slots);
-      setSlotPrices(photoScratchSlotPrices(slots));
-    });
+    void fetchPhotoScratchSlots(motionId, themeKey)
+      .then((slots) => {
+        if (cancelled) return;
+        setPhotoScratchSlots(slots);
+        setSlotPrices(photoScratchSlotPrices(slots));
+        setPhotoScratchReady(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPhotoScratchSlots([]);
+        setSlotPrices(Array.from({ length: PHOTO_SLOTS }, () => null));
+        setPhotoScratchReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -836,10 +849,15 @@ function CreatorThemeScreenInner({
                 boardSlot && (photoUnlocked || photoForSale),
               );
               const layers = photoScratchLayers(photoScratchSlots[index]);
-              const cellSrc =
-                layers.background || src || "/img/placeholder.webp";
+              // Hold empty src until scratch settles so cells don't fade a
+              // poster, then blink when real layers arrive.
+              const cellSrc = photoScratchReady
+                ? layers.background || src || "/img/placeholder.webp"
+                : "";
               const cellTop =
-                layers.top && layers.top !== cellSrc ? layers.top : undefined;
+                photoScratchReady && layers.top && layers.top !== cellSrc
+                  ? layers.top
+                  : undefined;
               return (
                 <McpPhotoCell
                   key={`${activeCardId ?? "theme"}-photo-${index}`}
