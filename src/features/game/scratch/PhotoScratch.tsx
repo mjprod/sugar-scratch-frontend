@@ -3313,7 +3313,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     handSummaryDiamonds == null &&
     bubbleCollectTimer != null;
 
-  // Arm the 9s collect timer once when bubbles first become tappable.
+  // Arm the bubble-collect timer once when bubbles first become tappable.
   useEffect(() => {
     if (
       !claimed ||
