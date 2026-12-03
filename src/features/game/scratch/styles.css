@@ -2337,6 +2337,144 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   );
 }
 
+/* After Ready→Go: top 5→1. Scratch before 0 → fire mode. No other stage changes. */
+.photo-fire-rush {
+  position: absolute;
+  left: 50%;
+  top: calc(max(10px, env(safe-area-inset-top, 0px)) + 8px);
+  z-index: 42;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.photo-fire-rush__count {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
+  font-size: clamp(2.4rem, 11vw, 3.25rem);
+  font-weight: 900;
+  line-height: 1;
+  color: #fff4e8;
+  text-shadow:
+    0 0 18px rgb(255 120 40 / 0.7),
+    0 2px 0 rgb(40 20 0 / 0.55);
+  animation: photo-fire-rush-pop 0.22s ease-out;
+}
+
+@keyframes photo-fire-rush-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.photo-fire-mode-badge {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 10px);
+  z-index: 36;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    oklch(0.72 0.19 45),
+    oklch(0.58 0.22 30)
+  );
+  color: oklch(0.99 0.01 80);
+  font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px oklch(0.2 0.05 40 / 0.55);
+  box-shadow:
+    0 0 16px oklch(0.65 0.2 40 / 0.45),
+    0 2px 0 oklch(0.35 0.1 35 / 0.35);
+  animation: photo-fire-mode-pop 0.35s ease-out;
+}
+
+@keyframes photo-fire-mode-pop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.photo-scratch-stage:has(.photo-fire-rush) .stage-coach--sequence {
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+}
+
+/* After scratch: PhotoCountdown while tapping color bubbles (HUD, not a gate). */
+.photo-bubble-collect-timer {
+  position: absolute;
+  left: 50%;
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 8px);
+  z-index: 36;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.photo-scratch-stage:has(.photo-bubble-collect-timer) .stage-coach--sequence {
+  top: calc(max(12px, env(safe-area-inset-top)) + 148px);
+}
+
+/* Photo ready/go — READY → GO after Tap to play (motion 3-2-1-GO counterpart). */
+.photo-ready-go {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 55% 40% at 50% 48%,
+    oklch(0.125 0.006 51.81 / 0.4),
+    transparent 70%
+  );
+}
+
+.photo-ready-go__label {
+  display: grid;
+  place-items: center;
+  min-width: min(280px, 72vw);
+  min-height: min(120px, 28vw);
+  font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
+  font-size: clamp(3.2rem, 16vw, 5.5rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: oklch(0.982 0.013 71.33);
+  text-shadow:
+    0 0 24px oklch(0.723 0.18 42.59 / 0.55),
+    0 4px 0 oklch(0.198 0.054 48.09 / 0.45);
+  animation: photo-ready-go-pop 0.28s ease-out;
+}
+
+@keyframes photo-ready-go-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .initial-countdown-lottie,
 .initial-countdown-lottie canvas {
   display: block;
@@ -4455,15 +4593,7 @@ dd {
   position: absolute;
   inset: 0;
   z-index: 1;
-  transform: scale(1);
-  transform-origin: var(--scratch-zoom-x, 50%) var(--scratch-zoom-y, 50%);
-  transition: transform var(--scratch-zoom-duration, 600ms) ease-out;
   pointer-events: none;
-  filter: none;
-}
-
-html:not([data-scratch-zoom="off"]) .photo-scratch-stage.is-finger-dragging .photo-scratch-fg-drag-scale {
-  transform: scale(1.1);
   filter: none;
 }
 
@@ -4478,24 +4608,14 @@ html:not([data-scratch-zoom="off"]) .photo-scratch-stage.is-finger-dragging .pho
 }
 
 /*
-  Background: soft scale + room blur while scratching.
-  Blur amount is --bg-blur (set from React). Opposite finger pan
-  comes from --bg-parallax-* on the img.
+  Background: room blur while scratching. Blur amount is --bg-blur
+  (set from React). Opposite finger pan comes from --bg-parallax-* on the img.
 */
 .photo-scratch-stage .bg-drag-scale {
   position: absolute;
   inset: 0;
-  transform: scale(1);
-  transform-origin: var(--scratch-zoom-x, 50%) var(--scratch-zoom-y, 50%);
-  transition: transform var(--scratch-zoom-duration, 600ms) ease-out;
   pointer-events: none;
   z-index: 0;
-}
-
-html:not([data-scratch-zoom="off"]) .photo-scratch-stage.is-finger-dragging .bg-drag-scale,
-html:not([data-scratch-zoom="off"]) .photo-scratch-stage.is-scratching .bg-drag-scale,
-html:not([data-scratch-zoom="off"]) .photo-scratch-stage .bg-drag-scale.is-bg-blurred {
-  transform: scale(1.1);
 }
 
 .photo-scratch-stage .bg-drag-scale .layer-bg,
