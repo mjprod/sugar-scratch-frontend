@@ -22,7 +22,7 @@ export function countdownValue(
   return from + (to - from) * COUNTDOWN_EASE_OUT(t);
 }
 
-/** Whole number matching the HUD digits (CountUp rounds the eased value). */
+/** Whole-number countdown value for scoring (may not exactly match CountUp roll-mode digits). */
 export function countdownDigits(
   elapsedSec: number,
   durationSec: number,
