@@ -410,6 +410,21 @@ body[data-theme="v8"]
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
+  /* Edge fade — scroll affordance when the filmstrip overflows. */
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 1.75rem,
+    #000 calc(100% - 1.75rem),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 1.75rem,
+    #000 calc(100% - 1.75rem),
+    transparent 100%
+  );
 }
 
 .influencer-carsousel-02__thumbs.is-dragging {
@@ -462,8 +477,8 @@ body[data-theme="v8"]
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
-  /* 35px × 1.2; height ≈ 2/3 of 124 → 83. */
-  width: 42px;
+  /* Was 42×83; 2× width for a wider filmstrip tile. */
+  width: 84px;
   height: 83px;
   padding: 0;
   margin: 0;
