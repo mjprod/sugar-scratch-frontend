@@ -89,11 +89,11 @@ body[data-theme="v8"]
   min-height: 0;
 }
 
-/* Stage name: lower in the viewport (was -12dvh). */
+/* Stage name: higher in the viewport. */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
   .mobile-css-carousel__stage-name {
-  top: -4dvh;
+  top: -8dvh;
 }
 
 @media (min-width: 1024px) {

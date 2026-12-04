@@ -137,8 +137,8 @@
   filter: drop-shadow(0 0 6px oklch(1 0 0 / 0.28));
 }
 
-/* Pink mesh ball under the active label — same recipe as CTA ::after. */
-.scratch-mode-toggle__opt.is-active::after {
+/* Pink mesh ball under the label — always painted so enter/exit can ease. */
+.scratch-mode-toggle__opt::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -150,13 +150,50 @@
   background: #9c1857;
   filter: blur(8px);
   pointer-events: none;
-  transform: translateX(-50%);
-  opacity: 0.95;
+  opacity: 0;
+  transform: translateX(-50%) scale(0.55);
   box-shadow: inset -7px 2px 10px #ff00825c;
+  /* Exit: soft fade only; enter uses refraction keyframes below. */
+  transition: opacity 280ms ease;
+}
+
+.scratch-mode-toggle__opt.is-turbo::after {
+  left: 48%;
+}
+
+/* Grow + directional slide — delayed after the marble settles. */
+.scratch-mode-toggle__opt.is-active::after {
+  opacity: 0.95;
+  transform: translateX(-50%) scale(1);
+  animation: smt-mesh-in-video 520ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
 }
 
 .scratch-mode-toggle__opt.is-turbo.is-active::after {
-  left: 48%;
+  animation-name: smt-mesh-in-turbo;
+}
+
+/* VideoScratch: enter from the right, settle leftward. */
+@keyframes smt-mesh-in-video {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(-50% + 22%)) scale(0.2);
+  }
+  100% {
+    opacity: 0.95;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+/* TurboScratch: enter from the left, settle rightward. */
+@keyframes smt-mesh-in-turbo {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(-50% - 22%)) scale(0.2);
+  }
+  100% {
+    opacity: 0.95;
+    transform: translateX(-50%) scale(1);
+  }
 }
 
 .scratch-mode-toggle__track {
@@ -217,7 +254,7 @@
 }
 
 .scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__marble {
-  transform: translateX(1.05rem);
+  transform: translateX(1.25rem);
 }
 
 .scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__marble {
@@ -226,8 +263,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .scratch-mode-toggle__marble,
-  .scratch-mode-toggle__opt {
+  .scratch-mode-toggle__opt,
+  .scratch-mode-toggle__opt::after {
     transition: none;
+    animation: none;
   }
 }
 
