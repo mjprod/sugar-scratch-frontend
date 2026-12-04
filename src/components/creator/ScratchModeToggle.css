@@ -1,32 +1,26 @@
-/* Glass VideoScratch ↔ TurboScratch capsule (creator profile). */
+/* Black-glass VideoScratch ↔ TurboScratch capsule (creator profile). */
 
 .scratch-mode-toggle {
-  --smt-pink: #ea2e89;
-  --smt-pink-hot: #ffe0e8;
-  --smt-muted: #b89aa8;
-  --smt-glass: rgb(42 18 32 / 0.55);
-  --smt-track: rgb(24 8 16 / 0.72);
+  --smt-muted: oklch(1 0 0 / 0.55);
+  --smt-active: oklch(1 0 0 / 0.96);
+  --smt-track: oklch(0 0 0 / 0.55);
 
   position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 0.35rem;
+  display: flex;
+  align-items: stretch;
   width: min(100%, 22.5rem);
   height: 3.05rem;
-  padding: 0.28rem 0.55rem;
+  padding: 0.25rem 0.42rem;
+  border: 1px solid oklch(1 0 0 / 0.12);
   border-radius: 999px;
   box-sizing: border-box;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.1) 0%, transparent 42%),
-    var(--smt-glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  backdrop-filter: blur(18px) saturate(1.35);
+  background: oklch(0 0 0 / 0.66);
+  -webkit-backdrop-filter: blur(5px) saturate(200%) brightness(2);
+  backdrop-filter: blur(5px) saturate(200%) brightness(2);
   box-shadow:
-    0 0 0 1px rgb(234 46 137 / 0.45),
-    0 0 18px rgb(170 60 107 / 0.28),
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    inset 0 -1px 0 rgb(0 0 0 / 0.35);
+    inset 7px 2px 11px -6px oklch(1 0 0 / 0.42),
+    inset -4px -6px 0 -6px oklch(1 0 0),
+    0 8px 24px oklch(0 0 0 / 0.28);
   pointer-events: auto;
   isolation: isolate;
 }
@@ -36,9 +30,7 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow:
-    inset 0 0 0 1px rgb(255 192 214 / 0.22),
-    inset 0 0 12px rgb(234 46 137 / 0.14);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08);
 }
 
 /* Specular glints on the glass lip. */
@@ -50,15 +42,33 @@
   background:
     radial-gradient(
       18px 10px at 12% 8%,
-      rgb(255 255 255 / 0.75),
+      oklch(1 0 0 / 0.55),
       transparent 70%
     ),
     radial-gradient(
       16px 9px at 88% 10%,
-      rgb(255 255 255 / 0.55),
+      oklch(1 0 0 / 0.35),
       transparent 70%
     );
-  opacity: 0.9;
+  opacity: 0.85;
+}
+
+/* Inner plate — light fill only; frost lives on the outer shell. */
+.scratch-mode-toggle__inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid oklch(1 0 0 / 0.1);
+  border-radius: inherit;
+  box-sizing: border-box;
+  background: oklch(0 0 0 / 0.09);
 }
 
 .scratch-mode-toggle__opt {
@@ -76,12 +86,12 @@
   background: transparent;
   color: var(--smt-muted);
   cursor: pointer;
+  overflow: hidden;
   transform: scale(0.92);
   transform-origin: center;
   transition:
     color 180ms ease,
     text-shadow 180ms ease,
-    filter 180ms ease,
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -96,12 +106,16 @@
 }
 
 .scratch-mode-toggle__icon {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   width: 1.05rem;
   height: 1.05rem;
 }
 
 .scratch-mode-toggle__label {
+  position: relative;
+  z-index: 1;
   overflow: hidden;
   font-family: var(--font-sans, system-ui, sans-serif);
   font-size: 0.78rem;
@@ -113,37 +127,36 @@
 }
 
 .scratch-mode-toggle__opt.is-active {
-  color: var(--smt-pink-hot);
-  filter: drop-shadow(0 0 6px rgb(234 46 137 / 0.55));
-  text-shadow: 0 0 10px rgb(234 46 137 / 0.4);
+  color: var(--smt-active);
+  text-shadow: 0 0 10px oklch(1 0 0 / 0.22);
   transform: scale(1.08);
 }
 
-.scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__opt.is-turbo {
-  filter: drop-shadow(0 0 8px rgb(234 46 137 / 0.65));
+.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__icon,
+.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__label {
+  filter: drop-shadow(0 0 6px oklch(1 0 0 / 0.28));
 }
 
-.scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__opt.is-video {
-  filter: drop-shadow(0 0 8px rgb(234 46 137 / 0.65));
+/* Pink mesh ball under the active label — same recipe as CTA ::after. */
+.scratch-mode-toggle__opt.is-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -88%;
+  z-index: 0;
+  width: 68%;
+  height: 118%;
+  border-radius: 50%;
+  background: #9c1857;
+  filter: blur(8px);
+  pointer-events: none;
+  transform: translateX(-50%);
+  opacity: 0.95;
+  box-shadow: inset -7px 2px 10px #ff00825c;
 }
 
-/* Side glow follows the active mode. */
-.scratch-mode-toggle[data-mode="turbo"] {
-  box-shadow:
-    0 0 0 1px rgb(234 46 137 / 0.5),
-    0 0 14px rgb(170 60 107 / 0.22),
-    10px 0 28px rgb(234 46 137 / 0.38),
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    inset 0 -1px 0 rgb(0 0 0 / 0.35);
-}
-
-.scratch-mode-toggle[data-mode="video"] {
-  box-shadow:
-    0 0 0 1px rgb(234 46 137 / 0.5),
-    0 0 14px rgb(170 60 107 / 0.22),
-    -10px 0 28px rgb(234 46 137 / 0.38),
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    inset 0 -1px 0 rgb(0 0 0 / 0.35);
+.scratch-mode-toggle__opt.is-turbo.is-active::after {
+  left: 48%;
 }
 
 .scratch-mode-toggle__track {
@@ -159,39 +172,52 @@
   border-radius: 999px;
   box-sizing: border-box;
   background:
-    linear-gradient(180deg, rgb(0 0 0 / 0.35), transparent 55%),
-    var(--smt-track);
+    linear-gradient(180deg, oklch(0 0 0 / 0.35), transparent 55%),
+    oklch(0 0 0 / 0.15);
   box-shadow:
-    inset 0 1px 3px rgb(0 0 0 / 0.65),
-    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+    inset 0 1px 3px oklch(0 0 0 / 0.65),
+    inset 0 0 0 1px oklch(1 0 0 / 0.22);
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
 }
 
+/* Sliding host — wider pill; pink orbit stack matches coverflow status dots. */
 .scratch-mode-toggle__marble {
   display: block;
-  width: 1.2rem;
+  width: 1.7rem;
   height: 1.2rem;
-  border-radius: 50%;
-  background:
-    radial-gradient(
-      circle at 32% 28%,
-      #fff 0%,
-      #ffe0e8 22%,
-      #ea2e89 58%,
-      #933e4c 100%
-    );
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.45),
-    0 0 10px rgb(234 46 137 / 0.55),
-    inset 0 -2px 3px rgb(80 20 45 / 0.4);
+  border-radius: 999px;
   transform: translateX(0);
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.scratch-mode-toggle__marble-rim.mcp-photo-play-cta-css-wrap {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: var(--space-px, 1px);
+  border-radius: 999px;
+  box-sizing: border-box;
+  pointer-events: none;
+  transform: translateZ(0);
+}
+
+.scratch-mode-toggle__marble-face.mcp-photo-play-cta-css {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  cursor: inherit;
 }
 
 .scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__marble {
-  transform: translateX(1.55rem);
+  transform: translateX(1.05rem);
 }
 
 .scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__marble {
@@ -231,6 +257,6 @@
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
   .scratch-mode-toggle {
-    background: rgb(42 18 32 / 0.92);
+    background: oklch(0 0 0 / 0.85);
   }
 }
