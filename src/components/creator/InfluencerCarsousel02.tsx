@@ -427,7 +427,7 @@ export function InfluencerCarsousel02({
           stageBackdropSrc2x={stageBackdropSrc2x}
           stageBackdropLabel={stageBackdropLabel}
           slideCta="view"
-          viewCssTone="default"
+          viewCssTone="gold"
           onSelect={setSelectedId}
           onDeselect={() => undefined}
           onFocusChange={(item) => {

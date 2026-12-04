@@ -696,7 +696,7 @@ export function MobileCssCarousel({
   onAddToPocket?: (item: Iteration) => void;
   onFocusChange?: (item: Iteration | null) => void;
   /** Flat View Theme / Play plate tone. Default black (profile). */
-  viewCssTone?: "default" | "black" | "red";
+  viewCssTone?: "default" | "black" | "red" | "gold";
   /** Profile coverflow: View Now instead of Buy Pack. */
   onView?: (item: Iteration) => void;
   /** Compact resume strip: tap active pack (or play) instead of Buy Pack. */
@@ -1839,14 +1839,16 @@ export function MobileCssCarousel({
                         cssTone={viewCssTone}
                         fillParent
                         type="button"
-                        label={slideCta === "play" ? "Play" : "View Theme"}
+                        label={slideCta === "play" ? "Play" : "Play Now"}
                         costAmount={null}
                         labelColor={
                           viewCssTone === "red"
                             ? "#ffe8e4"
-                            : viewCssTone === "default"
-                              ? "#ffe0e8"
-                              : "#f0f0f0"
+                            : viewCssTone === "gold"
+                              ? "#fff4d6"
+                              : viewCssTone === "default"
+                                ? "#ffe0e8"
+                                : "#f0f0f0"
                         }
                         strokeWidth={1}
                         cornerRadius={16}
