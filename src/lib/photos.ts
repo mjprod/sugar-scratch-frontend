@@ -3,6 +3,8 @@
  * Spec 8 holographic pack art (local) for carousel / collection / splash.
  */
 
+import { lookupThemePoster } from "@/features/game/shared/themes";
+
 /** Spec 8 holographic / revealed pack covers */
 export const HOLO_PACKS = {
   cyberHolo: "/images/packs/cyber-holo.webp",
@@ -96,21 +98,30 @@ export function isProbablyVideoUrl(url: string): boolean {
 
 /**
  * Inventory tile cover. Prefer the stored URL, including API pack-face videos.
- * Local stills are only a fallback when no cover was persisted.
+ * Theme API posters win over local MODEL_PACK_PHOTOS; locals stay as fallback.
  */
 export function resolveInventoryCoverUrl(input: {
   coverUrl?: string | null;
   packId?: string | null;
+  themeId?: string | null;
   themeName?: string | null;
   creator?: string | null;
+  /** Explicit /api/themes poster; otherwise looked up by themeId / themeName. */
+  poster?: string | null;
 }): string {
   const raw = input.coverUrl?.trim() ?? "";
   if (raw) return raw;
 
+  const apiPoster =
+    input.poster?.trim() ||
+    lookupThemePoster(input.themeId) ||
+    lookupThemePoster(input.themeName);
+  if (apiPoster) return apiPoster;
+
   const packId = input.packId?.trim() ?? "";
   if (packId && PACK_PHOTOS[packId]) return PACK_PHOTOS[packId];
 
-  const theme = (input.themeName ?? "").toLowerCase();
+  const theme = (input.themeName ?? input.themeId ?? "").toLowerCase();
   const creator = (input.creator ?? "").toLowerCase();
   if (creator.includes("juliana") || theme.includes("juliana")) {
     if (/fire|pack\s*1/.test(theme)) return MODEL_PACK_PHOTOS.julianaFiregirl;
@@ -120,6 +131,13 @@ export function resolveInventoryCoverUrl(input: {
     if (/teach|pack\s*5/.test(theme)) return MODEL_PACK_PHOTOS.julianaTeacher;
     return CREATOR_CARD_PHOTOS.juliana;
   }
+
+  // Theme-only labels (no creator) still map onto the Juliana pack stills.
+  if (/fire/.test(theme)) return MODEL_PACK_PHOTOS.julianaFiregirl;
+  if (/gym|pack\s*2/.test(theme)) return MODEL_PACK_PHOTOS.julianaGym;
+  if (/nurse|pack\s*3/.test(theme)) return MODEL_PACK_PHOTOS.julianaNurse;
+  if (/police|pack\s*4/.test(theme)) return MODEL_PACK_PHOTOS.julianaPolice;
+  if (/teach|pack\s*5/.test(theme)) return MODEL_PACK_PHOTOS.julianaTeacher;
 
   return HOLO_PACKS.cyberHolo;
 }

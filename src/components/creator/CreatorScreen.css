@@ -15,6 +15,12 @@ body[data-theme="v8"] .cpv2-page.no-sticky-cta .cpv2-shell {
   padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
 }
 
+/* Bleed carousel is absolute — drop shell bottom pad so the page doesn't scroll. */
+body[data-theme="v8"] .cpv2-page.no-sticky-cta .cpv2-shell--scratch-mode {
+  padding-bottom: 0;
+  box-sizing: border-box;
+}
+
 @media (min-width: 1024px) {
 
   body[data-theme="v8"] .cpv2-page.no-sticky-cta .cpv2-shell {

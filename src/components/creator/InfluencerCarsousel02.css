@@ -1,16 +1,106 @@
 /*
- * Lab-only: strip pack card chrome (fill / blur / inset shadow / border).
- * Outfit image + View Theme CTA stay. Does not touch CreatorScreen.
+ * InfluencerCarsousel02: strip pack card chrome (fill / blur / inset shadow / border).
+ * Outfit image + View Theme CTA stay. Used by CreatorScreen + component lab.
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow {
   position: relative;
   overflow: hidden;
-  /* Fit the host box — profile's 100vw full-bleed pushed the chevrons off. */
+  /* Lab / nested hosts stay in-flow. */
   width: 100%;
   max-width: 100%;
   margin-top: 0;
   margin-left: 0;
+}
+
+/*
+ * Creator profile: pin to the shell (fills the page) so the scene bleeds
+ * under HUD / bar / dock without adding scroll past the viewport.
+ * Negative-margin + 100dvh was counting height twice and overscrolled.
+ */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed {
+  --carsousel-02-top-bleed: calc(
+    var(--app-diamond-offset, 0px) + var(--space-5) + 63px
+  );
+  /* Match .cpv2-page.no-sticky-cta .cpv2-shell bottom clearance. */
+  --carsousel-02-bottom-bleed: calc(
+    120px + env(safe-area-inset-bottom, 0px)
+  );
+  /* Thumbs stack: 83px cell + 8px pad×2. */
+  --carsousel-02-thumbs-h: 6.1875rem;
+  /* Strip lift from viewport bottom (tucked toward dock). */
+  --carsousel-02-thumbs-bottom: calc(
+    env(safe-area-inset-bottom, 0px) + 10.5dvh
+  );
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 0;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding-top: var(--carsousel-02-top-bleed);
+  box-sizing: border-box;
+  overflow: hidden;
+  transform: translateX(-50%);
+}
+
+/* Stage fills the pinned box; CTA clears the dock. */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .home-featured-coverflow-frame {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .home-featured-coverflow,
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel-stage.is-flat,
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel-stage.is-flat
+  .mobile-css-carousel.swiper {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel-stage.is-flat {
+  /*
+   * Only clear the dock — packs/name may tuck behind the thumb strip.
+   * View Theme keeps its own thumbs-h offset (see glass-plate below).
+   */
+  padding-bottom: calc(var(--carsousel-02-bottom-bleed) + 4dvh);
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel .swiper-slide {
+  min-height: 0;
+}
+
+/* Stage name: lower in the viewport (was -12dvh). */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel__stage-name {
+  top: -4dvh;
+}
+
+@media (min-width: 1024px) {
+  body[data-theme="v8"]
+    .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed {
+    --carsousel-02-bottom-bleed: var(--space-10);
+  }
 }
 
 body[data-theme="v8"]
@@ -19,6 +109,9 @@ body[data-theme="v8"]
   /* Keep the large chevrons on desktop too (global default is 42px). */
   width: 84px;
   height: 84px;
+  /* Near viewport vertical middle (stage starts below top-bleed). */
+  top: calc(34dvh - var(--carsousel-02-top-bleed, 0px));
+  transform: translateY(-50%);
 }
 
 body[data-theme="v8"]
@@ -93,7 +186,9 @@ body[data-theme="v8"]
   .mobile-css-carousel__glass-plate {
   left: 50%;
   right: auto;
-  bottom: 2rem;
+  /* Lab / default: 1dvh above the thumb strip (pack sits on stage floor). */
+  bottom: calc(var(--carsousel-02-thumbs-h, 0px) + 1dvh);
+  z-index: 6;
   width: 100%;
   max-width: 20ch;
   margin: 0;
@@ -109,6 +204,19 @@ body[data-theme="v8"]
   transition:
     opacity 200ms ease-in 90ms,
     translate 200ms ease-in 90ms;
+}
+
+/*
+ * Viewport-bleed: pack floor is bottom-bleed + 4dvh from root bottom.
+ * Plate bottom = thumbs top + 1dvh, expressed from the pack floor.
+ */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel__glass-plate {
+  bottom: calc(
+    var(--carsousel-02-thumbs-bottom, 0px) + var(--carsousel-02-thumbs-h, 0px) +
+      1dvh - var(--carsousel-02-bottom-bleed) - 4dvh
+  );
 }
 
 body[data-theme="v8"]
@@ -245,4 +353,145 @@ body[data-theme="v8"]
   .home-featured-coverflow-frame {
   position: relative;
   z-index: 1;
+}
+
+/*
+ * Figma 432:1729 — black horizontal thumb strip over the slider floor.
+ * 70×124 cards, 8px gap/pad; active gets a white ring.
+ */
+.influencer-carsousel-02 {
+  --carsousel-02-thumbs-h: 6.1875rem;
+}
+
+.influencer-carsousel-02__thumbs {
+  /* Same plate width as .top-nav-mobile (MobileDiamondUtility). */
+  --carsousel-02-thumbs-max: min(
+    95dvw,
+    calc(
+      100dvw - 2 *
+        max(
+          12px,
+          env(safe-area-inset-left, 0px),
+          env(safe-area-inset-right, 0px)
+        )
+    )
+  );
+  position: absolute;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  z-index: 20;
+  width: 100%;
+  max-width: var(--carsousel-02-thumbs-max);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  /* Match .nav-test-dock-surface frost. */
+  background: oklch(0 0 0 / 0.65);
+  -webkit-backdrop-filter: blur(5px) saturate(200%) brightness(2);
+  backdrop-filter: blur(5px) saturate(200%) brightness(2);
+  border: 1px solid oklch(1 0 0 / 0.12);
+  border-radius: 1rem;
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.42),
+    inset 0 -1px 0 oklch(1 0 0 / 0.14),
+    0 8px 24px oklch(0 0 0 / 0.28);
+  isolation: isolate;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  pointer-events: auto;
+  box-sizing: border-box;
+  touch-action: pan-x;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.influencer-carsousel-02__thumbs.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+}
+
+/* Dock-style rim lights — sharp stroke + soft twin on opposite corners. */
+.influencer-carsousel-02__thumbs::before,
+.influencer-carsousel-02__thumbs::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.influencer-carsousel-02__thumbs::before {
+  border: 1px solid oklch(1 0 0);
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  opacity: 0.7;
+  -webkit-mask-image: linear-gradient(147deg, black, transparent 55%);
+  mask-image: linear-gradient(147deg, black, transparent 55%);
+}
+
+.influencer-carsousel-02__thumbs::after {
+  border: 1px solid oklch(1 0 0);
+  border-left-color: transparent;
+  border-top-color: transparent;
+  opacity: 0.55;
+  filter: blur(2px);
+  -webkit-mask-image: linear-gradient(48deg, transparent 15%, black, transparent 85%);
+  mask-image: linear-gradient(48deg, transparent 15%, black, transparent 85%);
+}
+
+.influencer-carsousel-02__thumbs::-webkit-scrollbar {
+  display: none;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .influencer-carsousel-02__thumbs {
+  bottom: var(--carsousel-02-thumbs-bottom);
+}
+
+.influencer-carsousel-02__thumb {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  /* 35px × 1.2; height ≈ 2/3 of 124 → 83. */
+  width: 42px;
+  height: 83px;
+  padding: 0;
+  margin: 0;
+  border: 1.5px solid transparent;
+  border-radius: 0;
+  background: oklch(0 0 0 / 0.35);
+  overflow: hidden;
+  cursor: inherit;
+  touch-action: pan-x;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.influencer-carsousel-02__thumb:disabled {
+  cursor: inherit;
+  opacity: 1;
+}
+
+.influencer-carsousel-02__thumb.is-active {
+  border-color: #fff;
+}
+
+.influencer-carsousel-02__thumb picture,
+.influencer-carsousel-02__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Clothes cutouts: fill the cell, pin to the floor like the main pack. */
+  object-fit: cover;
+  object-position: center bottom;
+  pointer-events: none;
 }

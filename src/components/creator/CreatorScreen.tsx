@@ -5,9 +5,12 @@ import { Paths } from "@/routes/Paths";
 import { CreatorHeader } from "@/components/creator/CreatorHeader";
 import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel";
 import { buildProfileThemeMotionSlides } from "@/components/creator/creatorThemeMotionSlides";
+import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
+import {
+  ScratchModeToggle,
+  type ScratchMode,
+} from "@/components/creator/ScratchModeToggle";
 import { ReadyToReveal } from "@/components/collection/ReadyToReveal";
-import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
-import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import { useAuth } from "@/contexts/useAuth";
 import { CatalogProvider } from "@/shared/catalog/CatalogContext";
 import { type BackendModel } from "@/shared/backend/collection";
@@ -29,7 +32,6 @@ import {
   unfollowCreator,
 } from "@/services/following";
 import { modelAvatarUrl } from "@/services/models";
-import { isDiscoverableInfluencer } from "@/services/influencerStatus";
 import { loadPackCatalog } from "@/services/purchase";
 import { trackScratchEvent } from "@/services/readyToScratch";
 import { resolveUnopenedOpenTarget } from "@/services/scratchResume";
@@ -37,17 +39,12 @@ import {
   fetchCreatorBoard,
   type CreatorBoard,
 } from "@/services/creatorBoard";
-import { useMcpCtaGradMotion } from "@/components/creator/useMcpCtaGradMotion";
 import "@/components/collection/CollectionPage.css";
 import "./creator-collection.css";
 import "./creator-influencer.css";
-import "./mcp-photo-play-cta-css.css";
-
-const BUY_PACK_CTA = ctaButtonPropsFromTemplate("squircleCTA");
-const MOBILE_CTA_QUERY = "(max-width: 980px)";
 
 /**
- * Creator profile — collapsed header (progress when expanded), theme motion coverflow, Buy Pack CTA.
+ * Creator profile — collapsed header (progress when expanded), theme motion coverflow.
  */
 export function CreatorScreen({
   creatorId,
@@ -139,24 +136,11 @@ function CreatorScreenInner({
   const [board, setBoard] = useState<CreatorBoard | null>(null);
   const followId = (model?.id ?? creatorId).trim();
   const [following, setFollowing] = useState(() => isFollowing(followId));
-  const [cssBuyCta, setCssBuyCta] = useState(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia(MOBILE_CTA_QUERY).matches
-      : false,
-  );
-  const buyGradWrapRef = useMcpCtaGradMotion(cssBuyCta);
+  const [scratchMode, setScratchMode] = useState<ScratchMode>("turbo");
 
   useEffect(() => {
     setFollowing(isFollowing(followId));
   }, [followId, authed]);
-
-  useEffect(() => {
-    const media = window.matchMedia(MOBILE_CTA_QUERY);
-    const sync = () => setCssBuyCta(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
 
   useEffect(() => {
     if (!authed) {
@@ -225,12 +209,6 @@ function CreatorScreenInner({
     (model?.coverUrl ? normalizeMediaUrl(model.coverUrl) : "") ||
     avatarUrl ||
     "/img/placeholder.webp";
-  const profileDressSrc = model?.profileDressUrl
-    ? normalizeMediaUrl(model.profileDressUrl)
-    : "";
-  const profileDressSrc2x = model?.profileDress2xUrl
-    ? normalizeMediaUrl(model.profileDress2xUrl)
-    : "";
 
   function notice(message: string) {
     setToast(message);
@@ -342,7 +320,7 @@ function CreatorScreenInner({
       data-page-scroll
       className="cpv2-page no-sticky-cta"
     >
-      <div className="cpv2-shell">
+      <div className="cpv2-shell cpv2-shell--scratch-mode">
         <CreatorHeader
           name={creatorName}
           username={username}
@@ -370,6 +348,10 @@ function CreatorScreenInner({
           }
         />
 
+        <div className="cpv2-scratch-mode-slot">
+          <ScratchModeToggle value={scratchMode} onChange={setScratchMode} />
+        </div>
+
         <ReadyToReveal
           creatorId={modelId ?? creatorId}
           inventoryRevision={inventoryRevision}
@@ -377,71 +359,17 @@ function CreatorScreenInner({
           onScratch={openContinueScratch}
         />
 
-        <div className="cpv2-profile-coverflow">
-          {themeMotionItems.length > 0 ? (
-            <div className="home-featured-coverflow-frame">
-              <MobileCoverFlow
-                items={themeMotionItems}
-                selectedId={null}
-                glow="oklch(0.798 0.104 207.84)"
-                buying={false}
-                addedToPocket={false}
-                flat
-                stageBackdropSrc={profileDressSrc || undefined}
-                stageBackdropSrc2x={profileDressSrc2x || undefined}
-                stageBackdropLabel={creatorName}
-                slideCta="view"
-                onSelect={() => {}}
-                onDeselect={() => {}}
-                onFocusChange={() => {}}
-                onBuy={() => {}}
-                onView={(item) => {
-                  const themeId = themeIdByCardId.get(item.id);
-                  if (!themeId) return;
-                  navigate(Paths.creatorTheme(creatorId, themeId));
-                }}
-              />
-            </div>
-          ) : null}
-        </div>
-
-        {/* board.pack is null for departed creators; model status covers guests. */}
-        {model &&
-        isDiscoverableInfluencer(model) &&
-        (!board || board.pack) ? (
-        <div
-          className={[
-            "cpv2-profile-buy-pack",
-            cssBuyCta ? "is-css" : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {cssBuyCta ? (
-            <div ref={buyGradWrapRef} className="mcp-photo-play-cta-css-wrap">
-              <button
-                type="button"
-                className="mcp-photo-play-cta-css mcp-photo-play-cta-css--profile-buy"
-                aria-label="Buy Pack"
-                onClick={() => navigate(Paths.creatorPacks(creatorId))}
-              >
-                <span className="mcp-photo-play-cta-css__label">Buy Pack</span>
-              </button>
-            </div>
-          ) : (
-            <CtaButton
-              {...BUY_PACK_CTA}
-              fillParent
-              label="Buy Pack"
-              auroraBaseColor="#42001b"
-              auroraColorStops={["#aa3c6b", "#ea2e89", "#42001b", "#933e4c"]}
-              glowColors={["#aa085f", "#e00083", "#eb6a00"]}
-              glowOuterBloom="off"
-              labelColor="#ffe0e8"
-              onClick={() => navigate(Paths.creatorPacks(creatorId))}
-            />
-          )}
-        </div>
+        {themeMotionItems.length > 0 ? (
+          <InfluencerCarsousel02
+            items={themeMotionItems}
+            stageBackdropLabel={creatorName}
+            viewportBleed
+            onView={(item) => {
+              const themeId = themeIdByCardId.get(item.id);
+              if (!themeId) return;
+              navigate(Paths.creatorTheme(creatorId, themeId));
+            }}
+          />
         ) : null}
       </div>
 

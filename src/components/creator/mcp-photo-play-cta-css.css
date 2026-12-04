@@ -333,28 +333,6 @@
   height: 11px;
 }
 
-/* Creator profile sticky Buy Pack — full width of .cpv2-profile-buy-pack. */
-.cpv2-profile-buy-pack.is-css {
-  width: 80%;
-}
-
-.cpv2-profile-buy-pack.is-css .mcp-photo-play-cta-css-wrap {
-  width: 100%;
-  max-width: none;
-  box-sizing: border-box;
-}
-
-.mcp-photo-play-cta-css--profile-buy {
-  width: 100%;
-  min-height: 56px;
-  height: 56px;
-  gap: 0.4em;
-}
-
-.mcp-photo-play-cta-css--profile-buy .mcp-photo-play-cta-css__label {
-  font-size: var(--text-title);
-}
-
 /* Spotlight “Tell Us Who” — fills 240×48 band slot. */
 .hub-spotlight-band-cta.is-css {
   overflow: visible;

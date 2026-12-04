@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
+import {
+  fetchThemes,
+  lookupThemePoster,
+} from "@/features/game/shared/themes";
 import {
   packItemToIteration,
   type Iteration,
@@ -16,7 +20,7 @@ const BG_DAMPING = 24;
 const BG_BLUR_MAX = 3.5;
 const CARD_BLUR_MAX = 2.5;
 
-/** Offline lab deck — no API. Order matches the export set. */
+/** Lab deck order. Scene bg prefers /api/themes poster; local bg* is fallback. */
 export const INFLUENCER_CARSOUSEL_02_DEMO = [
   { id: "fire", name: "Firefighter", file: "imageFire", bg: "bgFirefighter" },
   { id: "gym", name: "Gym", file: "imageGym", bg: "bgGym" },
@@ -24,6 +28,31 @@ export const INFLUENCER_CARSOUSEL_02_DEMO = [
   { id: "police", name: "Police", file: "imagePolice", bg: "bgPolice" },
   { id: "teacher", name: "Teacher", file: "imageTeacher", bg: "bgTeacher" },
 ] as const;
+
+function demoThemeForKey(idOrName: string | null | undefined) {
+  const key = (idOrName ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return (
+    INFLUENCER_CARSOUSEL_02_DEMO.find((entry) => {
+      const id = entry.id.replace(/[^a-z0-9]+/g, "");
+      const name = entry.name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+      return key === id || key === name || (key === "firegirl" && id === "fire");
+    }) ?? null
+  );
+}
+
+function scenePosterForItem(item: Iteration): {
+  apiPoster: string | null;
+  localBg: string | null;
+} {
+  const demo = demoThemeForKey(item.characterId) || demoThemeForKey(item.name);
+  return {
+    apiPoster:
+      lookupThemePoster(item.characterId) ||
+      lookupThemePoster(item.name) ||
+      (demo ? lookupThemePoster(demo.id) || lookupThemePoster(demo.name) : null),
+    localBg: demo ? `${DEMO_ART_DIR}/${demo.bg}` : null,
+  };
+}
 
 export function buildInfluencerCarsousel02DemoItems(): Iteration[] {
   return INFLUENCER_CARSOUSEL_02_DEMO.map((theme, index) => {
@@ -48,16 +77,6 @@ export function buildInfluencerCarsousel02DemoItems(): Iteration[] {
   });
 }
 
-function demoThemeForItem(item: Iteration | null | undefined) {
-  return (
-    INFLUENCER_CARSOUSEL_02_DEMO.find(
-      (entry) =>
-        entry.id === item?.characterId ||
-        `carsousel02-demo-${entry.id}` === item?.id,
-    ) ?? INFLUENCER_CARSOUSEL_02_DEMO[0]
-  );
-}
-
 /** Fractional slide index currently centred in the swiper (follows drags). */
 function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
   const slides = wrapper.children;
@@ -76,41 +95,147 @@ type Props = {
   stageBackdropSrc?: string;
   stageBackdropSrc2x?: string;
   stageBackdropLabel?: string;
+  /** Break past padded shell to the viewport edges (creator profile). */
+  viewportBleed?: boolean;
   onView?: (item: Iteration) => void;
 };
 
 /**
- * Lab twin of the creator-profile flat theme coverflow
- * (`.cpv2-profile-coverflow` → MobileCoverFlow · slideCta="view").
- * Default items = offline 5-theme demo (no API).
- * Scene strip springs to the new theme as soon as focus changes, so it leads
- * the cards (which ease in slowly); both get speed-based horizontal blur.
+ * Creator-profile flat theme coverflow with cinematic scene strip.
+ * Default items = 5-theme lab demo; production passes live theme slides.
+ * Scene backgrounds prefer `/api/themes` posters, else local bg* art.
+ * Scene strip springs ahead of the slower card ease on focus change.
  */
 export function InfluencerCarsousel02({
   items = buildInfluencerCarsousel02DemoItems(),
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel = "Demo",
+  viewportBleed = false,
   onView,
 }: Props) {
   const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
+  /** Drives MobileCssCarousel.slideTo when a thumb is tapped. */
+  const [selectedId, setSelectedId] = useState<string | null>(
+    items[0]?.id ?? null,
+  );
+  /** Bumps after /api/themes so scene posters re-resolve. */
+  const [posterTick, setPosterTick] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLDivElement>(null);
 
   const activeIndex = Math.max(
     0,
-    INFLUENCER_CARSOUSEL_02_DEMO.findIndex(
-      (theme) => theme.id === demoThemeForItem(focused ?? items[0]).id,
-    ),
+    items.findIndex((item) => item.id === (focused ?? items[0])?.id),
   );
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   const kickRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
+    let cancelled = false;
+    void fetchThemes().then(() => {
+      if (!cancelled) setPosterTick((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    setFocused(items[0] ?? null);
+    setSelectedId(items[0]?.id ?? null);
+  }, [items]);
+
+  const scenes = useMemo(() => {
+    void posterTick;
+    return items.map((item) => ({
+      id: item.id,
+      ...scenePosterForItem(item),
+    }));
+  }, [items, posterTick]);
+
+  useEffect(() => {
     kickRef.current();
   }, [activeIndex]);
+
+  // Keep the active thumb visible while the carousel moves.
+  useEffect(() => {
+    const scroller = thumbsRef.current;
+    if (!scroller) return;
+    // Skip while the user is dragging the strip.
+    if (scroller.classList.contains("is-dragging")) return;
+    const active = scroller.querySelector<HTMLElement>(
+      ".influencer-carsousel-02__thumb.is-active",
+    );
+    if (!active) return;
+    const left =
+      active.offsetLeft - (scroller.clientWidth - active.clientWidth) / 2;
+    scroller.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [activeIndex]);
+
+  // Mouse/pen drag-to-scroll (touch already pans via overflow-x + touch-action).
+  useEffect(() => {
+    const scroller = thumbsRef.current;
+    if (!scroller) return;
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startScroll = 0;
+    let pointerId = -1;
+
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      // Don't fight native touch momentum scrolling.
+      if (event.pointerType === "touch") return;
+      dragging = true;
+      moved = false;
+      pointerId = event.pointerId;
+      startX = event.clientX;
+      startScroll = scroller.scrollLeft;
+      scroller.classList.add("is-dragging");
+      scroller.setPointerCapture(event.pointerId);
+      event.stopPropagation();
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== pointerId) return;
+      const dx = event.clientX - startX;
+      if (Math.abs(dx) > 4) moved = true;
+      scroller.scrollLeft = startScroll - dx;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    const onUp = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== pointerId) return;
+      dragging = false;
+      pointerId = -1;
+      scroller.classList.remove("is-dragging");
+      if (moved) {
+        // Swallow the click that fires after a drag.
+        scroller.dataset.dragMoved = "1";
+        window.setTimeout(() => {
+          delete scroller.dataset.dragMoved;
+        }, 0);
+      }
+      event.stopPropagation();
+    };
+
+    scroller.addEventListener("pointerdown", onDown);
+    scroller.addEventListener("pointermove", onMove);
+    scroller.addEventListener("pointerup", onUp);
+    scroller.addEventListener("pointercancel", onUp);
+    return () => {
+      scroller.removeEventListener("pointerdown", onDown);
+      scroller.removeEventListener("pointermove", onMove);
+      scroller.removeEventListener("pointerup", onUp);
+      scroller.removeEventListener("pointercancel", onUp);
+    };
+  }, []);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -237,35 +362,53 @@ export function InfluencerCarsousel02({
   if (items.length === 0) return null;
 
   return (
-    <div ref={rootRef} className="cpv2-profile-coverflow influencer-carsousel-02">
+    <div
+      ref={rootRef}
+      className={[
+        "cpv2-profile-coverflow",
+        "influencer-carsousel-02",
+        viewportBleed ? "is-viewport-bleed" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
       <div
         ref={scenesRef}
         className="influencer-carsousel-02__scenes"
         aria-hidden="true"
       >
         <div ref={stripRef} className="influencer-carsousel-02__strip">
-          {INFLUENCER_CARSOUSEL_02_DEMO.map((theme) => {
-            const bgBase = `${DEMO_ART_DIR}/${theme.bg}`;
+          {scenes.map((scene) => {
+            const bgBase = scene.localBg;
             return (
-              <div key={theme.id} className="influencer-carsousel-02__scene">
+              <div key={scene.id} className="influencer-carsousel-02__scene">
                 {/*
                   Overflow clip: same 16:9 desktop plate on every viewport.
                   Portrait shells crop the sides instead of swapping art.
                 */}
                 <div className="influencer-carsousel-02__scene-clip">
-                  <picture>
-                    <source
-                      type="image/webp"
-                      srcSet={`${bgBase}.webp 1x, ${bgBase}@2x.webp 2x`}
-                    />
+                  {scene.apiPoster ? (
                     <img
-                      src={`${bgBase}.jpg`}
-                      srcSet={`${bgBase}.jpg 1x, ${bgBase}@2x.jpg 2x`}
+                      src={scene.apiPoster}
                       alt=""
                       decoding="async"
                       draggable={false}
                     />
-                  </picture>
+                  ) : bgBase ? (
+                    <picture>
+                      <source
+                        type="image/webp"
+                        srcSet={`${bgBase}.webp 1x, ${bgBase}@2x.webp 2x`}
+                      />
+                      <img
+                        src={`${bgBase}.jpg`}
+                        srcSet={`${bgBase}.jpg 1x, ${bgBase}@2x.jpg 2x`}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                      />
+                    </picture>
+                  ) : null}
                 </div>
               </div>
             );
@@ -275,7 +418,7 @@ export function InfluencerCarsousel02({
       <div className="home-featured-coverflow-frame">
         <MobileCoverFlow
           items={items}
-          selectedId={null}
+          selectedId={selectedId}
           glow="oklch(0.798 0.104 207.84)"
           buying={false}
           addedToPocket={false}
@@ -285,12 +428,73 @@ export function InfluencerCarsousel02({
           stageBackdropLabel={stageBackdropLabel}
           slideCta="view"
           viewCssTone="default"
-          onSelect={() => undefined}
+          onSelect={setSelectedId}
           onDeselect={() => undefined}
-          onFocusChange={setFocused}
+          onFocusChange={(item) => {
+            setFocused(item);
+            if (item) setSelectedId(item.id);
+          }}
           onBuy={() => undefined}
           onView={onView}
         />
+      </div>
+      {/* Figma 432:1729 — thumb strip; pad to 10 so horizontal overscroll is visible. */}
+      <div
+        ref={thumbsRef}
+        className="influencer-carsousel-02__thumbs"
+        role="tablist"
+        aria-label="Themes"
+      >
+        {Array.from({ length: 10 }, (_, i) => {
+          const item = items[i] ?? null;
+          const active = Boolean(item && item.id === (focused ?? items[0])?.id);
+          return (
+            <button
+              key={item?.id ?? `thumb-placeholder-${i}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={item?.name ?? `Theme ${i + 1}`}
+              disabled={!item}
+              className={[
+                "influencer-carsousel-02__thumb",
+                active ? "is-active" : "",
+                !item ? "is-placeholder" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onClick={() => {
+                if (!item) return;
+                if (thumbsRef.current?.dataset.dragMoved === "1") return;
+                setSelectedId(item.id);
+                setFocused(item);
+              }}
+            >
+              {item?.posterArtBase ? (
+                <picture>
+                  <source
+                    type="image/webp"
+                    srcSet={`${item.posterArtBase}.webp 1x, ${item.posterArtBase}@2x.webp 2x`}
+                  />
+                  <img
+                    src={`${item.posterArtBase}.png`}
+                    srcSet={`${item.posterArtBase}.png 1x, ${item.posterArtBase}@2x.png 2x`}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                  />
+                </picture>
+              ) : (
+                <img
+                  src={item?.posterUrl || "/img/placeholder.webp"}
+                  alt=""
+                  decoding="async"
+                  draggable={false}
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

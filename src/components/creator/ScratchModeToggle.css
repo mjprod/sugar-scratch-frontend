@@ -1,0 +1,236 @@
+/* Glass VideoScratch ↔ TurboScratch capsule (creator profile). */
+
+.scratch-mode-toggle {
+  --smt-pink: #ea2e89;
+  --smt-pink-hot: #ffe0e8;
+  --smt-muted: #b89aa8;
+  --smt-glass: rgb(42 18 32 / 0.55);
+  --smt-track: rgb(24 8 16 / 0.72);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.35rem;
+  width: min(100%, 22.5rem);
+  height: 3.05rem;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  box-sizing: border-box;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.1) 0%, transparent 42%),
+    var(--smt-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow:
+    0 0 0 1px rgb(234 46 137 / 0.45),
+    0 0 18px rgb(170 60 107 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.35);
+  pointer-events: auto;
+  isolation: isolate;
+}
+
+.scratch-mode-toggle__rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 192 214 / 0.22),
+    inset 0 0 12px rgb(234 46 137 / 0.14);
+}
+
+/* Specular glints on the glass lip. */
+.scratch-mode-toggle__shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      18px 10px at 12% 8%,
+      rgb(255 255 255 / 0.75),
+      transparent 70%
+    ),
+    radial-gradient(
+      16px 9px at 88% 10%,
+      rgb(255 255 255 / 0.55),
+      transparent 70%
+    );
+  opacity: 0.9;
+}
+
+.scratch-mode-toggle__opt {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0.35rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--smt-muted);
+  cursor: pointer;
+  transform: scale(0.92);
+  transform-origin: center;
+  transition:
+    color 180ms ease,
+    text-shadow 180ms ease,
+    filter 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scratch-mode-toggle__opt.is-video {
+  justify-content: flex-start;
+  padding-left: 0.55rem;
+}
+
+.scratch-mode-toggle__opt.is-turbo {
+  justify-content: flex-end;
+  padding-right: 0.55rem;
+}
+
+.scratch-mode-toggle__icon {
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.scratch-mode-toggle__label {
+  overflow: hidden;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scratch-mode-toggle__opt.is-active {
+  color: var(--smt-pink-hot);
+  filter: drop-shadow(0 0 6px rgb(234 46 137 / 0.55));
+  text-shadow: 0 0 10px rgb(234 46 137 / 0.4);
+  transform: scale(1.08);
+}
+
+.scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__opt.is-turbo {
+  filter: drop-shadow(0 0 8px rgb(234 46 137 / 0.65));
+}
+
+.scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__opt.is-video {
+  filter: drop-shadow(0 0 8px rgb(234 46 137 / 0.65));
+}
+
+/* Side glow follows the active mode. */
+.scratch-mode-toggle[data-mode="turbo"] {
+  box-shadow:
+    0 0 0 1px rgb(234 46 137 / 0.5),
+    0 0 14px rgb(170 60 107 / 0.22),
+    10px 0 28px rgb(234 46 137 / 0.38),
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.35);
+}
+
+.scratch-mode-toggle[data-mode="video"] {
+  box-shadow:
+    0 0 0 1px rgb(234 46 137 / 0.5),
+    0 0 14px rgb(170 60 107 / 0.22),
+    -10px 0 28px rgb(234 46 137 / 0.38),
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.35);
+}
+
+.scratch-mode-toggle__track {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  width: 3.35rem;
+  height: 1.55rem;
+  margin: 0;
+  padding: 0.18rem;
+  border: 0;
+  border-radius: 999px;
+  box-sizing: border-box;
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / 0.35), transparent 55%),
+    var(--smt-track);
+  box-shadow:
+    inset 0 1px 3px rgb(0 0 0 / 0.65),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.scratch-mode-toggle__marble {
+  display: block;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle at 32% 28%,
+      #fff 0%,
+      #ffe0e8 22%,
+      #ea2e89 58%,
+      #933e4c 100%
+    );
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.45),
+    0 0 10px rgb(234 46 137 / 0.55),
+    inset 0 -2px 3px rgb(80 20 45 / 0.4);
+  transform: translateX(0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__marble {
+  transform: translateX(1.55rem);
+}
+
+.scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__marble {
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scratch-mode-toggle__marble,
+  .scratch-mode-toggle__opt {
+    transition: none;
+  }
+}
+
+/* Float under the closed profile bar, over the bleed scene. */
+.cpv2-shell--scratch-mode {
+  position: relative;
+  /* Fill .cpv2-page so the absolute bleed carousel can height:100%. */
+  flex: 1 1 auto;
+  min-height: 100%;
+}
+
+.cpv2-scratch-mode-slot {
+  position: absolute;
+  top: calc(
+    var(--app-diamond-offset, 0px) + var(--space-5) + 63px + var(--space-3)
+  );
+  left: 50%;
+  z-index: 41;
+  display: flex;
+  justify-content: center;
+  width: min(calc(100% - 1.5rem), 22.5rem);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .scratch-mode-toggle {
+    background: rgb(42 18 32 / 0.92);
+  }
+}

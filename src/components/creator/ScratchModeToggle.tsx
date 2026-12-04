@@ -1,0 +1,74 @@
+import { Video, Zap } from "lucide-react";
+import "./ScratchModeToggle.css";
+
+export type ScratchMode = "video" | "turbo";
+
+type Props = {
+  value: ScratchMode;
+  onChange: (mode: ScratchMode) => void;
+};
+
+/**
+ * Glass VideoScratch ↔ TurboScratch switch (mockup capsule + center marble).
+ * Visual only — onChange flips local UI state.
+ */
+export function ScratchModeToggle({ value, onChange }: Props) {
+  const flip = () => onChange(value === "turbo" ? "video" : "turbo");
+
+  return (
+    <div
+      className="scratch-mode-toggle"
+      role="radiogroup"
+      aria-label="Scratch mode"
+      data-mode={value}
+    >
+      <span className="scratch-mode-toggle__rim" aria-hidden="true" />
+      <span className="scratch-mode-toggle__shine" aria-hidden="true" />
+
+      <button
+        type="button"
+        role="radio"
+        aria-checked={value === "video"}
+        className={[
+          "scratch-mode-toggle__opt",
+          "is-video",
+          value === "video" ? "is-active" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        onClick={() => onChange("video")}
+      >
+        <Video className="scratch-mode-toggle__icon" strokeWidth={1.75} />
+        <span className="scratch-mode-toggle__label">VideoScratch</span>
+      </button>
+
+      <button
+        type="button"
+        className="scratch-mode-toggle__track"
+        aria-label={
+          value === "turbo" ? "Switch to VideoScratch" : "Switch to TurboScratch"
+        }
+        onClick={flip}
+      >
+        <span className="scratch-mode-toggle__marble" aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        role="radio"
+        aria-checked={value === "turbo"}
+        className={[
+          "scratch-mode-toggle__opt",
+          "is-turbo",
+          value === "turbo" ? "is-active" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        onClick={() => onChange("turbo")}
+      >
+        <Zap className="scratch-mode-toggle__icon" strokeWidth={1.75} />
+        <span className="scratch-mode-toggle__label">TurboScratch</span>
+      </button>
+    </div>
+  );
+}

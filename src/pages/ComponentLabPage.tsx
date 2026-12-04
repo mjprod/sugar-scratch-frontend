@@ -347,11 +347,11 @@ export function ComponentLabPage() {
           <div>
             <h2 className="text-[15px] font-semibold">influencerCarsousel02</h2>
             <p className="mt-1 text-[12px] text-ink-tertiary">
-              Offline demo · 5 theme cards (Firefighter, Gym, Nurse, Police,
-              Teacher). Outfit{" "}
-              <code className="text-ink-secondary">jxl → webp → png</code>, scene
-              bg <code className="text-ink-secondary">webp → jpg</code> (@1x /
-              @2x). No API.
+              5 theme cards (Firefighter, Gym, Nurse, Police, Teacher). Outfit{" "}
+              <code className="text-ink-secondary">jxl → webp → png</code> local;
+              scene bg from <code className="text-ink-secondary">/api/themes</code>{" "}
+              <code className="text-ink-secondary">poster</code>, else local{" "}
+              <code className="text-ink-secondary">webp → jpg</code> (@1x / @2x).
             </p>
           </div>
           <div className="mt-6 overflow-hidden rounded-xl bg-[oklch(0.12_0_0)]">
