@@ -10,6 +10,7 @@ import {
   ScratchModeToggle,
   type ScratchMode,
 } from "@/components/creator/ScratchModeToggle";
+import { VideoInfluencer } from "@/components/creator/VideoInfluencer";
 import { ReadyToReveal } from "@/components/collection/ReadyToReveal";
 import { useAuth } from "@/contexts/useAuth";
 import { CatalogProvider } from "@/shared/catalog/CatalogContext";
@@ -263,6 +264,12 @@ function CreatorScreenInner({
     });
   }
 
+  function openThemeFromCarousel(item: { id: string }) {
+    const themeId = themeIdByCardId.get(item.id);
+    if (!themeId) return;
+    navigate(Paths.creatorTheme(creatorId, themeId));
+  }
+
   function handleToggleFollow() {
     if (!authed) {
       requireAuth({
@@ -360,16 +367,21 @@ function CreatorScreenInner({
         />
 
         {themeMotionItems.length > 0 ? (
-          <InfluencerCarsousel02
-            items={themeMotionItems}
-            stageBackdropLabel={creatorName}
-            viewportBleed
-            onView={(item) => {
-              const themeId = themeIdByCardId.get(item.id);
-              if (!themeId) return;
-              navigate(Paths.creatorTheme(creatorId, themeId));
-            }}
-          />
+          scratchMode === "video" ? (
+            <VideoInfluencer
+              items={themeMotionItems}
+              stageBackdropLabel={creatorName}
+              viewportBleed
+              onView={openThemeFromCarousel}
+            />
+          ) : (
+            <InfluencerCarsousel02
+              items={themeMotionItems}
+              stageBackdropLabel={creatorName}
+              viewportBleed
+              onView={openThemeFromCarousel}
+            />
+          )
         ) : null}
       </div>
 

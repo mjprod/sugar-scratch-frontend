@@ -1,0 +1,43 @@
+/*
+ * VideoInfluencer: same shell/chevrons/thumbs as InfluencerCarsousel02.
+ * Scene strip is video; pack cutouts stay hidden (CTA plate kept).
+ */
+
+.video-influencer .influencer-carsousel-02__scene-clip video {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: 100%;
+  min-width: 100%;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+  object-position: center;
+}
+
+@media (min-aspect-ratio: 16/9) {
+  .video-influencer .influencer-carsousel-02__scene-clip video {
+    width: 100%;
+    height: auto;
+    min-height: 100%;
+    min-width: 0;
+  }
+}
+
+/* Drop the clothes card — video scene is the hero. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__poster-art,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__poster,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__dim,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__lock-shade {
+  visibility: hidden;
+  pointer-events: none;
+}

@@ -12,7 +12,7 @@ type Props = {
 /**
  * Black-glass VideoScratch ↔ TurboScratch switch. Outer shell + inner glass
  * plate; handle reuses the pink orbit CTA stack from coverflow status dots.
- * Visual only — onChange flips local UI state.
+ * CreatorScreen swaps VideoInfluencer ↔ InfluencerCarsousel02 from this value.
  */
 export function ScratchModeToggle({ value, onChange }: Props) {
   const flip = () => onChange(value === "turbo" ? "video" : "turbo");

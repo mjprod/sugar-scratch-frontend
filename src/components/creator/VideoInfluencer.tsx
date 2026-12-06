@@ -1,0 +1,446 @@
+import { useEffect, useRef, useState } from "react";
+import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
+import {
+  packItemToIteration,
+  type Iteration,
+} from "@/features/packs/types";
+import "@/components/creator/creator-influencer.css";
+import "./InfluencerCarsousel02.css";
+import "./VideoInfluencer.css";
+
+/** Local placeholders until theme trailers land. */
+const PLACEHOLDER_VIDEOS = [
+  "/assets/juliana/swipe.mp4",
+  "/assets/juliana/pack-face.mp4",
+  "/video/homepagevideo-min.mp4",
+] as const;
+
+/** Background spring — underdamped so it overshoots a touch (inertia). */
+const BG_STIFFNESS = 240;
+const BG_DAMPING = 24;
+/** Horizontal motion blur caps (px). */
+const BG_BLUR_MAX = 3.5;
+const CARD_BLUR_MAX = 2.5;
+
+const DEMO_ART_DIR = "/images/component-lab/influencer-carsousel-02";
+
+export const VIDEO_INFLUENCER_DEMO = [
+  { id: "fire", name: "Firefighter", file: "imageFire" },
+  { id: "gym", name: "Gym", file: "imageGym" },
+  { id: "nurse", name: "Nurse", file: "imageNurse" },
+  { id: "police", name: "Police", file: "imagePolice" },
+  { id: "teacher", name: "Teacher", file: "imageTeacher" },
+] as const;
+
+export function buildVideoInfluencerDemoItems(): Iteration[] {
+  return VIDEO_INFLUENCER_DEMO.map((theme, index) => {
+    const artBase = `${DEMO_ART_DIR}/${theme.file}`;
+    return packItemToIteration({
+      id: `video-influencer-demo-${theme.id}`,
+      characterId: theme.id,
+      name: theme.name,
+      modelUrl: "",
+      modelName: theme.name,
+      videoUrl: "",
+      posterUrl: `${artBase}.webp`,
+      posterArtBase: artBase,
+      price: 0,
+      girlName: theme.name,
+      packNumber: index + 1,
+      packName: theme.name,
+      flagEmoji: "",
+      backgroundColor: "oklch(0.798 0.104 207.84)",
+      backgroundImageUrl: `${artBase}.webp`,
+    });
+  });
+}
+
+function placeholderVideoForIndex(index: number): string {
+  return PLACEHOLDER_VIDEOS[index % PLACEHOLDER_VIDEOS.length]!;
+}
+
+/** Fractional slide index currently centred in the swiper (follows drags). */
+function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
+  const slides = wrapper.children;
+  const first = slides[0] as HTMLElement | undefined;
+  if (!first) return 0;
+  const second = slides[1] as HTMLElement | undefined;
+  const step = second ? second.offsetLeft - first.offsetLeft : 1;
+  const wrapX = new DOMMatrixReadOnly(getComputedStyle(wrapper).transform).m41;
+  const firstCenter = first.offsetLeft + first.offsetWidth / 2 + wrapX;
+  const p = (swiperEl.clientWidth / 2 - firstCenter) / (step || 1);
+  return Math.min(Math.max(p, 0), slides.length - 1);
+}
+
+type Props = {
+  items?: Iteration[];
+  stageBackdropSrc?: string;
+  stageBackdropSrc2x?: string;
+  stageBackdropLabel?: string;
+  /** Break past padded shell to the viewport edges (creator profile). */
+  viewportBleed?: boolean;
+  onView?: (item: Iteration) => void;
+};
+
+/**
+ * VideoScratch twin of InfluencerCarsousel02.
+ * Same shell / 84px chevrons / thumbs — scene strip is video, no pack cutout.
+ */
+export function VideoInfluencer({
+  items = buildVideoInfluencerDemoItems(),
+  stageBackdropSrc,
+  stageBackdropSrc2x,
+  stageBackdropLabel = "Demo",
+  viewportBleed = false,
+  onView,
+}: Props) {
+  const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    items[0]?.id ?? null,
+  );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scenesRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLDivElement>(null);
+
+  const activeIndex = Math.max(
+    0,
+    items.findIndex((item) => item.id === (focused ?? items[0])?.id),
+  );
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+  const kickRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    setFocused(items[0] ?? null);
+    setSelectedId(items[0]?.id ?? null);
+  }, [items]);
+
+  useEffect(() => {
+    kickRef.current();
+  }, [activeIndex]);
+
+  // Only decode the focused scene — one live video at a time.
+  useEffect(() => {
+    const root = scenesRef.current;
+    if (!root) return;
+    const videos = root.querySelectorAll<HTMLVideoElement>("video");
+    videos.forEach((video, index) => {
+      if (index === activeIndex) {
+        void video.play().catch(() => undefined);
+        return;
+      }
+      video.pause();
+      try {
+        video.currentTime = 0;
+      } catch {
+        /* ignore seek before metadata */
+      }
+    });
+  }, [activeIndex, items.length]);
+
+  useEffect(() => {
+    const scroller = thumbsRef.current;
+    if (!scroller) return;
+    if (scroller.classList.contains("is-dragging")) return;
+    const active = scroller.querySelector<HTMLElement>(
+      ".influencer-carsousel-02__thumb.is-active",
+    );
+    if (!active) return;
+    const left =
+      active.offsetLeft - (scroller.clientWidth - active.clientWidth) / 2;
+    scroller.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [activeIndex]);
+
+  useEffect(() => {
+    const scroller = thumbsRef.current;
+    if (!scroller) return;
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startScroll = 0;
+    let pointerId = -1;
+
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      if (event.pointerType === "touch") return;
+      dragging = true;
+      moved = false;
+      pointerId = event.pointerId;
+      startX = event.clientX;
+      startScroll = scroller.scrollLeft;
+      scroller.classList.add("is-dragging");
+      scroller.setPointerCapture(event.pointerId);
+      event.stopPropagation();
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== pointerId) return;
+      const dx = event.clientX - startX;
+      if (Math.abs(dx) > 4) moved = true;
+      scroller.scrollLeft = startScroll - dx;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    const onUp = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== pointerId) return;
+      dragging = false;
+      pointerId = -1;
+      scroller.classList.remove("is-dragging");
+      if (moved) {
+        scroller.dataset.dragMoved = "1";
+        window.setTimeout(() => {
+          delete scroller.dataset.dragMoved;
+        }, 0);
+      }
+      event.stopPropagation();
+    };
+
+    scroller.addEventListener("pointerdown", onDown);
+    scroller.addEventListener("pointermove", onMove);
+    scroller.addEventListener("pointerup", onUp);
+    scroller.addEventListener("pointercancel", onUp);
+    return () => {
+      scroller.removeEventListener("pointerdown", onDown);
+      scroller.removeEventListener("pointermove", onMove);
+      scroller.removeEventListener("pointerup", onUp);
+      scroller.removeEventListener("pointercancel", onUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const scenes = scenesRef.current;
+    const strip = stripRef.current;
+    if (!root || !scenes || !strip) return;
+
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const cardBlur = !window.matchMedia("(pointer: coarse)").matches;
+    let pos = activeIndexRef.current;
+    let vel = 0;
+    let lastWrapX: number | null = null;
+    let dragging = false;
+    let idleFrames = 0;
+    let raf = 0;
+    let lastT = 0;
+
+    const setBlur = (el: HTMLElement | null, amount: number) => {
+      if (!el) return;
+      const step = reduceMotion ? 0 : Math.round(amount * 2) / 2;
+      const next = step >= 0.5 ? `blur(${step}px)` : "";
+      if (el.style.filter !== next) el.style.filter = next;
+    };
+
+    const paint = () => {
+      strip.style.transform = `translate3d(${(-pos * 100).toFixed(3)}%, 0, 0)`;
+    };
+    paint();
+
+    const frame = (t: number) => {
+      const dt = lastT ? Math.min((t - lastT) / 1000, 1 / 30) : 1 / 60;
+      lastT = t;
+      const swiperEl = root.querySelector<HTMLElement>(".mobile-css-carousel");
+      const wrapper = root.querySelector<HTMLElement>(
+        ".mobile-css-carousel .swiper-wrapper",
+      );
+
+      let cardSpeed = 0;
+      if (wrapper) {
+        const wrapX = new DOMMatrixReadOnly(getComputedStyle(wrapper).transform)
+          .m41;
+        if (lastWrapX !== null) cardSpeed = Math.abs(wrapX - lastWrapX);
+        lastWrapX = wrapX;
+      }
+
+      const target =
+        dragging && swiperEl && wrapper
+          ? swiperProgress(swiperEl, wrapper)
+          : activeIndexRef.current;
+
+      if (reduceMotion) {
+        pos = target;
+        vel = 0;
+      } else {
+        const accel = BG_STIFFNESS * (target - pos) - BG_DAMPING * vel;
+        vel += accel * dt;
+        pos += vel * dt;
+      }
+      paint();
+
+      setBlur(scenes, Math.min(Math.abs(vel) * 1.2, BG_BLUR_MAX));
+      if (cardBlur) setBlur(wrapper, Math.min(cardSpeed * 0.08, CARD_BLUR_MAX));
+
+      const settled =
+        !dragging &&
+        Math.abs(target - pos) < 0.0005 &&
+        Math.abs(vel) < 0.001 &&
+        cardSpeed < 0.05;
+      idleFrames = settled ? idleFrames + 1 : 0;
+      if (idleFrames > 8) {
+        pos = target;
+        vel = 0;
+        paint();
+        raf = 0;
+        lastT = 0;
+        lastWrapX = null;
+        return;
+      }
+      raf = window.requestAnimationFrame(frame);
+    };
+
+    const kick = () => {
+      idleFrames = 0;
+      if (!raf) raf = window.requestAnimationFrame(frame);
+    };
+    kickRef.current = kick;
+
+    const onDown = (event: PointerEvent) => {
+      if (!(event.target as Element).closest?.(".mobile-css-carousel")) return;
+      dragging = true;
+      kick();
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      kick();
+    };
+
+    root.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    root.addEventListener("transitionstart", kick, true);
+    root.addEventListener("click", kick, true);
+
+    return () => {
+      root.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      root.removeEventListener("transitionstart", kick, true);
+      root.removeEventListener("click", kick, true);
+      if (raf) window.cancelAnimationFrame(raf);
+      kickRef.current = () => undefined;
+    };
+  }, []);
+
+  if (items.length === 0) return null;
+
+  return (
+    <div
+      ref={rootRef}
+      className={[
+        "cpv2-profile-coverflow",
+        "influencer-carsousel-02",
+        "video-influencer",
+        viewportBleed ? "is-viewport-bleed" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <div
+        ref={scenesRef}
+        className="influencer-carsousel-02__scenes"
+        aria-hidden="true"
+      >
+        <div ref={stripRef} className="influencer-carsousel-02__strip">
+          {items.map((item, index) => (
+            <div key={item.id} className="influencer-carsousel-02__scene">
+              <div className="influencer-carsousel-02__scene-clip">
+                <video
+                  src={placeholderVideoForIndex(index)}
+                  muted
+                  loop
+                  playsInline
+                  preload={index === activeIndex ? "auto" : "metadata"}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="home-featured-coverflow-frame">
+        <MobileCoverFlow
+          items={items}
+          selectedId={selectedId}
+          glow="oklch(0.798 0.104 207.84)"
+          buying={false}
+          addedToPocket={false}
+          flat
+          stageBackdropSrc={stageBackdropSrc}
+          stageBackdropSrc2x={stageBackdropSrc2x}
+          stageBackdropLabel={stageBackdropLabel}
+          slideCta="view"
+          viewCssTone="gold"
+          onSelect={setSelectedId}
+          onDeselect={() => undefined}
+          onFocusChange={(item) => {
+            setFocused(item);
+            if (item) setSelectedId(item.id);
+          }}
+          onBuy={() => undefined}
+          onView={onView}
+        />
+      </div>
+      <div
+        ref={thumbsRef}
+        className="influencer-carsousel-02__thumbs"
+        role="tablist"
+        aria-label="Themes"
+      >
+        {Array.from({ length: 10 }, (_, i) => {
+          const item = items[i] ?? null;
+          const active = Boolean(item && item.id === (focused ?? items[0])?.id);
+          return (
+            <button
+              key={item?.id ?? `thumb-placeholder-${i}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={item?.name ?? `Theme ${i + 1}`}
+              disabled={!item}
+              className={[
+                "influencer-carsousel-02__thumb",
+                active ? "is-active" : "",
+                !item ? "is-placeholder" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onClick={() => {
+                if (!item) return;
+                if (thumbsRef.current?.dataset.dragMoved === "1") return;
+                setSelectedId(item.id);
+                setFocused(item);
+              }}
+            >
+              {item?.posterArtBase ? (
+                <picture>
+                  <source
+                    type="image/webp"
+                    srcSet={`${item.posterArtBase}.webp 1x, ${item.posterArtBase}@2x.webp 2x`}
+                  />
+                  <img
+                    src={`${item.posterArtBase}.png`}
+                    srcSet={`${item.posterArtBase}.png 1x, ${item.posterArtBase}@2x.png 2x`}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                  />
+                </picture>
+              ) : (
+                <img
+                  src={item?.posterUrl || "/img/placeholder.webp"}
+                  alt=""
+                  decoding="async"
+                  draggable={false}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
