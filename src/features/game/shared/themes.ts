@@ -17,6 +17,8 @@ export type ThemeInfo = {
   created_at?: number | null
   /** One-time in-game intro clip shared by every motion card in this theme. */
   intro?: string | null
+  /** Background / card still for this theme (admin ThemePoster). */
+  poster?: string | null
   /** Movie sticker clip. The poster is a still from its first frame. */
   movie_sticker?: string | null
   movie_sticker_poster?: string | null
@@ -42,12 +44,60 @@ export type ThemeCatalog = {
 /** Theme intro clips are off for performance; flip to re-enable. */
 export const THEME_INTROS_ENABLED = false
 
+/** Sync poster lookup filled by the latest successful fetchThemeCatalog. */
+let posterByKey = new Map<string, string>()
+
+function themeLookupKey(value: string | null | undefined): string {
+  return (value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+}
+
+/** firegirl / firefighter share one art key with local MODEL_PACK fallbacks. */
+const POSTER_ALIASES: Record<string, string[]> = {
+  fire: ['fire', 'firegirl', 'firefighter'],
+  firegirl: ['fire', 'firegirl', 'firefighter'],
+  firefighter: ['fire', 'firegirl', 'firefighter'],
+}
+
+/** Rebuild sync poster lookup (also used by self-check). */
+export function indexThemePosters(themes: ThemeInfo[]) {
+  const next = new Map<string, string>()
+  for (const theme of themes) {
+    const poster = theme.poster?.trim()
+    if (!poster) continue
+    const keys = new Set<string>()
+    for (const raw of [theme.id, theme.label]) {
+      const key = themeLookupKey(raw)
+      if (!key) continue
+      keys.add(key)
+      for (const alias of POSTER_ALIASES[key] ?? []) keys.add(alias)
+    }
+    for (const key of keys) next.set(key, poster)
+  }
+  posterByKey = next
+}
+
+/**
+ * Theme background from the last /api/themes fetch (normalized).
+ * Null when catalog has not loaded or the theme has no poster yet.
+ */
+export function lookupThemePoster(
+  themeIdOrName?: string | null,
+): string | null {
+  const key = themeLookupKey(themeIdOrName)
+  if (!key) return null
+  return posterByKey.get(key) ?? null
+}
+
 function emptyCatalog(): ThemeCatalog {
   return { themes: [], defaultBgm: null }
 }
 
 const THEME_MEDIA_KEYS = [
   'bgm',
+  'poster',
   'movie_sticker',
   'movie_sticker_poster',
   'photo_sticker',
@@ -82,6 +132,11 @@ export function fetchThemeCatalog(): Promise<ThemeCatalog> {
     } catch {
       return emptyCatalog()
     }
+  }).then((catalog) => {
+    // Re-index on cache hits too — HMR can clear posterByKey while the
+    // request cache still returns the old promise without running the loader.
+    indexThemePosters(catalog.themes)
+    return catalog
   })
 }
 

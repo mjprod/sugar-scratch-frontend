@@ -6,7 +6,7 @@ import { CreatorHeader } from "@/components/creator/CreatorHeader";
 import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel";
 import {
   buildProfileThemeMotionSlides,
-  themePostersFromCatalog,
+  themeStickersFromCatalog,
 } from "@/components/creator/creatorThemeMotionSlides";
 import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
 import {
@@ -145,8 +145,8 @@ function CreatorScreenInner({
   /** Mounted carousel mode — lags scratchMode so we can fade out before swap. */
   const [shownMode, setShownMode] = useState<ScratchMode>("turbo");
   const [carouselVisible, setCarouselVisible] = useState(true);
-  /** canonicalThemeKey → /themes/{id}/poster.webp from /api/themes. */
-  const [themePosters, setThemePosters] = useState<Record<string, string>>(
+  /** canonicalThemeKey → photo_sticker (models-theme-sticker) from /api/themes. */
+  const [themeStickers, setThemeStickers] = useState<Record<string, string>>(
     {},
   );
 
@@ -183,7 +183,7 @@ function CreatorScreenInner({
     let cancelled = false;
     void fetchThemes().then((list) => {
       if (cancelled) return;
-      setThemePosters(themePostersFromCatalog(list));
+      setThemeStickers(themeStickersFromCatalog(list));
     });
     return () => {
       cancelled = true;
@@ -231,8 +231,8 @@ function CreatorScreenInner({
     formatSocialHandle(creatorId) ||
     "";
   const themeMotionSlides = useMemo(
-    () => buildProfileThemeMotionSlides(themes, themePosters),
-    [themes, themePosters],
+    () => buildProfileThemeMotionSlides(themes, themeStickers),
+    [themes, themeStickers],
   );
   const themeMotionItems = useMemo(
     () => themeMotionSlides.map((slide) => slide.item),

@@ -1,4 +1,3 @@
-import { lookupThemePoster } from "@/features/game/shared/themes";
 import {
   packItemToIteration,
   type Iteration,
@@ -18,10 +17,11 @@ export const PROFILE_THEME_MOTION_KEYS = [
 ] as const;
 
 /**
- * Catalog theme id used under `/themes/{id}/poster.webp`.
- * (fire → firegirl, greekmythos → mythos.)
+ * Catalog theme id used under `/themes/{id}/photo-sticker.webp`
+ * (admin models-theme-sticker / ThemeInfo.photo_sticker).
+ * fire → firegirl, greekmythos → mythos.
  */
-export const PROFILE_THEME_POSTER_STEM: Record<
+export const PROFILE_THEME_STICKER_STEM: Record<
   (typeof PROFILE_THEME_MOTION_KEYS)[number],
   string
 > = {
@@ -35,63 +35,63 @@ export const PROFILE_THEME_POSTER_STEM: Record<
   greekmythos: "mythos",
 };
 
+/** @deprecated use PROFILE_THEME_STICKER_STEM */
+export const PROFILE_THEME_POSTER_STEM = PROFILE_THEME_STICKER_STEM;
+
 export type ProfileThemeMotionSlide = {
   item: Iteration;
   themeId: string;
   themeName: string;
 };
 
-/** canonicalThemeKey → poster URL from a /api/themes payload. */
-export function themePostersFromCatalog(
+/** canonicalThemeKey → photo_sticker URL from a /api/themes payload. */
+export function themeStickersFromCatalog(
   themes: Array<{
     id?: string | null;
     label?: string | null;
-    poster?: string | null;
+    photo_sticker?: string | null;
   }>,
 ): Record<string, string> {
   const map: Record<string, string> = {};
   for (const theme of themes) {
-    const poster = theme.poster?.trim() || "";
-    if (!poster) continue;
+    const sticker = theme.photo_sticker?.trim() || "";
+    if (!sticker) continue;
     for (const raw of [theme.id, theme.label]) {
       const key = canonicalThemeKey(raw);
-      if (key) map[key] = poster;
+      if (key) map[key] = sticker;
     }
   }
   return map;
 }
 
+/** @deprecated use themeStickersFromCatalog */
+export const themePostersFromCatalog = themeStickersFromCatalog;
+
 /**
- * Theme poster URL for a profile card.
- * Catalog map → sync lookup → conventional `/themes/{id}/poster.webp`
- * (so a down local /api/themes proxy does not blank the carousel).
+ * Theme sticker URL for a profile pack card (woman + white outline).
+ * Catalog map → conventional `/themes/{id}/photo-sticker.webp`.
  */
-function themeCardPosterUrl(
+function themeCardStickerUrl(
   theme: { id: string; name: string },
   wantedKey: (typeof PROFILE_THEME_MOTION_KEYS)[number],
-  posters?: Record<string, string> | null,
+  stickers?: Record<string, string> | null,
 ): string {
   const fromMap =
-    (posters &&
-      (posters[canonicalThemeKey(theme.id)] ||
-        posters[canonicalThemeKey(theme.name)] ||
-        posters[wantedKey])) ||
+    (stickers &&
+      (stickers[canonicalThemeKey(theme.id)] ||
+        stickers[canonicalThemeKey(theme.name)] ||
+        stickers[wantedKey])) ||
     "";
   if (fromMap) return fromMap;
-  return (
-    lookupThemePoster(theme.id) ||
-    lookupThemePoster(theme.name) ||
-    lookupThemePoster(wantedKey) ||
-    `/themes/${PROFILE_THEME_POSTER_STEM[wantedKey]}/poster.webp`
-  );
+  return `/themes/${PROFILE_THEME_STICKER_STEM[wantedKey]}/photo-sticker.webp`;
 }
 
 /**
- * One card per profile theme from API theme posters only (no clothes art).
+ * One card per profile theme from API photo stickers only (no clothes / scene posters).
  */
 export function buildProfileThemeMotionSlides(
   themes: Array<{ id: string; name: string }>,
-  posters?: Record<string, string> | null,
+  stickers?: Record<string, string> | null,
 ): ProfileThemeMotionSlide[] {
   const byKey = new Map<string, { id: string; name: string }>();
   for (const theme of themes) {
@@ -105,7 +105,7 @@ export function buildProfileThemeMotionSlides(
   for (const wanted of PROFILE_THEME_MOTION_KEYS) {
     const theme = byKey.get(wanted);
     if (!theme) continue;
-    const posterUrl = themeCardPosterUrl(theme, wanted, posters);
+    const posterUrl = themeCardStickerUrl(theme, wanted, stickers);
     if (!posterUrl) continue;
     slides.push({
       item: packItemToIteration({
