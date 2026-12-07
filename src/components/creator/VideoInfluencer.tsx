@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
+import {
+  fetchThemes,
+  lookupThemePoster,
+} from "@/features/game/shared/themes";
 import {
   packItemToIteration,
   type Iteration,
@@ -141,6 +145,7 @@ export function VideoInfluencer({
   const [selectedId, setSelectedId] = useState<string | null>(
     items[0]?.id ?? null,
   );
+  const [posterTick, setPosterTick] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -155,9 +160,30 @@ export function VideoInfluencer({
   const kickRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
+    let cancelled = false;
+    void fetchThemes().then(() => {
+      if (!cancelled) setPosterTick((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     setFocused(items[0] ?? null);
     setSelectedId(items[0]?.id ?? null);
   }, [items]);
+
+  const thumbPosters = useMemo(() => {
+    void posterTick;
+    return items.map(
+      (item) =>
+        lookupThemePoster(item.characterId) ||
+        lookupThemePoster(item.name) ||
+        item.posterUrl ||
+        "/img/placeholder.webp",
+    );
+  }, [items, posterTick]);
 
   useEffect(() => {
     kickRef.current();
@@ -462,28 +488,12 @@ export function VideoInfluencer({
                 setFocused(item);
               }}
             >
-              {item?.posterArtBase ? (
-                <picture>
-                  <source
-                    type="image/webp"
-                    srcSet={`${item.posterArtBase}.webp 1x, ${item.posterArtBase}@2x.webp 2x`}
-                  />
-                  <img
-                    src={`${item.posterArtBase}.png`}
-                    srcSet={`${item.posterArtBase}.png 1x, ${item.posterArtBase}@2x.png 2x`}
-                    alt=""
-                    decoding="async"
-                    draggable={false}
-                  />
-                </picture>
-              ) : (
-                <img
-                  src={item?.posterUrl || "/img/placeholder.webp"}
-                  alt=""
-                  decoding="async"
-                  draggable={false}
-                />
-              )}
+              <img
+                src={item ? thumbPosters[i] : "/img/placeholder.webp"}
+                alt=""
+                decoding="async"
+                draggable={false}
+              />
             </button>
           );
         })}

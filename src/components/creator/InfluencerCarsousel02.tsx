@@ -54,6 +54,16 @@ function scenePosterForItem(item: Iteration): {
   };
 }
 
+/** Thumb strip uses admin ThemePoster / SeasonPoster (`theme.poster`). */
+function seasonPosterForItem(item: Iteration): string {
+  return (
+    lookupThemePoster(item.characterId) ||
+    lookupThemePoster(item.name) ||
+    item.posterUrl ||
+    "/img/placeholder.webp"
+  );
+}
+
 export function buildInfluencerCarsousel02DemoItems(): Iteration[] {
   return INFLUENCER_CARSOUSEL_02_DEMO.map((theme, index) => {
     const artBase = `${DEMO_ART_DIR}/${theme.file}`;
@@ -162,6 +172,11 @@ export function InfluencerCarsousel02({
       id: item.id,
       ...scenePosterForItem(item),
     }));
+  }, [items, posterTick]);
+
+  const thumbPosters = useMemo(() => {
+    void posterTick;
+    return items.map((item) => seasonPosterForItem(item));
   }, [items, posterTick]);
 
   useEffect(() => {
@@ -480,28 +495,16 @@ export function InfluencerCarsousel02({
                 setFocused(item);
               }}
             >
-              {item?.posterArtBase ? (
-                <picture>
-                  <source
-                    type="image/webp"
-                    srcSet={`${item.posterArtBase}.webp 1x, ${item.posterArtBase}@2x.webp 2x`}
-                  />
-                  <img
-                    src={`${item.posterArtBase}.png`}
-                    srcSet={`${item.posterArtBase}.png 1x, ${item.posterArtBase}@2x.png 2x`}
-                    alt=""
-                    decoding="async"
-                    draggable={false}
-                  />
-                </picture>
-              ) : (
-                <img
-                  src={item?.posterUrl || "/img/placeholder.webp"}
-                  alt=""
-                  decoding="async"
-                  draggable={false}
-                />
-              )}
+              <img
+                src={
+                  item
+                    ? (thumbPosters[i] ?? seasonPosterForItem(item))
+                    : "/img/placeholder.webp"
+                }
+                alt=""
+                decoding="async"
+                draggable={false}
+              />
             </button>
           );
         })}
