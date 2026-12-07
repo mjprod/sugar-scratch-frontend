@@ -4,11 +4,12 @@ import {
   packItemToIteration,
   type Iteration,
 } from "@/features/packs/types";
+import { canonicalThemeKey } from "@/services/collection";
 import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
 import "./VideoInfluencer.css";
 
-/** Local placeholders until theme trailers land. */
+/** Local placeholders when a theme has no movie_sticker yet. */
 const PLACEHOLDER_VIDEOS = [
   "/assets/juliana/swipe.mp4",
   "/assets/juliana/pack-face.mp4",
@@ -59,6 +60,34 @@ function placeholderVideoForIndex(index: number): string {
   return PLACEHOLDER_VIDEOS[index % PLACEHOLDER_VIDEOS.length]!;
 }
 
+function themeKeyForItem(item: Iteration): string {
+  return (
+    canonicalThemeKey(item.characterId) ||
+    canonicalThemeKey(item.name) ||
+    ""
+  );
+}
+
+function sceneVideoForItem(
+  item: Iteration,
+  index: number,
+  videos?: Record<string, string> | null,
+): string {
+  const key = themeKeyForItem(item);
+  const fromMap = (key && videos?.[key]?.trim()) || "";
+  return fromMap || placeholderVideoForIndex(index);
+}
+
+function scenePosterForItem(
+  item: Iteration,
+  posters?: Record<string, string> | null,
+): string | undefined {
+  const key = themeKeyForItem(item);
+  const fromMap = (key && posters?.[key]?.trim()) || "";
+  if (fromMap) return fromMap;
+  return item.posterUrl?.trim() || undefined;
+}
+
 /** Fractional slide index currently centred in the swiper (follows drags). */
 function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
   const slides = wrapper.children;
@@ -74,6 +103,10 @@ function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
 
 type Props = {
   items?: Iteration[];
+  /** canonicalThemeKey → movie_sticker MP4 (VideoScratch only; not on items). */
+  sceneVideoByThemeKey?: Record<string, string> | null;
+  /** canonicalThemeKey → movie_sticker_poster still for <video poster>. */
+  scenePosterByThemeKey?: Record<string, string> | null;
   stageBackdropSrc?: string;
   stageBackdropSrc2x?: string;
   stageBackdropLabel?: string;
@@ -85,12 +118,15 @@ type Props = {
 /**
  * VideoScratch twin of InfluencerCarsousel02.
  * Same shell / 84px chevrons / thumbs — scene strip is video, no pack cutout.
+ * Scene MP4s come from sceneVideoByThemeKey so TurboScratch items stay video-free.
  */
 export function VideoInfluencer({
   items = buildVideoInfluencerDemoItems(),
+  sceneVideoByThemeKey = null,
+  scenePosterByThemeKey = null,
   stageBackdropSrc,
   stageBackdropSrc2x,
-  stageBackdropLabel = "Demo",
+  stageBackdropLabel,
   viewportBleed = false,
   onView,
 }: Props) {
@@ -350,7 +386,8 @@ export function VideoInfluencer({
             <div key={item.id} className="influencer-carsousel-02__scene">
               <div className="influencer-carsousel-02__scene-clip">
                 <video
-                  src={placeholderVideoForIndex(index)}
+                  src={sceneVideoForItem(item, index, sceneVideoByThemeKey)}
+                  poster={scenePosterForItem(item, scenePosterByThemeKey)}
                   muted
                   loop
                   playsInline
@@ -373,7 +410,7 @@ export function VideoInfluencer({
           stageBackdropSrc2x={stageBackdropSrc2x}
           stageBackdropLabel={stageBackdropLabel}
           slideCta="view"
-          viewCssTone="gold"
+          viewCssTone="purple"
           onSelect={setSelectedId}
           onDeselect={() => undefined}
           onFocusChange={(item) => {

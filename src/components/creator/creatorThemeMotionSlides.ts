@@ -58,24 +58,50 @@ export type ProfileThemeMotionSlide = {
   themeName: string;
 };
 
-/** canonicalThemeKey → photo_sticker URL from a /api/themes payload. */
-export function themeStickersFromCatalog(
-  themes: Array<{
-    id?: string | null;
-    label?: string | null;
-    photo_sticker?: string | null;
-  }>,
+type ThemeCatalogMediaRow = {
+  id?: string | null;
+  label?: string | null;
+  photo_sticker?: string | null;
+  movie_sticker?: string | null;
+  movie_sticker_poster?: string | null;
+};
+
+/** canonicalThemeKey → media URL from a /api/themes field. */
+function themeMediaFromCatalog(
+  themes: ThemeCatalogMediaRow[],
+  field: "photo_sticker" | "movie_sticker" | "movie_sticker_poster",
 ): Record<string, string> {
   const map: Record<string, string> = {};
   for (const theme of themes) {
-    const sticker = theme.photo_sticker?.trim() || "";
-    if (!sticker) continue;
+    const url = theme[field]?.trim() || "";
+    if (!url) continue;
     for (const raw of [theme.id, theme.label]) {
       const key = canonicalThemeKey(raw);
-      if (key) map[key] = sticker;
+      if (key) map[key] = url;
     }
   }
   return map;
+}
+
+/** canonicalThemeKey → photo_sticker URL (models-theme-sticker still). */
+export function themeStickersFromCatalog(
+  themes: ThemeCatalogMediaRow[],
+): Record<string, string> {
+  return themeMediaFromCatalog(themes, "photo_sticker");
+}
+
+/** canonicalThemeKey → movie_sticker MP4 (models-theme-sticker video). */
+export function themeMoviesFromCatalog(
+  themes: ThemeCatalogMediaRow[],
+): Record<string, string> {
+  return themeMediaFromCatalog(themes, "movie_sticker");
+}
+
+/** canonicalThemeKey → movie_sticker_poster still. */
+export function themeMoviePostersFromCatalog(
+  themes: ThemeCatalogMediaRow[],
+): Record<string, string> {
+  return themeMediaFromCatalog(themes, "movie_sticker_poster");
 }
 
 /** @deprecated use themeStickersFromCatalog */
@@ -150,6 +176,8 @@ function themeCardStickerUrl(
 
 /**
  * One card per profile theme from API photo stickers only (no clothes / scene posters).
+ * videoUrl stays empty — TurboScratch must not attach live video; VideoScratch
+ * resolves movie_sticker MP4s via its own scene map.
  */
 export function buildProfileThemeMotionSlides(
   themes: Array<{ id: string; name: string }>,

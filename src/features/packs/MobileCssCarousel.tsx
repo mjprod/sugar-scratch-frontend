@@ -697,7 +697,7 @@ export function MobileCssCarousel({
   onAddToPocket?: (item: Iteration) => void;
   onFocusChange?: (item: Iteration | null) => void;
   /** Flat View Theme / Play plate tone. Default black (profile). */
-  viewCssTone?: "default" | "black" | "red" | "gold";
+  viewCssTone?: "default" | "black" | "red" | "gold" | "purple";
   /** Profile coverflow: View Now instead of Buy Pack. */
   onView?: (item: Iteration) => void;
   /** Compact resume strip: tap active pack (or play) instead of Buy Pack. */
@@ -1854,7 +1854,7 @@ export function MobileCssCarousel({
           <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
             <CtaButton
               forceCss
-              cssTone="gold"
+              cssTone={viewCssTone}
               fillParent
               type="button"
               label={
@@ -1864,7 +1864,11 @@ export function MobileCssCarousel({
                   </span>
                   <span className="mobile-css-carousel__glass-plate-price">
                     <span className="mobile-css-carousel__glass-plate-price-coin">
-                      <CoinLottie size={16} aria-hidden />
+                      {viewCssTone === "purple" ? (
+                        <DiamondLottie size={10} animated aria-hidden />
+                      ) : (
+                        <CoinLottie size={16} aria-hidden />
+                      )}
                     </span>
                     <span className="mobile-css-carousel__glass-plate-price-digits">
                       10K
@@ -1873,7 +1877,17 @@ export function MobileCssCarousel({
                 </>
               }
               costAmount={null}
-              labelColor="#fff4d6"
+              labelColor={
+                viewCssTone === "purple"
+                  ? "#f0e4ff"
+                  : viewCssTone === "gold"
+                    ? "#fff4d6"
+                    : viewCssTone === "red"
+                      ? "#ffe8e4"
+                      : viewCssTone === "default"
+                        ? "#ffe0e8"
+                        : "#f0f0f0"
+              }
               strokeWidth={1}
               cornerRadius={16}
               className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
@@ -1888,7 +1902,7 @@ export function MobileCssCarousel({
             />
             <CtaButton
               forceCss
-              cssTone="gold"
+              cssTone={viewCssTone}
               fillParent
               type="button"
               label={
@@ -1898,7 +1912,11 @@ export function MobileCssCarousel({
                   </span>
                   <span className="mobile-css-carousel__glass-plate-price">
                     <span className="mobile-css-carousel__glass-plate-price-coin">
-                      <CoinLottie size={16} aria-hidden />
+                      {viewCssTone === "purple" ? (
+                        <DiamondLottie size={10} animated aria-hidden />
+                      ) : (
+                        <CoinLottie size={16} aria-hidden />
+                      )}
                     </span>
                     <span className="mobile-css-carousel__glass-plate-price-digits">
                       60K
@@ -1910,7 +1928,17 @@ export function MobileCssCarousel({
                 </>
               }
               costAmount={null}
-              labelColor="#fff4d6"
+              labelColor={
+                viewCssTone === "purple"
+                  ? "#f0e4ff"
+                  : viewCssTone === "gold"
+                    ? "#fff4d6"
+                    : viewCssTone === "red"
+                      ? "#ffe8e4"
+                      : viewCssTone === "default"
+                        ? "#ffe0e8"
+                        : "#f0f0f0"
+              }
               strokeWidth={1}
               cornerRadius={16}
               className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"

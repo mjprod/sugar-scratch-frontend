@@ -7,6 +7,8 @@ import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel"
 import {
   buildProfileThemeMotionSlides,
   profileDeckThemesFromCatalog,
+  themeMoviePostersFromCatalog,
+  themeMoviesFromCatalog,
   themeStickersFromCatalog,
 } from "@/components/creator/creatorThemeMotionSlides";
 import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
@@ -150,13 +152,24 @@ function CreatorScreenInner({
   const [themeStickers, setThemeStickers] = useState<Record<string, string>>(
     {},
   );
+  /** canonicalThemeKey → movie_sticker MP4 from /api/themes. */
+  const [themeMovies, setThemeMovies] = useState<Record<string, string>>({});
+  /** canonicalThemeKey → movie_sticker_poster still. */
+  const [themeMoviePosters, setThemeMoviePosters] = useState<
+    Record<string, string>
+  >({});
   /** Global theme catalog rows — deck membership (not collection progress). */
   const [catalogThemes, setCatalogThemes] = useState<
     Array<{ id: string; name: string }>
   >([]);
 
   useEffect(() => {
-    if (scratchMode === shownMode) return;
+    // After the swap, shownMode catching up re-runs this effect and would
+    // cancel any pending rAF fade-in — restore visibility on the sync pass.
+    if (scratchMode === shownMode) {
+      setCarouselVisible(true);
+      return;
+    }
     let cancelled = false;
     const reduceMotion =
       typeof window !== "undefined" &&
@@ -172,11 +185,6 @@ function CreatorScreenInner({
     const swapAt = window.setTimeout(() => {
       if (cancelled) return;
       setShownMode(scratchMode);
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          if (!cancelled) setCarouselVisible(true);
-        });
-      });
     }, 200);
     return () => {
       cancelled = true;
@@ -189,6 +197,8 @@ function CreatorScreenInner({
     void fetchThemes().then((list) => {
       if (cancelled) return;
       setThemeStickers(themeStickersFromCatalog(list));
+      setThemeMovies(themeMoviesFromCatalog(list));
+      setThemeMoviePosters(themeMoviePostersFromCatalog(list));
       setCatalogThemes(
         list.map((theme) => ({
           id: theme.id,
@@ -450,7 +460,8 @@ function CreatorScreenInner({
             {shownMode === "video" ? (
               <VideoInfluencer
                 items={themeMotionItems}
-                stageBackdropLabel={creatorName}
+                sceneVideoByThemeKey={themeMovies}
+                scenePosterByThemeKey={themeMoviePosters}
                 viewportBleed
                 onView={openThemeFromCarousel}
               />

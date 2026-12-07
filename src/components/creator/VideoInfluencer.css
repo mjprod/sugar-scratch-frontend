@@ -41,3 +41,10 @@ body[data-theme="v8"]
   visibility: hidden;
   pointer-events: none;
 }
+
+/* Diamond mark ↔ price digits on purple Play CTAs. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__glass-plate-price {
+  gap: 0.15rem;
+}

@@ -7,6 +7,7 @@ import {
   PROFILE_THEME_STICKER_STEM,
   buildProfileThemeMotionSlides,
   profileDeckThemesFromCatalog,
+  themeMoviesFromCatalog,
   themeStickersFromCatalog,
 } from "./creatorThemeMotionSlides.ts";
 
@@ -92,6 +93,32 @@ assert(
 assert(
   buildProfileThemeMotionSlides(juliDeck, stickers).length === 5,
   "juliana slides match published deck",
+);
+
+const movies = themeMoviesFromCatalog([
+  {
+    id: "police",
+    label: "Police",
+    movie_sticker: "/themes/police/movie-sticker.mp4?v=1",
+  },
+  {
+    id: "firegirl",
+    label: "Firegirl",
+    movie_sticker: "/themes/firegirl/movie-sticker.mp4?v=1",
+  },
+]);
+assert(
+  movies.police === "/themes/police/movie-sticker.mp4?v=1",
+  "movie_sticker keyed by police",
+);
+assert(
+  movies.fire === "/themes/firegirl/movie-sticker.mp4?v=1",
+  "firegirl movie_sticker keyed as fire",
+);
+const turboSlides = buildProfileThemeMotionSlides(juliDeck, stickers);
+assert(
+  turboSlides.every((s) => !s.item.videoUrl),
+  "turbo deck items stay video-free",
 );
 
 console.log("creatorThemeMotionSlides.self-check: ok");
