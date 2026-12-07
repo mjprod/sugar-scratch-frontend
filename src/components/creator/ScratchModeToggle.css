@@ -108,10 +108,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: 0.25rem;
   min-width: 0;
   height: 100%;
-  padding: 0 0.35rem;
+  padding: 0 0.3rem;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -136,25 +136,18 @@
   padding-right: 0.55rem;
 }
 
-.scratch-mode-toggle__icon {
+.scratch-mode-toggle__logo {
   position: relative;
   z-index: 1;
-  flex: 0 0 auto;
-  width: 1.05rem;
-  height: 1.05rem;
-}
-
-.scratch-mode-toggle__label {
-  position: relative;
-  z-index: 1;
-  overflow: hidden;
-  font-family: var(--font-sans, system-ui, sans-serif);
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: block;
+  width: auto;
+  height: 1.55rem;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+  opacity: 0.72;
+  transition: opacity 180ms ease, filter 180ms ease;
 }
 
 .scratch-mode-toggle__opt.is-active {
@@ -163,8 +156,8 @@
   transform: scale(1.08);
 }
 
-.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__icon,
-.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__label {
+.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__logo {
+  opacity: 1;
   filter: drop-shadow(0 0 6px oklch(1 0 0 / 0.28));
 }
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, Instagram } from "lucide-react";
+import { ChevronRight, Instagram } from "lucide-react";
 import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
 
 const GLASS_PILL =
@@ -295,15 +295,6 @@ export function CreatorHeader({
             <ProfileCardBackground coverUrl={coverUrl} />
 
             <div className="cpv2-profile-card-toolbar">
-              <button
-                type="button"
-                aria-label="Back to themes"
-                onClick={onBack}
-                className={`cpv2-profile-card-back ${GLASS_PILL}`}
-              >
-                <ChevronLeft className="size-5" strokeWidth={2.2} />
-              </button>
-
               <div className="cpv2-profile-card-actions">
                 {onToggleFollow ? (
                   <button
@@ -321,6 +312,15 @@ export function CreatorHeader({
                   </button>
                 ) : null}
               </div>
+
+              <button
+                type="button"
+                aria-label="Back to themes"
+                onClick={onBack}
+                className={`cpv2-profile-card-back ${GLASS_PILL}`}
+              >
+                <ChevronRight className="size-5" strokeWidth={2.2} />
+              </button>
             </div>
 
             <div className="cpv2-profile-card-body">

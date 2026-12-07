@@ -1,4 +1,4 @@
-import { ChevronLeft, Video, Zap } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import "@/components/creator/mcp-photo-play-cta-css.css";
 import "./ScratchModeToggle.css";
 
@@ -52,6 +52,7 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           type="button"
           role="radio"
           aria-checked={value === "video"}
+          aria-label="VideoScratch"
           className={[
             "scratch-mode-toggle__opt",
             "is-video",
@@ -61,8 +62,12 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
             .join(" ")}
           onClick={() => onChange("video")}
         >
-          <Video className="scratch-mode-toggle__icon" strokeWidth={1.75} />
-          <span className="scratch-mode-toggle__label">VideoScratch</span>
+          <img
+            className="scratch-mode-toggle__logo"
+            src="/svg/logoVideoScratch.svg"
+            alt=""
+            draggable={false}
+          />
         </button>
 
         <button
@@ -86,6 +91,7 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           type="button"
           role="radio"
           aria-checked={value === "turbo"}
+          aria-label="TurboScratch"
           className={[
             "scratch-mode-toggle__opt",
             "is-turbo",
@@ -95,8 +101,12 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
             .join(" ")}
           onClick={() => onChange("turbo")}
         >
-          <Zap className="scratch-mode-toggle__icon" strokeWidth={1.75} />
-          <span className="scratch-mode-toggle__label">TurboScratch</span>
+          <img
+            className="scratch-mode-toggle__logo"
+            src="/svg/logoPhotoScratch.svg"
+            alt=""
+            draggable={false}
+          />
         </button>
       </div>
     </div>

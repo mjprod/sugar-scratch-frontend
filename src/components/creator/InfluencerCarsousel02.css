@@ -90,17 +90,47 @@ body[data-theme="v8"]
   min-height: 0;
 }
 
-/* Stage name: higher in the viewport. */
+/*
+ * Shell was content-sized + flex-end, so the name (absolute in the shell)
+ * sat mid-stage. Stretch it to the stage so top: 2dvh is under the toggle.
+ */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel-shell {
+  align-self: stretch;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+}
+
+/* Influencer name: ~2dvh under the mode switcher. */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
   .mobile-css-carousel__stage-name {
-  top: -8dvh;
+  top: 2dvh;
+}
+
+@media (min-width: 821px) and (max-width: 1023px) {
+  body[data-theme="v8"]
+    .influencer-carsousel-02.cpv2-profile-coverflow
+    .mobile-css-carousel__glass-dock {
+    width: min(calc(100% - 40px), var(--app-content-max));
+    max-width: min(calc(100% - 40px), var(--app-content-max));
+  }
 }
 
 @media (min-width: 1024px) {
   body[data-theme="v8"]
     .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed {
     --carsousel-02-bottom-bleed: var(--space-10);
+  }
+
+  body[data-theme="v8"]
+    .influencer-carsousel-02.cpv2-profile-coverflow
+    .mobile-css-carousel__glass-dock {
+    width: min(calc(100% - 64px), var(--app-content-max));
+    max-width: min(calc(100% - 64px), var(--app-content-max));
   }
 }
 
@@ -111,7 +141,7 @@ body[data-theme="v8"]
   width: 84px;
   height: 84px;
   /* Near viewport vertical middle (stage starts below top-bleed). */
-  top: calc(34dvh - var(--carsousel-02-top-bleed, 0px));
+  top: calc(39dvh - var(--carsousel-02-top-bleed, 0px));
   transform: translateY(-50%);
 }
 
@@ -137,7 +167,7 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel-stage.is-flat {
-  min-height: 32rem;
+  min-height: 34rem;
   align-items: flex-end;
 }
 
@@ -146,7 +176,7 @@ body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel-stage.is-flat
   .mobile-css-carousel.swiper {
-  min-height: 32rem;
+  min-height: 34rem;
   padding-top: 0;
   padding-bottom: 0;
   transform: none;
@@ -155,10 +185,10 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel .swiper-slide {
-  width: 18.5rem;
-  max-width: 18.5rem;
+  width: 20.5rem;
+  max-width: 20.5rem;
   height: 100%;
-  min-height: 32rem;
+  min-height: 34rem;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -167,9 +197,9 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel__pack {
-  width: 18.5rem;
-  max-width: 18.5rem;
-  height: 26.5rem;
+  width: 20.5rem;
+  max-width: 20.5rem;
+  height: 31rem;
   max-height: 100%;
   margin-left: 0;
   border: 0;
@@ -184,21 +214,24 @@ body[data-theme="v8"]
 
 /*
  * Avatar + Play CTAs dock — stays put while themes swipe.
- * Right edge matches .mc-popular-arrow.is-next (right: 4px).
+ * Same width as .cpv2-shell / mode toggle bar; centered in the bleed stage.
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel__glass-dock {
   position: absolute;
-  left: auto;
-  right: 4px;
+  left: 0;
+  right: 0;
   bottom: calc(var(--carsousel-02-thumbs-h, 0px) + 1dvh);
   z-index: 6;
   display: flex;
   align-items: stretch;
   gap: var(--space-2);
-  margin: 0;
-  transform: none;
+  box-sizing: border-box;
+  /* Same formula as .cpv2-shell — margin-centers so rise anim can use transform. */
+  width: min(calc(100% - 24px), 428px);
+  max-width: min(calc(100% - 24px), 428px);
+  margin-inline: auto;
   opacity: 1;
   pointer-events: auto;
 }
@@ -282,12 +315,11 @@ body[data-theme="v8"]
   left: auto;
   right: auto;
   bottom: auto;
-  /*
-   * Same face as when the plate lived on the pack:
-   * pack is 18.5rem, plate was width 96% of that pack.
-   */
-  width: calc(18.5rem * 0.96);
-  max-width: calc(18.5rem * 0.96);
+  /* Fill remaining dock width beside the avatar (dock matches toggle bar). */
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: none;
   height: 4.5625rem;
   margin: 0;
   transform: none;
