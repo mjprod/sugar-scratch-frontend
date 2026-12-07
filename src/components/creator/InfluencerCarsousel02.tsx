@@ -95,6 +95,10 @@ type Props = {
   stageBackdropSrc?: string;
   stageBackdropSrc2x?: string;
   stageBackdropLabel?: string;
+  /** Creator avatar for the glass-dock plate left of Play CTAs. */
+  avatarUrl?: string;
+  avatarProgress?: number;
+  onAvatarTap?: () => void;
   /** Break past padded shell to the viewport edges (creator profile). */
   viewportBleed?: boolean;
   onView?: (item: Iteration) => void;
@@ -111,6 +115,9 @@ export function InfluencerCarsousel02({
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel = "Demo",
+  avatarUrl,
+  avatarProgress,
+  onAvatarTap,
   viewportBleed = false,
   onView,
 }: Props) {
@@ -426,6 +433,9 @@ export function InfluencerCarsousel02({
           stageBackdropSrc={stageBackdropSrc}
           stageBackdropSrc2x={stageBackdropSrc2x}
           stageBackdropLabel={stageBackdropLabel}
+          avatarUrl={avatarUrl}
+          avatarProgress={avatarProgress}
+          onAvatarTap={onAvatarTap}
           slideCta="view"
           viewCssTone="gold"
           onSelect={setSelectedId}

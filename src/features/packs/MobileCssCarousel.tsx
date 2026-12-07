@@ -16,6 +16,7 @@ import {
 } from "@/shared/ui/cta";
 import { CoinLottie } from "@/components/ui/CoinLottie";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
+import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
 import { LockStatusBanner } from "@/components/lock-status/LockStatusBanner";
 import {
   MotionTeaseBanner,
@@ -680,6 +681,9 @@ export function MobileCssCarousel({
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel,
+  avatarUrl,
+  avatarProgress = 0,
+  onAvatarTap,
   slideCta = "buy",
   viewCssTone = "black",
   freePlayMode = false,
@@ -719,6 +723,12 @@ export function MobileCssCarousel({
   stageBackdropSrc2x?: string;
   /** Influencer name under the charcoal bust. */
   stageBackdropLabel?: string;
+  /** Creator avatar shown in a glass plate left of the Play CTAs. */
+  avatarUrl?: string;
+  /** Collection progress 0–100 for the avatar ring. */
+  avatarProgress?: number;
+  /** Optional tap handler for the avatar plate. */
+  onAvatarTap?: () => void;
   /** Profile / theme: View Now or Play on the active slide instead of Buy Pack. */
   slideCta?: "buy" | "view" | "play";
   /**
@@ -1758,7 +1768,7 @@ export function MobileCssCarousel({
           }}
           preventClicks={false}
           preventClicksPropagation={false}
-          noSwipingSelector=".mobile-css-carousel__hud, .mobile-css-carousel__glass-plate, .mobile-css-carousel__glass-plate-btn, .mcp-photo-play-cta-css-wrap, .coverflow-buy-pack-cta, .coverflow-buy-confirm, .coverflow-cart-remove-confirm, .cta-button, .mc-popular-arrow"
+          noSwipingSelector=".mobile-css-carousel__hud, .mobile-css-carousel__glass-dock, .mobile-css-carousel__glass-plate, .mobile-css-carousel__avatar-plate, .mobile-css-carousel__glass-plate-btn, .mcp-photo-play-cta-css-wrap, .coverflow-buy-pack-cta, .coverflow-buy-confirm, .coverflow-cart-remove-confirm, .cta-button, .mc-popular-arrow"
         >
           {items.map((item, index) => {
             void pocketTick;
@@ -1847,110 +1857,133 @@ export function MobileCssCarousel({
             );
           })}
         </Swiper>
-        {/* Shared prices — one plate stays put while theme cards/backgrounds change. */}
+        {/* Shared prices — dock stays put while theme cards/backgrounds change. */}
         {flat &&
         (slideCta === "view" || slideCta === "play") &&
         items[activeIndex] ? (
-          <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
-            <CtaButton
-              forceCss
-              cssTone={viewCssTone}
-              fillParent
-              type="button"
-              label={
-                <>
-                  <span className="mobile-css-carousel__glass-plate-play-mult">
-                    Play 1x
-                  </span>
-                  <span className="mobile-css-carousel__glass-plate-price">
-                    <span className="mobile-css-carousel__glass-plate-price-coin">
-                      {viewCssTone === "purple" ? (
-                        <DiamondLottie size={10} animated aria-hidden />
-                      ) : (
-                        <CoinLottie size={16} aria-hidden />
-                      )}
+          <div className="mobile-css-carousel__glass-dock swiper-no-swiping">
+            {avatarUrl ? (
+              <button
+                type="button"
+                className="mobile-css-carousel__avatar-plate swiper-no-swiping"
+                aria-label="View profile"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAvatarTap?.();
+                }}
+              >
+                <span className="mobile-css-carousel__avatar-wrap">
+                  <CollectionAvatarRing percent={avatarProgress} />
+                  <img
+                    src={avatarUrl}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                  />
+                </span>
+              </button>
+            ) : null}
+            <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
+              <CtaButton
+                forceCss
+                cssTone={viewCssTone}
+                fillParent
+                type="button"
+                label={
+                  <>
+                    <span className="mobile-css-carousel__glass-plate-play-mult">
+                      Play 1x
                     </span>
-                    <span className="mobile-css-carousel__glass-plate-price-digits">
-                      10K
+                    <span className="mobile-css-carousel__glass-plate-price">
+                      <span className="mobile-css-carousel__glass-plate-price-coin">
+                        {viewCssTone === "purple" ? (
+                          <DiamondLottie size={10} animated aria-hidden />
+                        ) : (
+                          <CoinLottie size={16} aria-hidden />
+                        )}
+                      </span>
+                      <span className="mobile-css-carousel__glass-plate-price-digits">
+                        10K
+                      </span>
                     </span>
-                  </span>
-                </>
-              }
-              costAmount={null}
-              labelColor={
-                viewCssTone === "purple"
-                  ? "#f0e4ff"
-                  : viewCssTone === "gold"
-                    ? "#fff4d6"
-                    : viewCssTone === "red"
-                      ? "#ffe8e4"
-                      : viewCssTone === "default"
-                        ? "#ffe0e8"
-                        : "#f0f0f0"
-              }
-              strokeWidth={1}
-              cornerRadius={16}
-              className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
-              aria-label="Play 1x, 10K"
-              onClick={(event) => {
-                event.stopPropagation();
-                const active = items[activeIndex];
-                if (!active) return;
-                if (slideCta === "view") onViewRef.current?.(active);
-                else onSelect?.(active);
-              }}
-            />
-            <CtaButton
-              forceCss
-              cssTone={viewCssTone}
-              fillParent
-              type="button"
-              label={
-                <>
-                  <span className="mobile-css-carousel__glass-plate-play-mult">
-                    Play 6x
-                  </span>
-                  <span className="mobile-css-carousel__glass-plate-price">
-                    <span className="mobile-css-carousel__glass-plate-price-coin">
-                      {viewCssTone === "purple" ? (
-                        <DiamondLottie size={10} animated aria-hidden />
-                      ) : (
-                        <CoinLottie size={16} aria-hidden />
-                      )}
+                  </>
+                }
+                costAmount={null}
+                labelColor={
+                  viewCssTone === "purple"
+                    ? "#f0e4ff"
+                    : viewCssTone === "gold"
+                      ? "#fff4d6"
+                      : viewCssTone === "red"
+                        ? "#ffe8e4"
+                        : viewCssTone === "default"
+                          ? "#ffe0e8"
+                          : "#f0f0f0"
+                }
+                strokeWidth={1}
+                cornerRadius={16}
+                className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
+                aria-label="Play 1x, 10K"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const active = items[activeIndex];
+                  if (!active) return;
+                  if (slideCta === "view") onViewRef.current?.(active);
+                  else onSelect?.(active);
+                }}
+              />
+              <CtaButton
+                forceCss
+                cssTone={viewCssTone}
+                fillParent
+                type="button"
+                label={
+                  <>
+                    <span className="mobile-css-carousel__glass-plate-play-mult">
+                      Play 6x
                     </span>
-                    <span className="mobile-css-carousel__glass-plate-price-digits">
-                      60K
+                    <span className="mobile-css-carousel__glass-plate-price">
+                      <span className="mobile-css-carousel__glass-plate-price-coin">
+                        {viewCssTone === "purple" ? (
+                          <DiamondLottie size={10} animated aria-hidden />
+                        ) : (
+                          <CoinLottie size={16} aria-hidden />
+                        )}
+                      </span>
+                      <span className="mobile-css-carousel__glass-plate-price-digits">
+                        60K
+                      </span>
+                      <span className="mobile-css-carousel__glass-plate-play-bonus">
+                        (+ Free play)
+                      </span>
                     </span>
-                    <span className="mobile-css-carousel__glass-plate-play-bonus">
-                      (+ Free play)
-                    </span>
-                  </span>
-                </>
-              }
-              costAmount={null}
-              labelColor={
-                viewCssTone === "purple"
-                  ? "#f0e4ff"
-                  : viewCssTone === "gold"
-                    ? "#fff4d6"
-                    : viewCssTone === "red"
-                      ? "#ffe8e4"
-                      : viewCssTone === "default"
-                        ? "#ffe0e8"
-                        : "#f0f0f0"
-              }
-              strokeWidth={1}
-              cornerRadius={16}
-              className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
-              aria-label="Play 6x, 60K, Free play"
-              onClick={(event) => {
-                event.stopPropagation();
-                const active = items[activeIndex];
-                if (!active) return;
-                if (slideCta === "view") onViewRef.current?.(active);
-                else onSelect?.(active);
-              }}
-            />
+                  </>
+                }
+                costAmount={null}
+                labelColor={
+                  viewCssTone === "purple"
+                    ? "#f0e4ff"
+                    : viewCssTone === "gold"
+                      ? "#fff4d6"
+                      : viewCssTone === "red"
+                        ? "#ffe8e4"
+                        : viewCssTone === "default"
+                          ? "#ffe0e8"
+                          : "#f0f0f0"
+                }
+                strokeWidth={1}
+                cornerRadius={16}
+                className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
+                aria-label="Play 6x, 60K, Free play"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const active = items[activeIndex];
+                  if (!active) return;
+                  if (slideCta === "view") onViewRef.current?.(active);
+                  else onSelect?.(active);
+                }}
+              />
+            </div>
           </div>
         ) : null}
         <div ref={focusRef} className="mobile-css-carousel__focus is-parked">

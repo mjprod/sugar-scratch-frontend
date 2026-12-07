@@ -7,7 +7,8 @@
 
   position: relative;
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 0.35rem;
   width: min(100%, 22.5rem);
   height: 3.05rem;
   padding: 0.25rem 0.42rem;
@@ -23,6 +24,36 @@
     0 8px 24px oklch(0 0 0 / 0.28);
   pointer-events: auto;
   isolation: isolate;
+}
+
+/* Creator carousel: match .cpv2-profile-bar width (full shell). */
+.cpv2-shell--scratch-mode .scratch-mode-toggle,
+.cpv2-shell--scratch-mode .scratch-mode-toggle.has-back {
+  width: 100%;
+  max-width: none;
+}
+
+.scratch-mode-toggle__back {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 60px;
+  color: #fff;
+  cursor: pointer;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
+  -webkit-tap-highlight-color: transparent;
 }
 
 .scratch-mode-toggle__rim {
@@ -270,26 +301,12 @@
   }
 }
 
-/* Float under the closed profile bar, over the bleed scene. */
+/* Mode toggle sits in-flow where the compact header was. */
 .cpv2-shell--scratch-mode {
   position: relative;
   /* Fill .cpv2-page so the absolute bleed carousel can height:100%. */
   flex: 1 1 auto;
   min-height: 100%;
-}
-
-.cpv2-scratch-mode-slot {
-  position: absolute;
-  top: calc(
-    var(--app-diamond-offset, 0px) + var(--space-5) + 63px + var(--space-3)
-  );
-  left: 50%;
-  z-index: 41;
-  display: flex;
-  justify-content: center;
-  width: min(calc(100% - 1.5rem), 22.5rem);
-  transform: translateX(-50%);
-  pointer-events: auto;
 }
 
 /* Fade VideoInfluencer ↔ InfluencerCarsousel02 on scratch-mode toggle. */
@@ -311,17 +328,17 @@
 @keyframes cpv2-glass-plate-rise {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(1.5rem);
+    transform: translateY(1.5rem);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
 }
 
 body[data-theme="v8"]
   .cpv2-scratch-carousel.is-visible
-  .mobile-css-carousel__glass-plate {
+  .mobile-css-carousel__glass-dock {
   animation: cpv2-glass-plate-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
 }
 
@@ -332,7 +349,7 @@ body[data-theme="v8"]
 
   body[data-theme="v8"]
     .cpv2-scratch-carousel.is-visible
-    .mobile-css-carousel__glass-plate {
+    .mobile-css-carousel__glass-dock {
     animation: none;
   }
 }

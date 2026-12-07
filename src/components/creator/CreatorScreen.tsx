@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useMarkPageReady } from "@/shared/ui/usePageReady";
 import { useNavigate } from "react-router-dom";
 import { Paths } from "@/routes/Paths";
@@ -144,10 +150,49 @@ function CreatorScreenInner({
   const [board, setBoard] = useState<CreatorBoard | null>(null);
   const followId = (model?.id ?? creatorId).trim();
   const [following, setFollowing] = useState(() => isFollowing(followId));
+  /** Left = profile/progress, right = carousel (default). */
+  const [pane, setPane] = useState<"profile" | "carousel">("carousel");
+  const [progressPlayId, setProgressPlayId] = useState(0);
+  const paneSwipeRef = useRef<{ x: number; y: number } | null>(null);
   const [scratchMode, setScratchMode] = useState<ScratchMode>("turbo");
   /** Mounted carousel mode — lags scratchMode so we can fade out before swap. */
   const [shownMode, setShownMode] = useState<ScratchMode>("turbo");
   const [carouselVisible, setCarouselVisible] = useState(true);
+
+  function openProfilePane() {
+    setProgressPlayId((id) => id + 1);
+    setPane("profile");
+  }
+
+  function openCarouselPane() {
+    setPane("carousel");
+  }
+
+  function onPanePointerDown(event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    paneSwipeRef.current = { x: event.clientX, y: event.clientY };
+  }
+
+  function onPanePointerUp(
+    event: ReactPointerEvent<HTMLElement>,
+    surface: "profile" | "chrome",
+  ) {
+    const start = paneSwipeRef.current;
+    paneSwipeRef.current = null;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    if (surface === "profile" && dx < 0) {
+      openCarouselPane();
+      return;
+    }
+    if (surface === "chrome" && dx > 0) openProfilePane();
+  }
+
+  function onPanePointerCancel() {
+    paneSwipeRef.current = null;
+  }
   /** canonicalThemeKey → photo_sticker (models-theme-sticker) from /api/themes. */
   const [themeStickers, setThemeStickers] = useState<Record<string, string>>(
     {},
@@ -403,78 +448,121 @@ function CreatorScreenInner({
     );
   }
 
+  // shortcut: demo ring fill; swap back to collectionProgressFromBoard(board).pct
+  const avatarProgress = 30;
+
+  const headerShared = {
+    name: creatorName,
+    username,
+    avatarUrl,
+    coverUrl,
+    locationLabel,
+    instagramUrl: board?.creator.instagramUrl,
+    tiktokUrl: board?.creator.tiktokUrl,
+    xUrl: board?.creator.xUrl,
+    onlyfansUrl: board?.creator.onlyfansUrl,
+    socialsPending: authed && board === null,
+    following,
+    onToggleFollow: handleToggleFollow,
+  } as const;
+
   return (
     <section
       ref={pageRef}
       data-page-scroll
-      className="cpv2-page no-sticky-cta"
+      className="cpv2-page cpv2-page--panes no-sticky-cta"
     >
-      <div className="cpv2-shell cpv2-shell--scratch-mode">
-        <CreatorHeader
-          name={creatorName}
-          username={username}
-          avatarUrl={avatarUrl}
-          coverUrl={coverUrl}
-          locationLabel={locationLabel}
-          instagramUrl={board?.creator.instagramUrl}
-          tiktokUrl={board?.creator.tiktokUrl}
-          xUrl={board?.creator.xUrl}
-          onlyfansUrl={board?.creator.onlyfansUrl}
-          socialsPending={authed && board === null}
-          onBack={onBack}
-          following={following}
-          onToggleFollow={handleToggleFollow}
-          expandedChildren={
-            <CreatorProgressPanel
-              themes={themes}
-              board={board}
-              showPersonalProgress={authed}
-              loading={collection.loading || (authed && board === null)}
-              onThemeClick={(themeId) =>
-                navigate(Paths.creatorTheme(creatorId, themeId))
-              }
-            />
-          }
-        />
-
-        <div className="cpv2-scratch-mode-slot">
-          <ScratchModeToggle value={scratchMode} onChange={setScratchMode} />
+      <div className="cpv2-panes-track" data-pane={pane}>
+        <div
+          className="cpv2-pane cpv2-pane--profile"
+          aria-hidden={pane !== "profile"}
+          {...(pane !== "profile" ? { inert: true } : {})}
+          onPointerDown={onPanePointerDown}
+          onPointerUp={(event) => onPanePointerUp(event, "profile")}
+          onPointerCancel={onPanePointerCancel}
+        >
+          <div className="cpv2-shell">
+            <CreatorHeader
+              {...headerShared}
+              variant="profile"
+              onBack={openCarouselPane}
+              progressPlayId={progressPlayId}
+              avatarProgress={avatarProgress}
+            >
+              <CreatorProgressPanel
+                themes={themes}
+                board={board}
+                showPersonalProgress={authed}
+                loading={collection.loading || (authed && board === null)}
+                onThemeClick={(themeId) =>
+                  navigate(Paths.creatorTheme(creatorId, themeId))
+                }
+              />
+            </CreatorHeader>
+          </div>
         </div>
 
-        <ReadyToReveal
-          creatorId={modelId ?? creatorId}
-          inventoryRevision={inventoryRevision}
-          onOpenPack={openContinuePack}
-          onScratch={openContinueScratch}
-        />
+        <div
+          className="cpv2-pane cpv2-pane--carousel"
+          aria-hidden={pane !== "carousel"}
+          {...(pane !== "carousel" ? { inert: true } : {})}
+        >
+          <div className="cpv2-shell cpv2-shell--scratch-mode">
+            <div
+              className="cpv2-pane-chrome"
+              onPointerDown={onPanePointerDown}
+              onPointerUp={(event) => onPanePointerUp(event, "chrome")}
+              onPointerCancel={onPanePointerCancel}
+            >
+              <ScratchModeToggle
+                value={scratchMode}
+                onChange={setScratchMode}
+                onBack={onBack}
+              />
+            </div>
 
-        {themeMotionItems.length > 0 ? (
-          <div
-            className={[
-              "cpv2-scratch-carousel",
-              carouselVisible ? "is-visible" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            {shownMode === "video" ? (
-              <VideoInfluencer
-                items={themeMotionItems}
-                sceneVideoByThemeKey={themeMovies}
-                scenePosterByThemeKey={themeMoviePosters}
-                viewportBleed
-                onView={openThemeFromCarousel}
-              />
-            ) : (
-              <InfluencerCarsousel02
-                items={themeMotionItems}
-                stageBackdropLabel={creatorName}
-                viewportBleed
-                onView={openThemeFromCarousel}
-              />
-            )}
+            <ReadyToReveal
+              creatorId={modelId ?? creatorId}
+              inventoryRevision={inventoryRevision}
+              onOpenPack={openContinuePack}
+              onScratch={openContinueScratch}
+            />
+
+            {themeMotionItems.length > 0 ? (
+              <div
+                className={[
+                  "cpv2-scratch-carousel",
+                  carouselVisible ? "is-visible" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {shownMode === "video" ? (
+                  <VideoInfluencer
+                    items={themeMotionItems}
+                    sceneVideoByThemeKey={themeMovies}
+                    scenePosterByThemeKey={themeMoviePosters}
+                    avatarUrl={avatarUrl || undefined}
+                    avatarProgress={avatarProgress}
+                    onAvatarTap={openProfilePane}
+                    viewportBleed
+                    onView={openThemeFromCarousel}
+                  />
+                ) : (
+                  <InfluencerCarsousel02
+                    items={themeMotionItems}
+                    stageBackdropLabel={creatorName}
+                    avatarUrl={avatarUrl || undefined}
+                    avatarProgress={avatarProgress}
+                    onAvatarTap={openProfilePane}
+                    viewportBleed
+                    onView={openThemeFromCarousel}
+                  />
+                )}
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        </div>
       </div>
 
       {toast ? <div className="cpv2-toast">{toast}</div> : null}

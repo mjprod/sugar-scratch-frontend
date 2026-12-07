@@ -13,6 +13,9 @@ export function MobileCoverFlow({
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel,
+  avatarUrl,
+  avatarProgress,
+  onAvatarTap,
   onSelect,
   onDeselect,
   onFocusChange,
@@ -44,6 +47,9 @@ export function MobileCoverFlow({
         stageBackdropSrc={stageBackdropSrc}
         stageBackdropSrc2x={stageBackdropSrc2x}
         stageBackdropLabel={stageBackdropLabel}
+        avatarUrl={avatarUrl}
+        avatarProgress={avatarProgress}
+        onAvatarTap={onAvatarTap}
         onReady={onReady}
         onBuy={onBuy}
         onAddToPocket={onAddToPocket}

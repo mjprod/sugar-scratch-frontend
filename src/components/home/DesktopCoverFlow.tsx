@@ -59,6 +59,12 @@ export type HomeCoverFlowViewProps = {
   stageBackdropSrc2x?: string;
   /** Label under the charcoal bust (influencer display name). */
   stageBackdropLabel?: string;
+  /** Creator avatar for the flat glass-dock plate (left of Play CTAs). */
+  avatarUrl?: string;
+  /** Collection progress 0–100 for the avatar ring. */
+  avatarProgress?: number;
+  /** Optional tap on the avatar plate. */
+  onAvatarTap?: () => void;
 };
 
 function backdropUrlForItem(item: Iteration | null | undefined) {

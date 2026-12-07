@@ -20,8 +20,9 @@ body[data-theme="v8"]
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed {
+  /* Clear HUD + in-flow mode toggle (3.05rem) — no compact profile bar. */
   --carsousel-02-top-bleed: calc(
-    var(--app-diamond-offset, 0px) + var(--space-5) + 63px
+    var(--app-diamond-offset, 0px) + var(--space-5) + 3.05rem
   );
   /* Match .cpv2-page.no-sticky-cta .cpv2-shell bottom clearance. */
   --carsousel-02-bottom-bleed: calc(
@@ -182,35 +183,123 @@ body[data-theme="v8"]
 }
 
 /*
- * Shared glass plate (sibling of the track) — stays put while themes swipe.
- * Lab / default: 1dvh above the thumb strip.
+ * Avatar + Play CTAs dock — stays put while themes swipe.
+ * Right edge matches .mc-popular-arrow.is-next (right: 4px).
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
-  .mobile-css-carousel__glass-plate {
-  left: 50%;
-  right: auto;
+  .mobile-css-carousel__glass-dock {
+  position: absolute;
+  left: auto;
+  right: 4px;
   bottom: calc(var(--carsousel-02-thumbs-h, 0px) + 1dvh);
   z-index: 6;
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin: 0;
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Glass avatar plate + progress ring (carousel dock). */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow
+  .mobile-css-carousel__avatar-plate {
+  position: relative;
+  flex: 0 0 4.5625rem;
+  width: 4.5625rem;
+  height: 4.5625rem;
+  padding: var(--space-2);
+  box-sizing: border-box;
+  overflow: visible;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow
+  .mobile-css-carousel__avatar-wrap {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: visible;
+  background: transparent;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow
+  .mobile-css-carousel__avatar-wrap > img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: center top;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* Ring built for ~65px — inner wrap ~55px. Soften start-cap for low fills. */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow
+  .mobile-css-carousel__avatar-wrap
+  .mc-model-avatar-ring {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%) scale(0.92);
+  -webkit-mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+  mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow
+  .mobile-css-carousel__glass-dock
+  .mobile-css-carousel__glass-plate {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
   /*
    * Same face as when the plate lived on the pack:
    * pack is 18.5rem, plate was width 96% of that pack.
    */
   width: calc(18.5rem * 0.96);
   max-width: calc(18.5rem * 0.96);
+  height: 4.5625rem;
   margin: 0;
-  transform: translateX(-50%);
-  opacity: 1;
-  pointer-events: auto;
+  transform: none;
 }
 
 /*
  * Viewport-bleed: pack floor is bottom-bleed + 4dvh from root bottom.
- * Plate bottom = thumbs top + 1dvh, expressed from the stage/shell.
+ * Dock bottom = thumbs top + 1dvh, expressed from the stage/shell.
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
-  .mobile-css-carousel__glass-plate {
+  .mobile-css-carousel__glass-dock {
   bottom: calc(
     var(--carsousel-02-thumbs-bottom, 0px) + var(--carsousel-02-thumbs-h, 0px) +
       1dvh - var(--carsousel-02-bottom-bleed) - 4dvh
