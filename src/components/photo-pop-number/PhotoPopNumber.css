@@ -65,6 +65,19 @@
   -webkit-text-fill-color: transparent;
 }
 
+/* Stage overlay: same rise as the lab button, anchored at a bubble. */
+.photo-score-pops {
+  position: absolute;
+  inset: 0;
+  z-index: 38;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.photo-score-pops .photo-pop-number__value {
+  bottom: auto;
+}
+
 .photo-pop-number__value--pinned {
   animation: none;
   opacity: 1;
