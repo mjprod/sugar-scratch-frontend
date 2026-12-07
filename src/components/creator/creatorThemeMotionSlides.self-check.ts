@@ -6,6 +6,7 @@ import {
   PROFILE_THEME_MOTION_KEYS,
   PROFILE_THEME_STICKER_STEM,
   buildProfileThemeMotionSlides,
+  profileDeckThemesFromCatalog,
   themeStickersFromCatalog,
 } from "./creatorThemeMotionSlides.ts";
 
@@ -24,8 +25,8 @@ const fallbackSlides = buildProfileThemeMotionSlides([
 ]);
 assert(fallbackSlides.length === 3, "known themes get conventional stickers");
 assert(
-  fallbackSlides[0]?.item.posterUrl === "/themes/nurse/photo-sticker.webp",
-  "nurse conventional photo-sticker",
+  fallbackSlides[0]?.item.posterUrl === "/themes/police/photo-sticker.webp",
+  "police first in profile order",
 );
 assert(fallbackSlides[0]?.item.posterArtBase == null, "no clothes art");
 assert(
@@ -53,8 +54,44 @@ const apiSlides = buildProfileThemeMotionSlides(
   stickers,
 );
 assert(
-  apiSlides[0]?.item.posterUrl === "/themes/nurse/photo-sticker.webp?v=1",
-  "catalog photo_sticker wins",
+  apiSlides[0]?.item.posterUrl === "/themes/police/photo-sticker.webp?v=1",
+  "catalog photo_sticker wins (police first)",
+);
+assert(
+  PROFILE_THEME_MOTION_KEYS.slice(0, 5).join(",") ===
+    "police,teacher,nurse,gym,fire",
+  "core deck order",
+);
+
+const catalog = [
+  { id: "police", label: "Police" },
+  { id: "nurse", label: "Nurse" },
+  { id: "teacher", label: "Teacher" },
+  { id: "gym", label: "Gym" },
+  { id: "firegirl", label: "Firegirl" },
+  { id: "cowgirl", label: "Cowgirl" },
+  { id: "mythos", label: "Greek Mythos" },
+];
+const allDeck = profileDeckThemesFromCatalog(catalog);
+assert(allDeck.some((t) => t.id === "nurse"), "catalog includes nurse");
+assert(allDeck.some((t) => t.id === "firegirl"), "catalog includes firegirl");
+assert(allDeck.some((t) => t.id === "mythos"), "mythos → greekmythos slot");
+
+const juliDeck = profileDeckThemesFromCatalog(catalog, [
+  "firegirl",
+  "gym",
+  "nurse",
+  "police",
+  "teacher",
+]);
+assert(juliDeck.length === 5, "theme_avatars scopes deck to published");
+assert(
+  !juliDeck.some((t) => t.id === "cowgirl" || t.id === "mythos"),
+  "unpublished catalog themes stay out",
+);
+assert(
+  buildProfileThemeMotionSlides(juliDeck, stickers).length === 5,
+  "juliana slides match published deck",
 );
 
 console.log("creatorThemeMotionSlides.self-check: ok");

@@ -6,6 +6,7 @@ import { CreatorHeader } from "@/components/creator/CreatorHeader";
 import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel";
 import {
   buildProfileThemeMotionSlides,
+  profileDeckThemesFromCatalog,
   themeStickersFromCatalog,
 } from "@/components/creator/creatorThemeMotionSlides";
 import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
@@ -149,6 +150,10 @@ function CreatorScreenInner({
   const [themeStickers, setThemeStickers] = useState<Record<string, string>>(
     {},
   );
+  /** Global theme catalog rows — deck membership (not collection progress). */
+  const [catalogThemes, setCatalogThemes] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
 
   useEffect(() => {
     if (scratchMode === shownMode) return;
@@ -184,6 +189,12 @@ function CreatorScreenInner({
     void fetchThemes().then((list) => {
       if (cancelled) return;
       setThemeStickers(themeStickersFromCatalog(list));
+      setCatalogThemes(
+        list.map((theme) => ({
+          id: theme.id,
+          name: theme.label?.trim() || theme.id,
+        })),
+      );
     });
     return () => {
       cancelled = true;
@@ -230,10 +241,20 @@ function CreatorScreenInner({
     formatSocialHandle(model?.label) ||
     formatSocialHandle(creatorId) ||
     "";
-  const themeMotionSlides = useMemo(
-    () => buildProfileThemeMotionSlides(themes, themeStickers),
-    [themes, themeStickers],
-  );
+  const publishedThemeIds = useMemo(() => {
+    const avatars = model?.theme_avatars;
+    if (!avatars) return null;
+    const keys = Object.keys(avatars);
+    return keys.length > 0 ? keys : null;
+  }, [model?.theme_avatars]);
+
+  const themeMotionSlides = useMemo(() => {
+    const deck = profileDeckThemesFromCatalog(
+      catalogThemes,
+      publishedThemeIds,
+    );
+    return buildProfileThemeMotionSlides(deck, themeStickers);
+  }, [catalogThemes, publishedThemeIds, themeStickers]);
   const themeMotionItems = useMemo(
     () => themeMotionSlides.map((slide) => slide.item),
     [themeMotionSlides],

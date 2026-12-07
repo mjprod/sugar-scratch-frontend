@@ -6,9 +6,9 @@ import { canonicalThemeKey } from "@/services/collection";
 
 /** Profile coverflow theme order. */
 export const PROFILE_THEME_MOTION_KEYS = [
-  "nurse",
   "police",
   "teacher",
+  "nurse",
   "gym",
   "fire",
   "cowgirl",
@@ -25,9 +25,9 @@ export const PROFILE_THEME_STICKER_STEM: Record<
   (typeof PROFILE_THEME_MOTION_KEYS)[number],
   string
 > = {
-  nurse: "nurse",
   police: "police",
   teacher: "teacher",
+  nurse: "nurse",
   gym: "gym",
   fire: "firegirl",
   cowgirl: "cowgirl",
@@ -37,6 +37,20 @@ export const PROFILE_THEME_STICKER_STEM: Record<
 
 /** @deprecated use PROFILE_THEME_STICKER_STEM */
 export const PROFILE_THEME_POSTER_STEM = PROFILE_THEME_STICKER_STEM;
+
+export const PROFILE_THEME_LABELS: Record<
+  (typeof PROFILE_THEME_MOTION_KEYS)[number],
+  string
+> = {
+  police: "Police",
+  teacher: "Teacher",
+  nurse: "Nurse",
+  gym: "Gym",
+  fire: "Firegirl",
+  cowgirl: "Cowgirl",
+  egypt: "Egypt",
+  greekmythos: "Greek Mythos",
+};
 
 export type ProfileThemeMotionSlide = {
   item: Iteration;
@@ -66,6 +80,54 @@ export function themeStickersFromCatalog(
 
 /** @deprecated use themeStickersFromCatalog */
 export const themePostersFromCatalog = themeStickersFromCatalog;
+
+/**
+ * Deck membership from `/api/themes`, optionally scoped to a model's
+ * published theme ids (`theme_avatars` keys). Collection stays for progress.
+ */
+export function profileDeckThemesFromCatalog(
+  catalog: Array<{ id?: string | null; label?: string | null }>,
+  publishedIds?: Iterable<string> | null,
+): Array<{ id: string; name: string }> {
+  const byKey = new Map<string, { id: string; name: string }>();
+  for (const theme of catalog) {
+    const id = (theme.id ?? "").trim();
+    if (!id) continue;
+    const key = canonicalThemeKey(id) || canonicalThemeKey(theme.label);
+    if (!key || byKey.has(key)) continue;
+    byKey.set(key, {
+      id,
+      name: (theme.label ?? "").trim() || PROFILE_THEME_LABELS[key as keyof typeof PROFILE_THEME_LABELS] || id,
+    });
+  }
+
+  let allowed: Set<string> | null = null;
+  if (publishedIds != null) {
+    allowed = new Set<string>();
+    for (const raw of publishedIds) {
+      const key = canonicalThemeKey(raw);
+      if (key) allowed.add(key);
+    }
+  }
+
+  const out: Array<{ id: string; name: string }> = [];
+  for (const wanted of PROFILE_THEME_MOTION_KEYS) {
+    if (allowed && !allowed.has(wanted)) continue;
+    const hit = byKey.get(wanted);
+    if (hit) {
+      out.push(hit);
+      continue;
+    }
+    // Model marked it published even if global catalog row is missing.
+    if (allowed) {
+      out.push({
+        id: PROFILE_THEME_STICKER_STEM[wanted],
+        name: PROFILE_THEME_LABELS[wanted],
+      });
+    }
+  }
+  return out;
+}
 
 /**
  * Theme sticker URL for a profile pack card (woman + white outline).
