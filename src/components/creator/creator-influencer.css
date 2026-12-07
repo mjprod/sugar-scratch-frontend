@@ -620,21 +620,20 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__poster-art {
   pointer-events: none;
 }
 
-/* Glass plate above clothes art — hosts the black CSS View Theme CTA. */
+/* Glass plate above sticker — dual CTA row (1.4fr · 2fr). */
 body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate {
   position: absolute;
   bottom: 0;
   z-index: 2;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1.4fr 2fr;
   width: 96%;
   height: 4.5625rem;
   margin: 0% 0% 2% 2%;
   padding: var(--space-2);
   box-sizing: border-box;
-  flex-direction: column;
-  justify-content: center;
   align-items: stretch;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
   border-radius: 1rem; /* squircle plate */
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.3);
@@ -646,8 +645,8 @@ body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
   .mcp-photo-play-cta-css-wrap {
-  flex: 1;
   width: 100%;
+  min-width: 0;
   min-height: 0;
   align-self: stretch;
   /* Desync rim sheen from other CSS CTAs on this page (orbit is 7.5s). */
@@ -658,8 +657,92 @@ body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
   .mcp-photo-play-cta-css {
-  font-size: 0.9375rem;
+  font-size: 0.8125rem;
   font-weight: 600;
+}
+
+/* Compact dual gold CTAs. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  > .mcp-photo-play-cta-css-wrap:first-child
+  .mcp-photo-play-cta-css {
+  font-size: 0.75rem;
+  gap: 0.25rem;
+  padding-inline: 0.35rem;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  > .mcp-photo-play-cta-css-wrap:last-child
+  .mcp-photo-play-cta-css {
+  font-size: 0.75rem;
+  gap: 0.25rem;
+  padding-inline: 0.45rem;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  > .mcp-photo-play-cta-css-wrap
+  .mcp-photo-play-cta-css__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1em;
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Row 1: Nx ▶︎ Play · Row 2: [coin|{n}K] (+ unlock…) */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-play-mult {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 0;
+  min-width: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price-coin {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price-digits {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-play-bonus {
+  flex: 0 0 auto;
+  margin-left: 0.25em;
+  font-size: 0.88em;
+  font-weight: 500;
+  opacity: 0.92;
+  white-space: nowrap;
 }
 
 body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__poster {

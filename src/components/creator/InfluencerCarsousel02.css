@@ -181,34 +181,32 @@ body[data-theme="v8"]
   overflow: visible;
 }
 
+/*
+ * Shared glass plate (sibling of the track) — stays put while themes swipe.
+ * Lab / default: 1dvh above the thumb strip.
+ */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate {
   left: 50%;
   right: auto;
-  /* Lab / default: 1dvh above the thumb strip (pack sits on stage floor). */
   bottom: calc(var(--carsousel-02-thumbs-h, 0px) + 1dvh);
   z-index: 6;
-  width: 100%;
-  max-width: 20ch;
+  /*
+   * Same face as when the plate lived on the pack:
+   * pack is 18.5rem, plate was width 96% of that pack.
+   */
+  width: calc(18.5rem * 0.96);
+  max-width: calc(18.5rem * 0.96);
   margin: 0;
   transform: translateX(-50%);
-  /*
-   * Exit: hold briefly, then slide out with the scroll direction.
-   * Slides left of the active one park their plate left; right ones park right,
-   * so an incoming card from the right brings its plate in right → left.
-   */
-  opacity: 0;
-  translate: -1.5rem 0;
-  pointer-events: none;
-  transition:
-    opacity 200ms ease-in 90ms,
-    translate 200ms ease-in 90ms;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /*
  * Viewport-bleed: pack floor is bottom-bleed + 4dvh from root bottom.
- * Plate bottom = thumbs top + 1dvh, expressed from the pack floor.
+ * Plate bottom = thumbs top + 1dvh, expressed from the stage/shell.
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
@@ -217,36 +215,6 @@ body[data-theme="v8"]
     var(--carsousel-02-thumbs-bottom, 0px) + var(--carsousel-02-thumbs-h, 0px) +
       1dvh - var(--carsousel-02-bottom-bleed) - 4dvh
   );
-}
-
-body[data-theme="v8"]
-  .influencer-carsousel-02.cpv2-profile-coverflow
-  .swiper-slide-active
-  ~ .swiper-slide
-  .mobile-css-carousel__glass-plate {
-  translate: 1.5rem 0;
-}
-
-/* Entrance: wait for the card to land (~720ms ease), then glide in. */
-body[data-theme="v8"]
-  .influencer-carsousel-02.cpv2-profile-coverflow
-  .swiper-slide-active
-  .mobile-css-carousel__glass-plate {
-  opacity: 1;
-  translate: 0 0;
-  pointer-events: auto;
-  transition:
-    opacity 320ms ease-out 480ms,
-    translate 420ms cubic-bezier(0.22, 1, 0.36, 1) 480ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body[data-theme="v8"]
-    .influencer-carsousel-02.cpv2-profile-coverflow
-    .mobile-css-carousel__glass-plate {
-    translate: none;
-    transition-delay: 0ms;
-  }
 }
 
 /*

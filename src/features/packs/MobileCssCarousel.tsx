@@ -14,6 +14,7 @@ import {
   CtaButton,
   ctaButtonPropsFromTemplate,
 } from "@/shared/ui/cta";
+import { CoinLottie } from "@/components/ui/CoinLottie";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import { LockStatusBanner } from "@/components/lock-status/LockStatusBanner";
 import {
@@ -1832,35 +1833,6 @@ export function MobileCssCarousel({
                       }
                     />
                   ) : null}
-                  {flat && (slideCta === "view" || slideCta === "play") ? (
-                    <div className="mobile-css-carousel__glass-plate">
-                      <CtaButton
-                        forceCss
-                        cssTone={viewCssTone}
-                        fillParent
-                        type="button"
-                        label={slideCta === "play" ? "Play" : "Play Now"}
-                        costAmount={null}
-                        labelColor={
-                          viewCssTone === "red"
-                            ? "#ffe8e4"
-                            : viewCssTone === "gold"
-                              ? "#fff4d6"
-                              : viewCssTone === "default"
-                                ? "#ffe0e8"
-                                : "#f0f0f0"
-                        }
-                        strokeWidth={1}
-                        cornerRadius={16}
-                        className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          if (slideCta === "view") onViewRef.current?.(item);
-                          else onSelect?.(item);
-                        }}
-                      />
-                    </div>
-                  ) : null}
                   {compact ? null : (
                     <div className="mobile-css-carousel__dim" aria-hidden="true" />
                   )}
@@ -1875,6 +1847,84 @@ export function MobileCssCarousel({
             );
           })}
         </Swiper>
+        {/* Shared prices — one plate stays put while theme cards/backgrounds change. */}
+        {flat &&
+        (slideCta === "view" || slideCta === "play") &&
+        items[activeIndex] ? (
+          <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
+            <CtaButton
+              forceCss
+              cssTone="gold"
+              fillParent
+              type="button"
+              label={
+                <>
+                  <span className="mobile-css-carousel__glass-plate-play-mult">
+                    Play 1x ▶︎
+                  </span>
+                  <span className="mobile-css-carousel__glass-plate-price">
+                    <span className="mobile-css-carousel__glass-plate-price-coin">
+                      <CoinLottie size={16} aria-hidden />
+                    </span>
+                    <span className="mobile-css-carousel__glass-plate-price-digits">
+                      10K
+                    </span>
+                  </span>
+                </>
+              }
+              costAmount={null}
+              labelColor="#fff4d6"
+              strokeWidth={1}
+              cornerRadius={16}
+              className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
+              aria-label="Play 1x, 10K"
+              onClick={(event) => {
+                event.stopPropagation();
+                const active = items[activeIndex];
+                if (!active) return;
+                if (slideCta === "view") onViewRef.current?.(active);
+                else onSelect?.(active);
+              }}
+            />
+            <CtaButton
+              forceCss
+              cssTone="gold"
+              fillParent
+              type="button"
+              label={
+                <>
+                  <span className="mobile-css-carousel__glass-plate-play-mult">
+                    Play 6x ▶︎
+                  </span>
+                  <span className="mobile-css-carousel__glass-plate-price">
+                    <span className="mobile-css-carousel__glass-plate-price-coin">
+                      <CoinLottie size={16} aria-hidden />
+                    </span>
+                    <span className="mobile-css-carousel__glass-plate-price-digits">
+                      60K
+                    </span>
+                    <span className="mobile-css-carousel__glass-plate-play-bonus">
+                      (+ Free play)
+                    </span>
+                  </span>
+                </>
+              }
+              costAmount={null}
+              labelColor="#fff4d6"
+              strokeWidth={1}
+              cornerRadius={16}
+              className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
+              aria-label="Play 6x, 60K, Free play"
+              onClick={(event) => {
+                event.stopPropagation();
+                const active = items[activeIndex];
+                if (!active) return;
+                if (slideCta === "view") onViewRef.current?.(active);
+                else onSelect?.(active);
+              }}
+            />
+          </div>
+        ) : null}
         <div ref={focusRef} className="mobile-css-carousel__focus is-parked">
           <div className="mobile-css-carousel__focus-media">
             <video
@@ -1917,7 +1967,7 @@ export function MobileCssCarousel({
               />
             </div>
           ) : null}
-          {/* Flat profile: View Theme lives on each pack plate, not the focus HUD. */}
+          {/* Flat profile: shared glass plate sits on the shell, not the focus HUD. */}
           {compact || flat ? null : items[activeIndex] ? (
             <PackSlideHud
               key={items[activeIndex].id}
