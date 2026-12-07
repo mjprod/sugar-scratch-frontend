@@ -688,7 +688,11 @@ body[data-theme="v8"]
   .mobile-css-carousel__glass-plate-play-mult {
   flex: 0 0 auto;
   white-space: nowrap;
-  font-weight: 700;
+  font-weight: 1000;
+  font-size: var(--text-headline);
+  letter-spacing: -0.2px;
+  text-transform: uppercase;
+  text-shadow: -3px 1px 0px #00000047;
 }
 
 body[data-theme="v8"]

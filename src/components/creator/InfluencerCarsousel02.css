@@ -28,8 +28,8 @@ body[data-theme="v8"]
   --carsousel-02-bottom-bleed: calc(
     120px + env(safe-area-inset-bottom, 0px)
   );
-  /* Thumbs stack: 83px cell + 8px pad×2. */
-  --carsousel-02-thumbs-h: 6.1875rem;
+  /* Thumbs stack: 67px circle + 8px pad×2. */
+  --carsousel-02-thumbs-h: 5.1875rem;
   /* Strip lift from viewport bottom (tucked toward dock). */
   --carsousel-02-thumbs-bottom: calc(
     env(safe-area-inset-bottom, 0px) + 10.5dvh
@@ -241,9 +241,11 @@ body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel__avatar-plate {
   position: relative;
-  flex: 0 0 4.5625rem;
-  width: 4.5625rem;
-  height: 4.5625rem;
+  /* ~20% under the glass-plate height (4.5625rem → 3.65rem). */
+  flex: 0 0 3.65rem;
+  align-self: center;
+  width: 3.65rem;
+  height: 3.65rem;
   padding: var(--space-2);
   box-sizing: border-box;
   overflow: visible;
@@ -283,7 +285,7 @@ body[data-theme="v8"]
   background: rgba(0, 0, 0, 0.35);
 }
 
-/* Ring built for ~65px — inner wrap ~55px. Soften start-cap for low fills. */
+/* Ring built for ~58px plate — soften start-cap for low fills. */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel__avatar-wrap
@@ -449,7 +451,7 @@ body[data-theme="v8"]
  * 70×124 cards, 8px gap/pad; active gets a white ring.
  */
 .influencer-carsousel-02 {
-  --carsousel-02-thumbs-h: 6.1875rem;
+  --carsousel-02-thumbs-h: 5.1875rem;
 }
 
 .influencer-carsousel-02__thumbs {
@@ -566,13 +568,13 @@ body[data-theme="v8"]
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
-  /* Was 42×83; 2× width for a wider filmstrip tile. */
-  width: 84px;
-  height: 83px;
+  /* ~20% under prior 84×83 filmstrip tiles. */
+  width: 67px;
+  height: 67px;
   padding: 0;
   margin: 0;
   border: 1.5px solid transparent;
-  border-radius: 0;
+  border-radius: 50%;
   background: oklch(0 0 0 / 0.35);
   overflow: hidden;
   cursor: inherit;
