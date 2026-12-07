@@ -1860,7 +1860,7 @@ export function MobileCssCarousel({
               label={
                 <>
                   <span className="mobile-css-carousel__glass-plate-play-mult">
-                    Play 1x ▶︎
+                    Play 1x
                   </span>
                   <span className="mobile-css-carousel__glass-plate-price">
                     <span className="mobile-css-carousel__glass-plate-price-coin">
@@ -1908,7 +1908,7 @@ export function MobileCssCarousel({
               label={
                 <>
                   <span className="mobile-css-carousel__glass-plate-play-mult">
-                    Play 6x ▶︎
+                    Play 6x
                   </span>
                   <span className="mobile-css-carousel__glass-plate-price">
                     <span className="mobile-css-carousel__glass-plate-price-coin">

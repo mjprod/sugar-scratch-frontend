@@ -66,6 +66,91 @@ const BUBBLE_RADIUS = {
   default: "0.5rem",
 } as const;
 
+/** Four-corner rem values — default pill vs Rank / Settings end-caps. */
+const BUBBLE_RADIUS_CORNERS = {
+  default: [0.5, 0.5, 0.5, 0.5] as const,
+  home: [1.5, 0.2, 0.2, 1.5] as const,
+  profile: [0.2, 1.5, 1.5, 0.2] as const,
+};
+
+/** How close (px) to an end-tab center before the pill fully becomes that end-cap. */
+const DOCK_BUBBLE_EDGE_MORPH_PX = 64;
+
+function formatBubbleRadiusCorners(
+  corners: readonly [number, number, number, number],
+): string {
+  return `${corners[0]}rem ${corners[1]}rem ${corners[2]}rem ${corners[3]}rem`;
+}
+
+function lerpBubbleRadiusCorners(
+  from: readonly [number, number, number, number],
+  to: readonly [number, number, number, number],
+  t: number,
+): string {
+  const u = Math.max(0, Math.min(1, t));
+  return formatBubbleRadiusCorners([
+    from[0] + (to[0] - from[0]) * u,
+    from[1] + (to[1] - from[1]) * u,
+    from[2] + (to[2] - from[2]) * u,
+    from[3] + (to[3] - from[3]) * u,
+  ]);
+}
+
+/**
+ * Progressive end-cap morph while dragging: 0 at mid-dock, 1 at Rank / Settings.
+ * Collection (primary) is skipped so the center circle never appears mid-drag.
+ */
+function dockBubbleRadiusForDragX(
+  bubbleCenterX: number,
+  parentRect: DOMRect,
+  tabRefs: Array<HTMLElement | null>,
+  tabs: TabConfig[],
+): string {
+  let leftCenter: number | null = null;
+  let rightCenter: number | null = null;
+  for (let i = 0; i < tabs.length; i += 1) {
+    const tab = tabs[i];
+    if (tab?.primary) continue;
+    const el = tabRefs[i];
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left - parentRect.left + rect.width / 2;
+    if (leftCenter == null) leftCenter = cx;
+    rightCenter = cx;
+  }
+  if (leftCenter == null || rightCenter == null || rightCenter <= leftCenter) {
+    return formatBubbleRadiusCorners(BUBBLE_RADIUS_CORNERS.default);
+  }
+
+  const leftT = Math.max(
+    0,
+    Math.min(1, 1 - Math.abs(bubbleCenterX - leftCenter) / DOCK_BUBBLE_EDGE_MORPH_PX),
+  );
+  const rightT = Math.max(
+    0,
+    Math.min(
+      1,
+      1 - Math.abs(bubbleCenterX - rightCenter) / DOCK_BUBBLE_EDGE_MORPH_PX,
+    ),
+  );
+
+  if (leftT <= 0 && rightT <= 0) {
+    return formatBubbleRadiusCorners(BUBBLE_RADIUS_CORNERS.default);
+  }
+  if (leftT >= rightT) {
+    return lerpBubbleRadiusCorners(
+      BUBBLE_RADIUS_CORNERS.default,
+      BUBBLE_RADIUS_CORNERS.home,
+      leftT,
+    );
+  }
+  return lerpBubbleRadiusCorners(
+    BUBBLE_RADIUS_CORNERS.default,
+    BUBBLE_RADIUS_CORNERS.profile,
+    rightT,
+  );
+}
+
 const HIDDEN_BUBBLE: DockBubble = {
   x: 0,
   y: 0,
@@ -739,21 +824,28 @@ export function LiquidGlassNav({
       const hoverId = nearest?.id ?? null;
       setDragHoverTab(hoverId);
 
-      // Follow X only. Size and shape stay as they were at pointer-down so the
-      // indicator doesn't balloon into a circle while crossing the center.
+      // Follow X only; keep fixed dock size. Morph corner radius by how close
+      // the pill center is to Rank / Settings — progressive, not a snap.
+      const previewRadius = dockBubbleRadiusForDragX(
+        nextX + drag.width / 2,
+        parentRect,
+        dockTabRefs.current,
+        dockTabs,
+      );
+
       setBubble((prev) => ({
         ...prev,
         x: nextX,
         y: nextY,
         w: drag.width,
         h: drag.height,
-        radius: drag.radius,
+        radius: previewRadius,
         underCollection: measureUnderCollection(nextX, drag.width),
         visible: true,
         ready: true,
       }));
     },
-    [findNearestDraggableTab, measureUnderCollection],
+    [dockTabs, findNearestDraggableTab, measureUnderCollection],
   );
 
   const endBubbleDrag = useCallback(
