@@ -1,11 +1,13 @@
 /**
- * Profile theme static clothes slide picker.
+ * Profile theme slides — API theme posters only.
  * Run: npx tsx src/components/creator/creatorThemeMotionSlides.self-check.ts
  */
+import { indexThemePosters } from "@/features/game/shared/themes.ts";
 import {
   PROFILE_THEME_MOTION_KEYS,
+  PROFILE_THEME_POSTER_STEM,
   buildProfileThemeMotionSlides,
-  profileThemeClothesArtBase,
+  themePostersFromCatalog,
 } from "./creatorThemeMotionSlides.ts";
 
 function assert(condition: unknown, message: string) {
@@ -13,27 +15,49 @@ function assert(condition: unknown, message: string) {
 }
 
 assert(PROFILE_THEME_MOTION_KEYS.includes("police"), "police in order");
-assert(PROFILE_THEME_MOTION_KEYS.includes("fire"), "firegirl aliases to fire");
-assert(
-  profileThemeClothesArtBase("fire").endsWith("/imageFire"),
-  "fire clothes art",
-);
-assert(profileThemeClothesArtBase("cowgirl") === "", "no cowgirl art yet");
+assert(PROFILE_THEME_POSTER_STEM.fire === "firegirl", "fire poster stem");
 
-const slides = buildProfileThemeMotionSlides([
+indexThemePosters([]);
+const fallbackSlides = buildProfileThemeMotionSlides([
   { id: "police", name: "Police" },
   { id: "nurse", name: "Nurse" },
-  { id: "summer", name: "Summer Nights" },
   { id: "firegirl", name: "Firegirl" },
+  { id: "summer", name: "Summer Nights" },
 ]);
-
-assert(slides.length === 3, "nurse + police + fire only");
-assert(slides[0]?.themeId === "nurse", "nurse first in order");
-assert(slides[0]?.item.videoUrl === "", "no video on profile cards");
+assert(fallbackSlides.length === 3, "known themes get conventional posters");
 assert(
-  slides[0]?.item.posterArtBase?.includes("imageNurse"),
-  "nurse clothes art base",
+  fallbackSlides[0]?.item.posterUrl === "/themes/nurse/poster.webp",
+  "nurse conventional poster when /api/themes is empty",
 );
-assert(slides[2]?.themeName === "Firegirl", "fire alias maps through");
+assert(fallbackSlides[0]?.item.posterArtBase == null, "no clothes art");
+assert(
+  fallbackSlides[2]?.item.posterUrl === "/themes/firegirl/poster.webp",
+  "fire → firegirl conventional poster",
+);
 
+const posters = themePostersFromCatalog([
+  {
+    id: "nurse",
+    label: "Nurse",
+    poster: "/themes/nurse/poster.webp?v=1",
+  },
+  {
+    id: "police",
+    label: "Police",
+    poster: "/themes/police/poster.webp?v=1",
+  },
+]);
+const apiSlides = buildProfileThemeMotionSlides(
+  [
+    { id: "police", name: "Police" },
+    { id: "nurse", name: "Nurse" },
+  ],
+  posters,
+);
+assert(
+  apiSlides[0]?.item.posterUrl === "/themes/nurse/poster.webp?v=1",
+  "catalog map wins over conventional path",
+);
+
+indexThemePosters([]);
 console.log("creatorThemeMotionSlides.self-check: ok");

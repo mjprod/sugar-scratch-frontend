@@ -103,7 +103,6 @@ export function fetchThemeCatalog(): Promise<ThemeCatalog> {
       const themes = Array.isArray(data.themes)
         ? data.themes.map(normalizeTheme)
         : []
-      indexThemePosters(themes)
       return {
         themes,
         defaultBgm: defaultBgm || null,
@@ -111,6 +110,11 @@ export function fetchThemeCatalog(): Promise<ThemeCatalog> {
     } catch {
       return emptyCatalog()
     }
+  }).then((catalog) => {
+    // Re-index on cache hits too — HMR can clear posterByKey while the
+    // request cache still returns the old promise without running the loader.
+    indexThemePosters(catalog.themes)
+    return catalog
   })
 }
 

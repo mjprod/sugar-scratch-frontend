@@ -4,7 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { Paths } from "@/routes/Paths";
 import { CreatorHeader } from "@/components/creator/CreatorHeader";
 import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel";
-import { buildProfileThemeMotionSlides } from "@/components/creator/creatorThemeMotionSlides";
+import {
+  buildProfileThemeMotionSlides,
+  themePostersFromCatalog,
+} from "@/components/creator/creatorThemeMotionSlides";
 import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
 import {
   ScratchModeToggle,
@@ -15,6 +18,7 @@ import { ReadyToReveal } from "@/components/collection/ReadyToReveal";
 import { useAuth } from "@/contexts/useAuth";
 import { CatalogProvider } from "@/shared/catalog/CatalogContext";
 import { type BackendModel } from "@/shared/backend/collection";
+import { fetchThemes } from "@/features/game/shared/themes";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import { modelDisplayName } from "@/shared/backend/modelProfile";
 import { formatSocialHandle } from "@/shared/catalog/characters";
@@ -138,6 +142,53 @@ function CreatorScreenInner({
   const followId = (model?.id ?? creatorId).trim();
   const [following, setFollowing] = useState(() => isFollowing(followId));
   const [scratchMode, setScratchMode] = useState<ScratchMode>("turbo");
+  /** Mounted carousel mode — lags scratchMode so we can fade out before swap. */
+  const [shownMode, setShownMode] = useState<ScratchMode>("turbo");
+  const [carouselVisible, setCarouselVisible] = useState(true);
+  /** canonicalThemeKey → /themes/{id}/poster.webp from /api/themes. */
+  const [themePosters, setThemePosters] = useState<Record<string, string>>(
+    {},
+  );
+
+  useEffect(() => {
+    if (scratchMode === shownMode) return;
+    let cancelled = false;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reduceMotion) {
+      setShownMode(scratchMode);
+      setCarouselVisible(true);
+      return;
+    }
+
+    setCarouselVisible(false);
+    const swapAt = window.setTimeout(() => {
+      if (cancelled) return;
+      setShownMode(scratchMode);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (!cancelled) setCarouselVisible(true);
+        });
+      });
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(swapAt);
+    };
+  }, [scratchMode, shownMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchThemes().then((list) => {
+      if (cancelled) return;
+      setThemePosters(themePostersFromCatalog(list));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setFollowing(isFollowing(followId));
@@ -180,8 +231,8 @@ function CreatorScreenInner({
     formatSocialHandle(creatorId) ||
     "";
   const themeMotionSlides = useMemo(
-    () => buildProfileThemeMotionSlides(themes),
-    [themes],
+    () => buildProfileThemeMotionSlides(themes, themePosters),
+    [themes, themePosters],
   );
   const themeMotionItems = useMemo(
     () => themeMotionSlides.map((slide) => slide.item),
@@ -367,21 +418,30 @@ function CreatorScreenInner({
         />
 
         {themeMotionItems.length > 0 ? (
-          scratchMode === "video" ? (
-            <VideoInfluencer
-              items={themeMotionItems}
-              stageBackdropLabel={creatorName}
-              viewportBleed
-              onView={openThemeFromCarousel}
-            />
-          ) : (
-            <InfluencerCarsousel02
-              items={themeMotionItems}
-              stageBackdropLabel={creatorName}
-              viewportBleed
-              onView={openThemeFromCarousel}
-            />
-          )
+          <div
+            className={[
+              "cpv2-scratch-carousel",
+              carouselVisible ? "is-visible" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            {shownMode === "video" ? (
+              <VideoInfluencer
+                items={themeMotionItems}
+                stageBackdropLabel={creatorName}
+                viewportBleed
+                onView={openThemeFromCarousel}
+              />
+            ) : (
+              <InfluencerCarsousel02
+                items={themeMotionItems}
+                stageBackdropLabel={creatorName}
+                viewportBleed
+                onView={openThemeFromCarousel}
+              />
+            )}
+          </div>
         ) : null}
       </div>
 

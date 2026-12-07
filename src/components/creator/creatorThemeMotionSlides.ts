@@ -1,3 +1,4 @@
+import { lookupThemePoster } from "@/features/game/shared/themes";
 import {
   packItemToIteration,
   type Iteration,
@@ -16,24 +17,23 @@ export const PROFILE_THEME_MOTION_KEYS = [
   "greekmythos",
 ] as const;
 
-/** Static clothes art per theme — files live in /images/creator/clothes/. */
-export const PROFILE_THEME_CLOTHES_ART: Partial<
-  Record<(typeof PROFILE_THEME_MOTION_KEYS)[number], string>
+/**
+ * Catalog theme id used under `/themes/{id}/poster.webp`.
+ * (fire → firegirl, greekmythos → mythos.)
+ */
+export const PROFILE_THEME_POSTER_STEM: Record<
+  (typeof PROFILE_THEME_MOTION_KEYS)[number],
+  string
 > = {
-  nurse: "imageNurse",
-  police: "imagePolice",
-  teacher: "imageTeacher",
-  gym: "imageGym",
-  fire: "imageFire",
+  nurse: "nurse",
+  police: "police",
+  teacher: "teacher",
+  gym: "gym",
+  fire: "firegirl",
+  cowgirl: "cowgirl",
+  egypt: "egypt",
+  greekmythos: "mythos",
 };
-
-export function profileThemeClothesArtBase(themeKey: string): string {
-  const file =
-    PROFILE_THEME_CLOTHES_ART[
-      themeKey as keyof typeof PROFILE_THEME_CLOTHES_ART
-    ];
-  return file ? `/images/creator/clothes/${file}` : "";
-}
 
 export type ProfileThemeMotionSlide = {
   item: Iteration;
@@ -41,12 +41,57 @@ export type ProfileThemeMotionSlide = {
   themeName: string;
 };
 
+/** canonicalThemeKey → poster URL from a /api/themes payload. */
+export function themePostersFromCatalog(
+  themes: Array<{
+    id?: string | null;
+    label?: string | null;
+    poster?: string | null;
+  }>,
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const theme of themes) {
+    const poster = theme.poster?.trim() || "";
+    if (!poster) continue;
+    for (const raw of [theme.id, theme.label]) {
+      const key = canonicalThemeKey(raw);
+      if (key) map[key] = poster;
+    }
+  }
+  return map;
+}
+
 /**
- * One static clothes card per profile theme (no video).
- * Skips themes without live catalog entry or clothes art yet.
+ * Theme poster URL for a profile card.
+ * Catalog map → sync lookup → conventional `/themes/{id}/poster.webp`
+ * (so a down local /api/themes proxy does not blank the carousel).
+ */
+function themeCardPosterUrl(
+  theme: { id: string; name: string },
+  wantedKey: (typeof PROFILE_THEME_MOTION_KEYS)[number],
+  posters?: Record<string, string> | null,
+): string {
+  const fromMap =
+    (posters &&
+      (posters[canonicalThemeKey(theme.id)] ||
+        posters[canonicalThemeKey(theme.name)] ||
+        posters[wantedKey])) ||
+    "";
+  if (fromMap) return fromMap;
+  return (
+    lookupThemePoster(theme.id) ||
+    lookupThemePoster(theme.name) ||
+    lookupThemePoster(wantedKey) ||
+    `/themes/${PROFILE_THEME_POSTER_STEM[wantedKey]}/poster.webp`
+  );
+}
+
+/**
+ * One card per profile theme from API theme posters only (no clothes art).
  */
 export function buildProfileThemeMotionSlides(
   themes: Array<{ id: string; name: string }>,
+  posters?: Record<string, string> | null,
 ): ProfileThemeMotionSlide[] {
   const byKey = new Map<string, { id: string; name: string }>();
   for (const theme of themes) {
@@ -60,8 +105,8 @@ export function buildProfileThemeMotionSlides(
   for (const wanted of PROFILE_THEME_MOTION_KEYS) {
     const theme = byKey.get(wanted);
     if (!theme) continue;
-    const artBase = profileThemeClothesArtBase(wanted);
-    if (!artBase) continue;
+    const posterUrl = themeCardPosterUrl(theme, wanted, posters);
+    if (!posterUrl) continue;
     slides.push({
       item: packItemToIteration({
         id: `profile-theme-${theme.id}`,
@@ -70,15 +115,14 @@ export function buildProfileThemeMotionSlides(
         modelUrl: "",
         modelName: theme.name,
         videoUrl: "",
-        posterUrl: `${artBase}.webp`,
-        posterArtBase: artBase,
+        posterUrl,
         price: 0,
         girlName: theme.name,
         packNumber: slides.length + 1,
         packName: theme.name,
         flagEmoji: "",
         backgroundColor: "oklch(0.798 0.104 207.84)",
-        backgroundImageUrl: `${artBase}.webp`,
+        backgroundImageUrl: posterUrl,
       }),
       themeId: theme.id,
       themeName: theme.name,
