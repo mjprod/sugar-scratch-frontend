@@ -146,22 +146,25 @@
   object-fit: contain;
   object-position: center;
   pointer-events: none;
-  opacity: 0.72;
+  opacity: 1;
   transition: opacity 180ms ease, filter 180ms ease;
+}
+
+.scratch-mode-toggle__opt:not(.is-active) {
+  opacity: 0.75;
 }
 
 .scratch-mode-toggle__opt.is-active {
   color: var(--smt-active);
   text-shadow: 0 0 10px oklch(1 0 0 / 0.22);
-  transform: scale(1.08);
+  transform: scale(1.15);
 }
 
 .scratch-mode-toggle__opt.is-active .scratch-mode-toggle__logo {
-  opacity: 1;
   filter: drop-shadow(0 0 6px oklch(1 0 0 / 0.28));
 }
 
-/* Pink mesh ball under the label — always painted so enter/exit can ease. */
+/* Mesh ball under the label — always painted so enter/exit can ease. */
 .scratch-mode-toggle__opt::after {
   content: "";
   position: absolute;
@@ -171,18 +174,21 @@
   width: 68%;
   height: 118%;
   border-radius: 50%;
-  background: #9c1857;
+  /* VideoScratch */
+  background: #f0007387;
   filter: blur(8px);
   pointer-events: none;
   opacity: 0;
   transform: translateX(-50%) scale(0.55);
-  box-shadow: inset -7px 2px 10px #ff00825c;
+  box-shadow: inset -12px 4px 10px #ff9900;
   /* Exit: soft fade only; enter uses refraction keyframes below. */
   transition: opacity 280ms ease;
 }
 
 .scratch-mode-toggle__opt.is-turbo::after {
   left: 48%;
+  background: #007c98;
+  box-shadow: inset -7px 2px 10px #ff0082;
 }
 
 /* Grow + directional slide — delayed after the marble settles. */
