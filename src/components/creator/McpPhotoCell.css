@@ -196,7 +196,7 @@
 }
 
 .mcp-photo-design__pill {
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2-5);
   border-radius: 30px;
   background: rgba(0, 0, 0, 0.6);
   box-shadow:

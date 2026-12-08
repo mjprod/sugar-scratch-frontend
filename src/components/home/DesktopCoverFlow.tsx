@@ -47,7 +47,7 @@ export type HomeCoverFlowViewProps = {
   /** Profile / theme: View Now or Play on the slide instead of Buy Pack. */
   slideCta?: "buy" | "view" | "play";
   /** Flat View Theme / Play plate tone. Default black (profile). */
-  viewCssTone?: "default" | "black" | "red" | "gold";
+  viewCssTone?: "default" | "black" | "red" | "gold" | "purple";
   onView?: (item: Iteration) => void;
   /** Profile: flat slide carousel (no coverflow 3D) so glass blur can see the page. */
   flat?: boolean;
