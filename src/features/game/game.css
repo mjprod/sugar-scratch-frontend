@@ -2343,6 +2343,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.no-match__restart {
+  min-width: min(220px, 100%);
+  padding: 14px 28px;
+  font-size: 14px;
+}
+
 .photo-diamond-reveal__skip:active,
 .no-match__skip:active {
   transform: scale(0.97);

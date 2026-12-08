@@ -855,7 +855,23 @@ function motionStatusLabel(status: string) {
   }
 }
 
-export function PhotoScratch({ onLeave }: { onLeave?: () => void } = {}) {
+export function PhotoScratch({
+  onLeave,
+  loopFromIntro = false,
+  forceFeverMode = false,
+  feverHueDeg = 0,
+  feverHueManual = false,
+}: {
+  onLeave?: () => void;
+  /** Lab: after a card finishes, replay it from the theme intro. */
+  loopFromIntro?: boolean;
+  /** Lab/debug: grant FIRE ×10 without clearing the garment in time. */
+  forceFeverMode?: boolean;
+  /** Lab/debug: hue-rotate degrees for the fever countdown Lottie. */
+  feverHueDeg?: number;
+  /** Lab/debug: drive hue from the slider instead of the auto cycle. */
+  feverHueManual?: boolean;
+} = {}) {
   const navigate = useNavigate();
   const { authed, bumpInventoryRevision } = useAuth();
   const { addCoins, addDiamonds, spendCoins, spendDiamonds, diamonds } =
@@ -1109,6 +1125,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const fireRushHideTimerRef = useRef<number | null>(null);
   const [fireModeEarned, setFireModeEarned] = useState(false);
   const fireModeEarnedRef = useRef(false);
+  const forceFeverModeRef = useRef(forceFeverMode);
+  forceFeverModeRef.current = forceFeverMode;
   const fireModeMissedRef = useRef(false);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
@@ -1319,6 +1337,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setFireModeEarned(false);
   }
 
+  function grantFeverMode() {
+    fireModeMissedRef.current = false;
+    fireModeEarnedRef.current = true;
+    setFireModeEarned(true);
+  }
+
   function beginFireRush() {
     clearFireRushHideTimer();
     fireModeEarnedRef.current = false;
@@ -1326,24 +1350,34 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setFireModeEarned(false);
     fireRushStartedAtRef.current = performance.now();
     setFireRushToken((token) => (token ?? 0) + 1);
-    // Hard hide so the 5→1 HUD cannot linger after the window.
+    if (forceFeverModeRef.current) grantFeverMode();
+    // Safety expire if PhotoFireRush's timer misses — Lottie stays parked.
     fireRushHideTimerRef.current = window.setTimeout(() => {
       fireRushHideTimerRef.current = null;
       expireFireRush();
     }, FIRE_MODE_WINDOW_S * 1000);
   }
 
+  // Lab debug: flipping the toggle mid-round still grants FIRE ×10.
+  useEffect(() => {
+    if (!forceFeverMode) return;
+    grantFeverMode();
+  }, [forceFeverMode]);
+
+  const beginFinishAutoScratchRef = useRef<() => void>(() => undefined);
+
   const expireFireRush = useCallback(() => {
     clearFireRushHideTimer();
-    // 5→1 done — always tear down the counter HUD.
-    setFireRushToken(null);
+    // Keep the fever Lottie mounted — PhotoFireRush parks on its last frame.
     if (!fireModeEarnedRef.current) {
       fireModeMissedRef.current = true;
     }
+    // Clear whatever garment is left when the fever window ends.
+    beginFinishAutoScratchRef.current();
   }, []);
 
   /**
-   * Garment hit 100% clear. Under 5s from GO → fire ×10; at/after 5s → normal.
+   * Garment hit 100% clear. Under the fever window → fire ×10; after → normal.
    */
   function tryEarnFireModeOnFullScratch() {
     if (fireModeEarnedRef.current || fireModeMissedRef.current) return;
@@ -1359,9 +1393,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
     fireModeEarnedRef.current = true;
     setFireModeEarned(true);
-    // Race won — drop the 5→1 HUD immediately.
+    // Race won — stop the hard-hide timer; Lottie still plays out to last frame.
     clearFireRushHideTimer();
-    setFireRushToken(null);
   }
 
   function markScratchClaimed() {
@@ -2524,6 +2557,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       current.enabled ? current : { ...current, enabled: true },
     );
   }
+  beginFinishAutoScratchRef.current = beginFinishAutoScratch;
 
   /** Last symbol found: charge up, then shatter the remaining clothes. */
   function startGarmentFinale(newlyRevealed: readonly number[]): boolean {
@@ -2760,6 +2794,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
     setCardFlowState("showing-result");
     cardFlowStateRef.current = "showing-result";
+    // Drop the fever countdown — result / Restart game owns the HUD now.
+    clearFireRushHideTimer();
+    setFireRushToken(null);
     setPhotoResult({
       win: diamonds > 0,
       diamonds,
@@ -2828,12 +2865,71 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       });
   }
 
+  /** Lab: replay this card instead of leaving after the result overlay. */
+  function restartCurrentCardLab() {
+    if (!loopFromIntro) return;
+    const cardId = selectedCardId;
+    if (!cardId) return;
+    const entry = playlist.find((item) => item.id === cardId);
+
+    // Free-play juice is normally clawed back on unmount — claw it here too
+    // so looping does not inflate the wallet across rounds.
+    if (freePlayLaunch) {
+      const credited = freePlayCreditRef.current;
+      if (credited.coins > 0) spendCoins(credited.coins);
+      if (credited.diamonds > 0) spendDiamonds(credited.diamonds);
+      freePlayCreditRef.current = { coins: 0, diamonds: 0 };
+    }
+
+    introShownForThemeRef.current.clear();
+    setPhotoResult(null);
+    resetScratchStateForNewCard();
+
+    const mesh = trackedMeshRef.current;
+    const back = backImageRef.current;
+    const mid = midImageRef.current;
+    const front = frontImageRef.current;
+    const finishArm = () => {
+      armIntroForEntry(entry);
+      cardTransitionRef.current = false;
+      if (entryReadyRef.current) beginReadyGoCountdown();
+    };
+
+    if (!mesh || !back || !mid || !front) {
+      void loadCardAssets(cardId)
+        .then((assets) => applyLoadedAssets(assets))
+        .then(finishArm)
+        .catch((error) => {
+          cardTransitionRef.current = false;
+          setLoadError(
+            error instanceof Error ? error.message : "Failed to reload card",
+          );
+        });
+      return;
+    }
+
+    void applyLoadedAssets({
+      back,
+      mid,
+      front,
+      mesh,
+      label: entry?.label ?? uploadLabel,
+    }).then(finishArm);
+  }
+
   function advanceAfterResult() {
     if (cardFlowStateRef.current !== "showing-result") return;
     const finishedId = selectedCardId;
     if (!finishedId) return;
 
     setPhotoResult(null);
+
+    // Lab: never leave — loop the same card for UI testing.
+    if (loopFromIntro) {
+      restartCurrentCardLab();
+      return;
+    }
+
     markCurrentCardCompleted(finishedId);
 
     if (!isGameModeUrl()) {
@@ -3338,6 +3434,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     bubbleCollectArmedRef.current = true;
     bubbleCollectStartedAtRef.current = performance.now();
     lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
+    // Bubble-collect PhotoCountdown takes the top HUD — drop fever countdown.
+    clearFireRushHideTimer();
+    setFireRushToken(null);
     setBubbleCollectTimer((current) => ({
       token: (current?.token ?? 0) + 1,
     }));
@@ -3804,36 +3903,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               <span className="match-audio-gate-label">Tap to play</span>
             </div>
           ) : null}
-          {entryReady && introGateActive ? (
-            <PhotoReadyGo
-              key={readyGoToken}
-              onComplete={finishReadyGoCountdown}
-            />
-          ) : null}
-          {entryReady && fireRushToken != null ? (
-            <PhotoFireRush
-              key={fireRushToken}
-              seconds={FIRE_MODE_WINDOW_S}
-              onExpire={expireFireRush}
-            />
-          ) : null}
-          {entryReady && fireModeEarned ? (
-            <div className="photo-fire-mode-badge" aria-live="polite">
-              FIRE ×{FIRE_MODE_MULTIPLIER}
-            </div>
-          ) : null}
-          {showBubbleCollectTimer && bubbleCollectTimer ? (
-            <div className="photo-bubble-collect-timer" aria-live="polite">
-              <PhotoCountdown
-                key={bubbleCollectTimer.token}
-                size={BUBBLE_COLLECT_TIMER_SIZE_PX}
-                from={PHOTO_COUNTDOWN_FROM}
-                to={PHOTO_COUNTDOWN_TO}
-                duration={BUBBLE_COLLECT_TIMER_S}
-                onComplete={expireBubbleCollectTimer}
-              />
-            </div>
-          ) : null}
           <PhotoScorePops pops={scorePops} onDone={dismissScorePop} />
           {introCover || (introActive && introVideoUrl) ? (
             <div
@@ -4145,17 +4214,71 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               </div>
             ) : null}
           </div>
+          {/* HUD after the WebGL garment canvas so DotLottie isn't covered by it. */}
+          {entryReady && introGateActive ? (
+            <PhotoReadyGo
+              key={readyGoToken}
+              onComplete={finishReadyGoCountdown}
+            />
+          ) : null}
+          {entryReady &&
+          fireRushToken != null &&
+          photoResult == null &&
+          !showBubbleCollectTimer ? (
+            <PhotoFireRush
+              key={fireRushToken}
+              seconds={FIRE_MODE_WINDOW_S}
+              hueDeg={feverHueDeg}
+              hueManual={feverHueManual}
+              onExpire={expireFireRush}
+            />
+          ) : null}
+          {entryReady && fireModeEarned ? (
+            <div className="photo-fire-mode-badge" aria-live="polite">
+              FIRE ×{FIRE_MODE_MULTIPLIER}
+            </div>
+          ) : null}
+          {showBubbleCollectTimer && bubbleCollectTimer ? (
+            <div
+              className={[
+                "photo-bubble-collect-timer",
+                fireModeEarned || feverHueManual ? "is-hue-animating" : "",
+                feverHueManual ? "is-hue-manual" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={
+                feverHueManual
+                  ? ({
+                      ["--fever-hue"]: `${((feverHueDeg % 360) + 360) % 360}deg`,
+                    } as CSSProperties)
+                  : undefined
+              }
+              aria-live="polite"
+            >
+              <PhotoCountdown
+                key={bubbleCollectTimer.token}
+                size={BUBBLE_COLLECT_TIMER_SIZE_PX}
+                from={PHOTO_COUNTDOWN_FROM}
+                to={PHOTO_COUNTDOWN_TO}
+                duration={BUBBLE_COLLECT_TIMER_S}
+                onComplete={expireBubbleCollectTimer}
+              />
+            </div>
+          ) : null}
           {photoResult && photoOutcome === "diamond" ? (
             <PhotoDiamondReveal
               key={photoResult.resultId}
               diamonds={photoResult.diamonds}
               resultId={photoResult.resultId}
+              awaitRestart={loopFromIntro}
               onComplete={advanceAfterResult}
             />
           ) : null}
           {photoResult && photoOutcome === "no-match" ? (
             <NoMatchOutcome
               key={photoResult.resultId}
+              awaitRestart={loopFromIntro}
               onComplete={advanceAfterResult}
             />
           ) : null}

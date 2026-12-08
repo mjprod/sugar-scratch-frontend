@@ -6,6 +6,11 @@ export type PhotoDiamondRevealProps = {
   /** Stable id for this result — prevents replay on parent re-render. */
   resultId: string;
   onComplete: () => void;
+  /**
+   * Lab: no auto-advance / Skip — stay on the result until the player taps
+   * Restart game.
+   */
+  awaitRestart?: boolean;
 };
 
 type Phase =
@@ -33,6 +38,7 @@ export function PhotoDiamondReveal({
   diamonds,
   resultId,
   onComplete,
+  awaitRestart = false,
 }: PhotoDiamondRevealProps) {
   const [phase, setPhase] = useState<Phase>("entering");
   const completedRef = useRef(false);
@@ -56,6 +62,10 @@ export function PhotoDiamondReveal({
 
   function skipNow() {
     if (completedRef.current) return;
+    if (awaitRestart) {
+      finish();
+      return;
+    }
     clearTimers();
     setPhase("minimizing");
     timersRef.current.push(
@@ -74,6 +84,18 @@ export function PhotoDiamondReveal({
 
     const holdMs = reduced ? 1500 : CARD_DIAMOND_RESULT_MS;
 
+    if (awaitRestart) {
+      // Lab: play the entrance, then wait for Restart game.
+      if (reduced) {
+        at(120, () => setPhase("appearing"));
+        at(600, () => setPhase("confirmed"));
+      } else {
+        at(200, () => setPhase("appearing"));
+        at(700, () => setPhase("confirmed"));
+      }
+      return () => clearTimers();
+    }
+
     if (reduced) {
       at(120, () => setPhase("appearing"));
       at(600, () => setPhase("confirmed"));
@@ -91,7 +113,7 @@ export function PhotoDiamondReveal({
 
     return () => clearTimers();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restart timeline per resultId
-  }, [resultId]);
+  }, [resultId, awaitRestart]);
 
   const showHeader =
     phase !== "entering" && phase !== "minimizing" && phase !== "complete";
@@ -159,7 +181,7 @@ export function PhotoDiamondReveal({
             className="photo-diamond-reveal__skip"
             onClick={skipNow}
           >
-            Skip
+            {awaitRestart ? "Restart game" : "Skip"}
           </button>
         </div>
       ) : null}
