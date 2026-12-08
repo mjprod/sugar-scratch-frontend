@@ -41,6 +41,7 @@ import {
 } from "@/components/collection/InfluencerHolder";
 import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
 import { InfluencerCarousel03 } from "@/components/creator/InfluencerCarousel03";
+import { ProgressAvatar } from "@/components/progress-avatar/ProgressAvatar";
 import { fetchCatalogPhotoCards } from "@/features/game/shared/catalog";
 import { PackPreview } from "@/components/pack-preview/PackPreview";
 import {
@@ -150,6 +151,7 @@ export function ComponentLabPage() {
     avatarUrl: string;
     progress: CollectionProgressCounts;
   } | null>(null);
+  const [progressAvatarPct, setProgressAvatarPct] = useState(30);
   const [threeItems, setThreeItems] = useState<ThreeMotionItem[]>([
     {
       id: "left",
@@ -343,6 +345,38 @@ export function ComponentLabPage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold">progressAvatar</h2>
+              <p className="mt-1 text-[12px] text-ink-tertiary">
+                Progress glass pill with layered avatar +{" "}
+                <code className="text-ink-secondary">CollectionAvatarRing</code>.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-[12px] text-ink-secondary">
+              Ring {progressAvatarPct}%
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={progressAvatarPct}
+                onChange={(event) =>
+                  setProgressAvatarPct(Number(event.target.value))
+                }
+              />
+            </label>
+          </div>
+          <div className="mt-6 flex items-center justify-center rounded-xl bg-[oklch(0.12_0_0)] px-6 py-10">
+            <ProgressAvatar
+              src={
+                holderPreview?.avatarUrl || "/models/julianaval/avatar.jpeg"
+              }
+              progress={progressAvatarPct}
+            />
+          </div>
+        </section>
+
         <section className="rounded-2xl border border-line bg-surface p-5">
           <div>
             <h2 className="text-[15px] font-semibold">influencerCarsousel02</h2>

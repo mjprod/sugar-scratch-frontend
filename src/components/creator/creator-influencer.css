@@ -612,7 +612,8 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate 
   bottom: 0;
   z-index: 2;
   display: grid;
-  grid-template-columns: 1.4fr 2fr;
+  /* Wide slot first — Play 6x, then Play 1x. */
+  grid-template-columns: 2fr 1.4fr;
   width: 96%;
   height: 4.5625rem;
   margin: 0% 0% 2% 2%;
@@ -620,11 +621,62 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate 
   box-sizing: border-box;
   align-items: stretch;
   column-gap: var(--space-2);
+  overflow: visible;
   border-radius: 1rem; /* squircle plate */
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.3);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
+}
+
+/* Play 6x slot — hosts the unlock callout above the CTA. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-cta {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  transform: translate(-54%, calc(-100% - 5px));
+  /* transform-origin: bottom; */
+  padding: 0.22rem 0.45rem;
+  border-radius: 0.35rem;
+  background: #c44545;
+  color: #fff;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Caret pointing down into the button. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout::after {
+  content: "";
+  position: absolute;
+  left: 1.65rem;
+  bottom: -8px;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 8px solid #c44545;
 }
 
 body[data-theme="v8"]
@@ -651,7 +703,7 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
-  > .mcp-photo-play-cta-css-wrap:first-child
+  > .mobile-css-carousel__glass-plate-cta:first-child
   .mcp-photo-play-cta-css {
   font-size: 0.75rem;
   gap: 0.25rem;
@@ -671,7 +723,6 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
-  > .mcp-photo-play-cta-css-wrap
   .mcp-photo-play-cta-css__label {
   display: flex;
   flex-direction: column;

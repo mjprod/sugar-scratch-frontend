@@ -57,7 +57,8 @@ body[data-theme="v8"] .cpv2-pane-chrome {
   z-index: 40;
   flex: 0 0 auto;
   width: 100%;
-  margin-top: var(--space-5);
+  /* Sit closer under the floating top nav; keep a slim gap. */
+  margin-top: var(--space-2);
   touch-action: pan-y;
 }
 

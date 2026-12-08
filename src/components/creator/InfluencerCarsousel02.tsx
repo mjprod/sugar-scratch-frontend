@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
+import { ProgressAvatar } from "@/components/progress-avatar/ProgressAvatar";
 import {
   fetchThemes,
   lookupThemePoster,
@@ -138,6 +140,8 @@ export function InfluencerCarsousel02({
   );
   /** Bumps after /api/themes so scene posters re-resolve. */
   const [posterTick, setPosterTick] = useState(0);
+  const [seasonsCollapsed, setSeasonsCollapsed] = useState(false);
+  const seasonsDrawerId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -390,6 +394,7 @@ export function InfluencerCarsousel02({
         "cpv2-profile-coverflow",
         "influencer-carsousel-02",
         viewportBleed ? "is-viewport-bleed" : "",
+        seasonsCollapsed ? "is-seasons-collapsed" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -448,9 +453,6 @@ export function InfluencerCarsousel02({
           stageBackdropSrc={stageBackdropSrc}
           stageBackdropSrc2x={stageBackdropSrc2x}
           stageBackdropLabel={stageBackdropLabel}
-          avatarUrl={avatarUrl}
-          avatarProgress={avatarProgress}
-          onAvatarTap={onAvatarTap}
           slideCta="view"
           viewCssTone="gold"
           onSelect={setSelectedId}
@@ -465,49 +467,98 @@ export function InfluencerCarsousel02({
       </div>
       {/* Figma 432:1729 — thumb strip; pad to 10 so horizontal overscroll is visible. */}
       <div
-        ref={thumbsRef}
-        className="influencer-carsousel-02__thumbs"
-        role="tablist"
-        aria-label="Themes"
+        className={[
+          "influencer-carsousel-02__thumbs",
+          seasonsCollapsed ? "is-collapsed" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
       >
-        {Array.from({ length: 10 }, (_, i) => {
-          const item = items[i] ?? null;
-          const active = Boolean(item && item.id === (focused ?? items[0])?.id);
-          return (
-            <button
-              key={item?.id ?? `thumb-placeholder-${i}`}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              aria-label={item?.name ?? `Theme ${i + 1}`}
-              disabled={!item}
-              className={[
-                "influencer-carsousel-02__thumb",
-                active ? "is-active" : "",
-                !item ? "is-placeholder" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onClick={() => {
-                if (!item) return;
-                if (thumbsRef.current?.dataset.dragMoved === "1") return;
-                setSelectedId(item.id);
-                setFocused(item);
-              }}
+        <ProgressAvatar
+          className="influencer-carsousel-02__progress-avatar"
+          src={avatarUrl || "/img/placeholder.webp"}
+          progress={avatarProgress ?? 0}
+          onClick={onAvatarTap}
+        />
+        <button
+          type="button"
+          className="influencer-carsousel-02__thumbs-toggle is-seasons"
+          aria-expanded={!seasonsCollapsed}
+          aria-controls={seasonsDrawerId}
+          aria-label={seasonsCollapsed ? "Show seasons" : "Hide seasons"}
+          onClick={() => setSeasonsCollapsed((collapsed) => !collapsed)}
+        >
+          <ChevronDown className="size-5" strokeWidth={2.2} aria-hidden="true" />
+          <span
+            className="influencer-carsousel-02__thumbs-handle-label"
+            aria-hidden="true"
+          >
+            <span className="influencer-carsousel-02__thumbs-handle-label-text">
+              Seasons
+            </span>
+          </span>
+        </button>
+        <div
+          id={seasonsDrawerId}
+          className="influencer-carsousel-02__thumbs-drawer"
+          {...(seasonsCollapsed ? { inert: true } : {})}
+        >
+          <div className="influencer-carsousel-02__thumbs-drawer-inner">
+            <span
+              className="influencer-carsousel-02__thumbs-label"
+              aria-hidden="true"
             >
-              <img
-                src={
-                  item
-                    ? (thumbPosters[i] ?? seasonPosterForItem(item))
-                    : "/img/placeholder.webp"
-                }
-                alt=""
-                decoding="async"
-                draggable={false}
-              />
-            </button>
-          );
-        })}
+              Seasons
+            </span>
+            <div
+              ref={thumbsRef}
+              className="influencer-carsousel-02__thumbs-row"
+              role="tablist"
+              aria-label="Seasons"
+            >
+              {Array.from({ length: 10 }, (_, i) => {
+                const item = items[i] ?? null;
+                const active = Boolean(
+                  item && item.id === (focused ?? items[0])?.id,
+                );
+                return (
+                  <button
+                    key={item?.id ?? `thumb-placeholder-${i}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={item?.name ?? `Theme ${i + 1}`}
+                    disabled={!item}
+                    className={[
+                      "influencer-carsousel-02__thumb",
+                      active ? "is-active" : "",
+                      !item ? "is-placeholder" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    onClick={() => {
+                      if (!item) return;
+                      if (thumbsRef.current?.dataset.dragMoved === "1") return;
+                      setSelectedId(item.id);
+                      setFocused(item);
+                    }}
+                  >
+                    <img
+                      src={
+                        item
+                          ? (thumbPosters[i] ?? seasonPosterForItem(item))
+                          : "/img/placeholder.webp"
+                      }
+                      alt=""
+                      decoding="async"
+                      draggable={false}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
