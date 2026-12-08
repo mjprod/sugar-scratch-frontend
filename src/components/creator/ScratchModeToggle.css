@@ -10,7 +10,7 @@
   align-items: center;
   gap: 0.35rem;
   width: min(100%, 22.5rem);
-  height: 3.05rem;
+  height: 3.5rem;
   padding: 0.25rem 0.42rem;
   border: 1px solid oklch(1 0 0 / 0.12);
   border-radius: 999px;

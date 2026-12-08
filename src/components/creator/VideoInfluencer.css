@@ -42,6 +42,14 @@ body[data-theme="v8"]
   pointer-events: none;
 }
 
+/* Full-bright video — kill the photo-carousel floor fade mask on scenes. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .influencer-carsousel-02__scene-clip {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 /* Diamond mark ↔ price digits on purple Play CTAs. */
 body[data-theme="v8"]
   .video-influencer.influencer-carsousel-02

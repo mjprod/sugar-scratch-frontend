@@ -57,8 +57,8 @@ body[data-theme="v8"] .cpv2-pane-chrome {
   z-index: 40;
   flex: 0 0 auto;
   width: 100%;
-  /* Sit closer under the floating top nav; keep a slim gap. */
-  margin-top: var(--space-2);
+  /* Extra air under the nav plate (shell padding already clears the HUD). */
+  margin-top: calc(var(--space-2) + 1dvh);
   touch-action: pan-y;
 }
 
@@ -72,11 +72,33 @@ body[data-theme="v8"] .cpv2-pane-chrome {
 body[data-theme="v8"] .app-layout--hud .cpv2-shell {
   padding-top: var(--app-diamond-offset);
 }
+
+/*
+ * Scratch toggle chrome: always clear the floating top nav via safe-area +
+ * 44px plate (--mobile-top-hud-height), not a bare gap token.
+ */
+body[data-theme="v8"] .app-layout--hud .cpv2-shell--scratch-mode {
+  padding-top: calc(
+    var(
+        --mobile-top-hud-height,
+        calc(44px + max(8px, env(safe-area-inset-top, 0px)))
+      ) + var(--space-2)
+  );
+}
+
 @media (min-width: 821px) {
 
   body[data-theme="v8"][data-liquid-nav="desktop"] .cpv2-shell,
   body[data-theme="v8"][data-liquid-nav="to-desktop"] .cpv2-shell {
     padding-top: var(--app-diamond-offset);
+  }
+
+  body[data-theme="v8"][data-liquid-nav="desktop"] .cpv2-shell--scratch-mode,
+  body[data-theme="v8"][data-liquid-nav="to-desktop"] .cpv2-shell--scratch-mode {
+    padding-top: calc(
+      var(--app-top-nav-float-inset, 12px) + var(--app-top-nav-height, 56px) +
+        var(--space-2)
+    );
   }
 }
 

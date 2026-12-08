@@ -20,19 +20,28 @@ body[data-theme="v8"]
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed {
-  /* Clear HUD + in-flow mode toggle (3.05rem) — no compact profile bar. */
+  /*
+   * Clear floating top nav (safe-area + 44px) + chrome gap + mode toggle
+   * (3.5rem) — match .cpv2-shell--scratch-mode padding + .cpv2-pane-chrome.
+   */
   --carsousel-02-top-bleed: calc(
-    var(--app-diamond-offset, 0px) + var(--space-5) + 3.05rem
+    var(
+        --mobile-top-hud-height,
+        calc(44px + max(8px, env(safe-area-inset-top, 0px)))
+      ) + var(--space-2) + var(--space-2) + 1dvh + 3.5rem + var(--space-2)
   );
-  /* Match .cpv2-page.no-sticky-cta .cpv2-shell bottom clearance. */
-  --carsousel-02-bottom-bleed: calc(
-    120px + env(safe-area-inset-bottom, 0px)
-  );
+  /*
+   * Pack floor — cards sit on the viewport bottom (independent of seasons strip).
+   */
+  --carsousel-02-bottom-bleed: 0px;
   /* Thumbs stack: toggle clearance + label + circles + pad + gap. */
   --carsousel-02-thumbs-h: 7.25rem;
-  /* Strip lift from viewport bottom (tucked toward dock). */
+  /*
+   * TEMP: seasons plate parked high so we can walk it down on device.
+   * Only drives .influencer-carsousel-02__thumbs (+ glass CTAs above it).
+   */
   --carsousel-02-thumbs-bottom: calc(
-    env(safe-area-inset-bottom, 0px) + 10.5dvh
+    96px + 0.75dvh + env(safe-area-inset-bottom, 0px) + 2rem
   );
   position: absolute;
   top: 0;
@@ -77,10 +86,9 @@ body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
   .mobile-css-carousel-stage.is-flat {
   /*
-   * Only clear the dock — packs/name may tuck behind the thumb strip.
-   * View Theme keeps its own thumbs-h offset (see glass-plate below).
+   * Cards flush to the viewport floor — seasons strip overlays above them.
    */
-  padding-bottom: calc(var(--carsousel-02-bottom-bleed) + 4dvh);
+  padding-bottom: var(--carsousel-02-bottom-bleed, 0px);
   box-sizing: border-box;
 }
 
@@ -140,8 +148,11 @@ body[data-theme="v8"]
   /* Keep the large chevrons on desktop too (global default is 42px). */
   width: 84px;
   height: 84px;
-  /* Near viewport vertical middle (stage starts below top-bleed). */
-  top: calc(39dvh - var(--carsousel-02-top-bleed, 0px));
+  /* A bit below mid-viewport; tracks safe-area on notched devices. */
+  top: calc(
+    47dvh - var(--carsousel-02-top-bleed, 0px) +
+      env(safe-area-inset-bottom, 0px)
+  );
   transform: translateY(-50%);
 }
 
@@ -167,7 +178,7 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel-stage.is-flat {
-  min-height: 34rem;
+  min-height: calc(34rem * 1.25);
   align-items: flex-end;
 }
 
@@ -176,7 +187,7 @@ body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel-stage.is-flat
   .mobile-css-carousel.swiper {
-  min-height: 34rem;
+  min-height: calc(34rem * 1.25);
   padding-top: 0;
   padding-bottom: 0;
   transform: none;
@@ -185,10 +196,10 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel .swiper-slide {
-  width: 20.5rem;
-  max-width: 20.5rem;
+  width: calc(20.5rem * 1.15);
+  max-width: calc(20.5rem * 1.15);
   height: 100%;
-  min-height: 34rem;
+  min-height: calc(34rem * 1.25);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -197,9 +208,10 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow
   .mobile-css-carousel__pack {
-  width: 20.5rem;
-  max-width: 20.5rem;
-  height: 31rem;
+  width: calc(20.5rem * 1.15);
+  max-width: calc(20.5rem * 1.15);
+  /* Height-only bump — width stays; figure scales up from the floor. */
+  height: calc(31rem * 1.25);
   max-height: 100%;
   margin-left: 0;
   border: 0;
@@ -257,15 +269,15 @@ body[data-theme="v8"]
 }
 
 /*
- * Viewport-bleed: pack floor is bottom-bleed + 4dvh from root bottom.
- * Dock bottom = thumbs top + 1dvh, expressed from the stage/shell.
+ * Viewport-bleed: Play CTAs sit just above the seasons strip.
+ * Stage pack floor is flush (bottom-bleed 0), so no pad compensation.
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
   .mobile-css-carousel__glass-dock {
   bottom: calc(
     var(--carsousel-02-thumbs-bottom, 0px) + var(--carsousel-02-thumbs-h, 0px) +
-      1dvh - var(--carsousel-02-bottom-bleed) - 4dvh
+      1dvh - var(--carsousel-02-bottom-bleed, 0px)
   );
 }
 
@@ -279,6 +291,9 @@ body[data-theme="v8"]
   /* Full sticker in frame — wider pack + contain stops elbow/hair crops. */
   object-fit: contain;
   object-position: bottom center;
+  /* Grow with the taller pack so the head climbs toward the top edge. */
+  transform: scale(1.08);
+  transform-origin: bottom center;
 }
 
 body[data-theme="v8"]
@@ -404,13 +419,7 @@ body[data-theme="v8"]
   --carsousel-02-thumbs-h: 1.35rem;
 }
 
-body[data-theme="v8"]
-  .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed.is-seasons-collapsed {
-  /* Just above the 96px liquid-glass dock (see .nav-test-dock). */
-  --carsousel-02-thumbs-bottom: calc(
-    96px + env(safe-area-inset-bottom, 0px) + 0.5rem
-  );
-}
+/* Open + collapsed share the same dock clearance (set on .is-viewport-bleed). */
 
 .influencer-carsousel-02__thumbs {
   position: absolute;
@@ -461,8 +470,13 @@ body[data-theme="v8"]
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  -webkit-backdrop-filter: blur(0) saturate(100%) brightness(1);
-  backdrop-filter: blur(0) saturate(100%) brightness(1);
+  /*
+   * blur(0) + isolation still form a backdrop root, so child pills
+   * would only frost empty plate chrome. Drop both while collapsed.
+   */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: auto;
 }
 
 /* Glass chevron pill — same treatment as .scratch-mode-toggle__back. */
@@ -487,15 +501,20 @@ body[data-theme="v8"]
     120deg,
     rgba(170, 170, 170, 0.25) 10%,
     rgba(68, 68, 68, 0.1) 29%,
-    rgba(0, 0, 0, 0.3) 50%,
+    rgb(0 0 0 / 72%) 50%,
     rgba(169, 169, 169, 0.25) 85%
   );
   transform: translateY(-50%);
+  /* blur(0) so collapse can interpolate → blur(5px); none won't animate. */
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
   /* Only morph size/label — never animate position. */
   transition:
     width 280ms cubic-bezier(0.22, 1, 0.36, 1),
     padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    gap 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    gap 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    -webkit-backdrop-filter 320ms ease,
+    backdrop-filter 320ms ease;
   -webkit-tap-highlight-color: transparent;
   backface-visibility: hidden;
 }
@@ -513,6 +532,26 @@ body[data-theme="v8"]
   min-width: 2.25rem;
   gap: 0.35rem;
   padding-inline: 0.55rem 0.85rem;
+  /* Plate chrome is off while closed — frost lives on the pill itself. */
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+
+/* Progress pill — same blur ramp as the Seasons handle. */
+.influencer-carsousel-02__progress-avatar .progress-avatar__pill {
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
+  transition:
+    opacity 280ms ease,
+    -webkit-backdrop-filter 320ms ease,
+    backdrop-filter 320ms ease;
+}
+
+.influencer-carsousel-02__thumbs.is-collapsed
+  .influencer-carsousel-02__progress-avatar
+  .progress-avatar__pill {
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
 
 /* ProgressAvatar — left edge of the seasons plate. */
@@ -583,15 +622,21 @@ body[data-theme="v8"]
   .progress-avatar__pill {
   opacity: 0;
   /* Let the face anticipate before the pill disappears. */
-  transition: opacity 240ms ease 70ms;
+  transition:
+    opacity 240ms ease 70ms,
+    -webkit-backdrop-filter 280ms ease,
+    backdrop-filter 280ms ease;
 }
 
 .influencer-carsousel-02__thumbs.is-collapsed
   .influencer-carsousel-02__progress-avatar
   .progress-avatar__pill {
   opacity: 1;
-  /* Pill returns as the face settles back. */
-  transition: opacity 220ms ease 140ms;
+  /* Pill returns as the face settles back; blur ramps with it. */
+  transition:
+    opacity 220ms ease 140ms,
+    -webkit-backdrop-filter 320ms ease 140ms,
+    backdrop-filter 320ms ease 140ms;
 }
 
 /*
@@ -684,6 +729,7 @@ body[data-theme="v8"]
   z-index: 1;
   flex: 0 0 auto;
   margin: 0;
+  padding-left: 2%;
   font-size: var(--text-body);
   font-weight: 500;
   line-height: 1;
@@ -797,10 +843,13 @@ body[data-theme="v8"]
   }
 }
 
-/* Desktop: no bottom dock — keep the collapsed peek near the floor. */
+/* Desktop: no liquid-glass dock — park strip + pack floor near the base. */
 @media (min-width: 821px) {
   body[data-theme="v8"]
-    .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed.is-seasons-collapsed {
+    .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed {
+    --carsousel-02-bottom-bleed: calc(
+      env(safe-area-inset-bottom, 0px) + 1.5rem
+    );
     --carsousel-02-thumbs-bottom: calc(
       env(safe-area-inset-bottom, 0px) + 1.5rem
     );

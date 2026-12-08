@@ -173,21 +173,15 @@ function CreatorScreenInner({
     paneSwipeRef.current = { x: event.clientX, y: event.clientY };
   }
 
-  function onPanePointerUp(
-    event: ReactPointerEvent<HTMLElement>,
-    surface: "profile" | "chrome",
-  ) {
+  /** Profile pane only — swipe left back to carousel. Progress opens via avatar. */
+  function onPanePointerUp(event: ReactPointerEvent<HTMLElement>) {
     const start = paneSwipeRef.current;
     paneSwipeRef.current = null;
     if (!start) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-    if (surface === "profile" && dx < 0) {
-      openCarouselPane();
-      return;
-    }
-    if (surface === "chrome" && dx > 0) openProfilePane();
+    if (dx < 0) openCarouselPane();
   }
 
   function onPanePointerCancel() {
@@ -478,7 +472,7 @@ function CreatorScreenInner({
           aria-hidden={pane !== "profile"}
           {...(pane !== "profile" ? { inert: true } : {})}
           onPointerDown={onPanePointerDown}
-          onPointerUp={(event) => onPanePointerUp(event, "profile")}
+          onPointerUp={onPanePointerUp}
           onPointerCancel={onPanePointerCancel}
         >
           <div className="cpv2-shell">
@@ -508,12 +502,7 @@ function CreatorScreenInner({
           {...(pane !== "carousel" ? { inert: true } : {})}
         >
           <div className="cpv2-shell cpv2-shell--scratch-mode">
-            <div
-              className="cpv2-pane-chrome"
-              onPointerDown={onPanePointerDown}
-              onPointerUp={(event) => onPanePointerUp(event, "chrome")}
-              onPointerCancel={onPanePointerCancel}
-            >
+            <div className="cpv2-pane-chrome">
               <ScratchModeToggle
                 value={scratchMode}
                 onChange={setScratchMode}
