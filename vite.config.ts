@@ -199,6 +199,7 @@ manualChunks(id) {
             "/symbols/",
             "/sounds/",
             "/themes/",
+            "/seasons/",
             "/cursor-fx/",
           ].map((route) => [route, mediaProxyTo(mediaTarget)]),
         ),

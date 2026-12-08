@@ -6,12 +6,15 @@ import {
   fetchThemes,
   lookupThemePoster,
 } from "@/features/game/shared/themes";
+import type { SeasonThumb } from "@/features/game/shared/themeSessions";
 import {
   packItemToIteration,
   type Iteration,
 } from "@/features/packs/types";
 import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
+
+const SEASON_THUMB_SLOTS = 10;
 
 const DEMO_ART_DIR = "/images/component-lab/influencer-carsousel-02";
 
@@ -104,6 +107,10 @@ function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
 
 type Props = {
   items?: Iteration[];
+  /** `/api/theme-sessions` rows for the bottom season selector. */
+  seasons?: SeasonThumb[];
+  selectedSeasonId?: string | null;
+  onSeasonSelect?: (seasonId: string) => void;
   stageBackdropSrc?: string;
   stageBackdropSrc2x?: string;
   stageBackdropLabel?: string;
@@ -124,6 +131,9 @@ type Props = {
  */
 export function InfluencerCarsousel02({
   items = buildInfluencerCarsousel02DemoItems(),
+  seasons = [],
+  selectedSeasonId = null,
+  onSeasonSelect,
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel = "Demo",
@@ -133,6 +143,7 @@ export function InfluencerCarsousel02({
   viewportBleed = false,
   onView,
 }: Props) {
+  const useSeasonThumbs = seasons.length > 0;
   const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
   /** Drives MobileCssCarousel.slideTo when a thumb is tapped. */
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -516,7 +527,43 @@ export function InfluencerCarsousel02({
               role="tablist"
               aria-label="Seasons"
             >
-              {Array.from({ length: 10 }, (_, i) => {
+              {Array.from({ length: SEASON_THUMB_SLOTS }, (_, i) => {
+                if (useSeasonThumbs) {
+                  const season = seasons[i] ?? null;
+                  const active = Boolean(
+                    season && season.id === selectedSeasonId,
+                  );
+                  return (
+                    <button
+                      key={season?.id ?? `season-placeholder-${i}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-label={season?.label ?? `Season ${i + 1}`}
+                      disabled={!season}
+                      className={[
+                        "influencer-carsousel-02__thumb",
+                        active ? "is-active" : "",
+                        !season ? "is-placeholder" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onClick={() => {
+                        if (!season) return;
+                        if (thumbsRef.current?.dataset.dragMoved === "1") return;
+                        onSeasonSelect?.(season.id);
+                      }}
+                    >
+                      <img
+                        src={season?.posterUrl || "/img/placeholder.webp"}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                      />
+                    </button>
+                  );
+                }
+
                 const item = items[i] ?? null;
                 const active = Boolean(
                   item && item.id === (focused ?? items[0])?.id,

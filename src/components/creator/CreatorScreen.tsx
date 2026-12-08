@@ -28,6 +28,13 @@ import { useAuth } from "@/contexts/useAuth";
 import { CatalogProvider } from "@/shared/catalog/CatalogContext";
 import { type BackendModel } from "@/shared/backend/collection";
 import { fetchThemes } from "@/features/game/shared/themes";
+import {
+  deckScopeForSeason,
+  fetchThemeSessions,
+  pickInitialSeasonId,
+  seasonThumbFromSession,
+  type ThemeSessionInfo,
+} from "@/features/game/shared/themeSessions";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import { modelDisplayName } from "@/shared/backend/modelProfile";
 import { formatSocialHandle } from "@/shared/catalog/characters";
@@ -201,6 +208,9 @@ function CreatorScreenInner({
   const [catalogThemes, setCatalogThemes] = useState<
     Array<{ id: string; name: string }>
   >([]);
+  /** Parent seasons from `/api/theme-sessions` (thumbs + deck scope). */
+  const [themeSessions, setThemeSessions] = useState<ThemeSessionInfo[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
 
   useEffect(() => {
     // After the swap, shownMode catching up re-runs this effect and would
@@ -244,6 +254,23 @@ function CreatorScreenInner({
           name: theme.label?.trim() || theme.id,
         })),
       );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchThemeSessions().then((sessions) => {
+      if (cancelled) return;
+      setThemeSessions(sessions);
+      setSelectedSeasonId((current) => {
+        if (current && sessions.some((session) => session.id === current)) {
+          return current;
+        }
+        return pickInitialSeasonId(sessions);
+      });
     });
     return () => {
       cancelled = true;
@@ -297,13 +324,22 @@ function CreatorScreenInner({
     return keys.length > 0 ? keys : null;
   }, [model?.theme_avatars]);
 
+  const selectedSeason = useMemo(
+    () =>
+      themeSessions.find((session) => session.id === selectedSeasonId) ?? null,
+    [themeSessions, selectedSeasonId],
+  );
+  const seasonThumbs = useMemo(
+    () => themeSessions.map(seasonThumbFromSession),
+    [themeSessions],
+  );
   const themeMotionSlides = useMemo(() => {
     const deck = profileDeckThemesFromCatalog(
       catalogThemes,
-      publishedThemeIds,
+      deckScopeForSeason(selectedSeason, publishedThemeIds),
     );
     return buildProfileThemeMotionSlides(deck, themeStickers);
-  }, [catalogThemes, publishedThemeIds, themeStickers]);
+  }, [catalogThemes, publishedThemeIds, selectedSeason, themeStickers]);
   const themeMotionItems = useMemo(
     () => themeMotionSlides.map((slide) => slide.item),
     [themeMotionSlides],
@@ -529,6 +565,9 @@ function CreatorScreenInner({
                 {shownMode === "video" ? (
                   <VideoInfluencer
                     items={themeMotionItems}
+                    seasons={seasonThumbs}
+                    selectedSeasonId={selectedSeasonId}
+                    onSeasonSelect={setSelectedSeasonId}
                     sceneVideoByThemeKey={themeMovies}
                     scenePosterByThemeKey={themeMoviePosters}
                     avatarUrl={avatarUrl || undefined}
@@ -540,6 +579,9 @@ function CreatorScreenInner({
                 ) : (
                   <InfluencerCarsousel02
                     items={themeMotionItems}
+                    seasons={seasonThumbs}
+                    selectedSeasonId={selectedSeasonId}
+                    onSeasonSelect={setSelectedSeasonId}
                     stageBackdropLabel={creatorName}
                     avatarUrl={avatarUrl || undefined}
                     avatarProgress={avatarProgress}

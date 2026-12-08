@@ -6,6 +6,7 @@ import {
   fetchThemes,
   lookupThemePoster,
 } from "@/features/game/shared/themes";
+import type { SeasonThumb } from "@/features/game/shared/themeSessions";
 import {
   packItemToIteration,
   type Iteration,
@@ -14,6 +15,8 @@ import { canonicalThemeKey } from "@/services/collection";
 import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
 import "./VideoInfluencer.css";
+
+const SEASON_THUMB_SLOTS = 10;
 
 /** Local placeholders when a theme has no movie_sticker yet. */
 const PLACEHOLDER_VIDEOS = [
@@ -109,6 +112,10 @@ function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
 
 type Props = {
   items?: Iteration[];
+  /** `/api/theme-sessions` rows for the bottom season selector. */
+  seasons?: SeasonThumb[];
+  selectedSeasonId?: string | null;
+  onSeasonSelect?: (seasonId: string) => void;
   /** canonicalThemeKey → movie_sticker MP4 (VideoScratch only; not on items). */
   sceneVideoByThemeKey?: Record<string, string> | null;
   /** canonicalThemeKey → movie_sticker_poster still for <video poster>. */
@@ -132,6 +139,9 @@ type Props = {
  */
 export function VideoInfluencer({
   items = buildVideoInfluencerDemoItems(),
+  seasons = [],
+  selectedSeasonId = null,
+  onSeasonSelect,
   sceneVideoByThemeKey = null,
   scenePosterByThemeKey = null,
   stageBackdropSrc,
@@ -143,6 +153,7 @@ export function VideoInfluencer({
   viewportBleed = false,
   onView,
 }: Props) {
+  const useSeasonThumbs = seasons.length > 0;
   const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
   const [selectedId, setSelectedId] = useState<string | null>(
     items[0]?.id ?? null,
@@ -509,7 +520,43 @@ export function VideoInfluencer({
               role="tablist"
               aria-label="Seasons"
             >
-              {Array.from({ length: 10 }, (_, i) => {
+              {Array.from({ length: SEASON_THUMB_SLOTS }, (_, i) => {
+                if (useSeasonThumbs) {
+                  const season = seasons[i] ?? null;
+                  const active = Boolean(
+                    season && season.id === selectedSeasonId,
+                  );
+                  return (
+                    <button
+                      key={season?.id ?? `season-placeholder-${i}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-label={season?.label ?? `Season ${i + 1}`}
+                      disabled={!season}
+                      className={[
+                        "influencer-carsousel-02__thumb",
+                        active ? "is-active" : "",
+                        !season ? "is-placeholder" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onClick={() => {
+                        if (!season) return;
+                        if (thumbsRef.current?.dataset.dragMoved === "1") return;
+                        onSeasonSelect?.(season.id);
+                      }}
+                    >
+                      <img
+                        src={season?.posterUrl || "/img/placeholder.webp"}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                      />
+                    </button>
+                  );
+                }
+
                 const item = items[i] ?? null;
                 const active = Boolean(
                   item && item.id === (focused ?? items[0])?.id,
