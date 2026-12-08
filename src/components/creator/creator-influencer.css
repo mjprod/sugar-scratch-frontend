@@ -613,7 +613,7 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate 
   z-index: 2;
   display: grid;
   /* Wide slot first — Play 6x, then Play 1x. */
-  grid-template-columns: 2fr 1.4fr;
+  grid-template-columns: 1.3fr 1fr;
   width: 96%;
   height: 4.5625rem;
   margin: 0% 0% 2% 2%;
@@ -649,12 +649,14 @@ body[data-theme="v8"]
   top: 0;
   left: 0;
   z-index: 4;
-  transform: translate(-54%, calc(-100% - 5px));
-  /* transform-origin: bottom; */
-  padding: 0.22rem 0.45rem;
+  /* Pivot just under the ::after caret tip (left + half-width, bottom + tip). */
+  transform-origin: calc(2.85rem + 8px) calc(100% + 8px);
+  transform: translate(-34%, calc(-75% - 5px)) rotate(0deg) scale(1);
+  padding: var(--space-1-5) var(--space-2);
   border-radius: 0.35rem;
-  background: #c44545;
-  color: #fff;
+  /* Default / VideoScratch */
+  background: #3b0a53;
+  color: #f0e4ff;
   font-size: var(--text-caption);
   font-weight: 700;
   line-height: 1.15;
@@ -664,6 +666,31 @@ body[data-theme="v8"]
   pointer-events: none;
   -webkit-user-select: none;
   user-select: none;
+  transition: transform 300ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+/* VideoScratch */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-purple {
+  background: #3b0a53;
+  color: #f0e4ff;
+}
+
+/* PhotoScratch */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-gold {
+  background: #422d0d;
+  color: #fff4d6;
+}
+
+/* Seasons closed — tip-pivot tilt left; snappier than the open ease. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow.is-seasons-collapsed
+  .mobile-css-carousel__unlock-callout {
+  transform: translate(-54%, calc(-100% - 5px)) rotate(-28deg) scale(1.1);
+  transition: transform 240ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
 }
 
 /* Caret pointing down into the button. */
@@ -672,11 +699,23 @@ body[data-theme="v8"]
   .mobile-css-carousel__unlock-callout::after {
   content: "";
   position: absolute;
-  left: 1.65rem;
+  left: 2.85rem;
   bottom: -8px;
   border-left: 8px solid transparent;
   border-right: 8px solid transparent;
-  border-top: 8px solid #c44545;
+  border-top: 8px solid #3b0a53;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-purple::after {
+  border-top-color: #3b0a53;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-gold::after {
+  border-top-color: #422d0d;
 }
 
 body[data-theme="v8"]
@@ -727,7 +766,7 @@ body[data-theme="v8"]
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.1em;
+  gap: 0.3em;
   line-height: 1.15;
   white-space: normal;
   text-align: center;
@@ -742,7 +781,8 @@ body[data-theme="v8"]
   font-weight: 1000;
   font-size: var(--text-headline);
   letter-spacing: -0.2px;
-  text-transform: uppercase;
+  /* Keep the multiplier “x” lowercase (no text-transform). */
+  text-transform: none;
   text-shadow: -3px 1px 0px #00000047;
 }
 

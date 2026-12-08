@@ -1855,10 +1855,19 @@ export function MobileCssCarousel({
             <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
               <div className="mobile-css-carousel__glass-plate-cta">
                 <span
-                  className="mobile-css-carousel__unlock-callout"
+                  className={[
+                    "mobile-css-carousel__unlock-callout",
+                    viewCssTone === "purple"
+                      ? "is-purple"
+                      : viewCssTone === "gold"
+                        ? "is-gold"
+                        : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                   aria-hidden="true"
                 >
-                  Unlocks
+                  Unlocks Theme
                   <br />
                   Free Play
                 </span>
@@ -1870,7 +1879,7 @@ export function MobileCssCarousel({
                   label={
                     <>
                       <span className="mobile-css-carousel__glass-plate-play-mult">
-                        Play 6x
+                        PLAY 6x
                       </span>
                       <span className="mobile-css-carousel__glass-plate-price">
                         <span className="mobile-css-carousel__glass-plate-price-coin">
@@ -1921,7 +1930,7 @@ export function MobileCssCarousel({
                 label={
                   <>
                     <span className="mobile-css-carousel__glass-plate-play-mult">
-                      Play 1x
+                      PLAY 1x
                     </span>
                     <span className="mobile-css-carousel__glass-plate-price">
                       <span className="mobile-css-carousel__glass-plate-price-coin">
