@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DotLottieReact, type DotLottie } from "@lottiefiles/dotlottie-react";
 import "@/lib/lottie/setupWasm";
 import { lottieRenderConfig } from "@/utils/lottieRender";
@@ -17,13 +17,6 @@ const FIRE_RUSH_SIZE_PX = 70;
 type PhotoFireRushProps = {
   /** Seconds to count down (timer owns expire; Lottie is visual-only). */
   seconds?: number;
-  /**
-   * Hue-rotate in degrees for the fever Lottie.
-   * When `hueManual` is set, drives `filter` directly (lab slider).
-   */
-  hueDeg?: number;
-  /** Lab: stop the auto hue cycle and use `hueDeg` from the debug slider. */
-  hueManual?: boolean;
   onExpire: () => void;
 };
 
@@ -36,8 +29,6 @@ type PhotoFireRushProps = {
  */
 export function PhotoFireRush({
   seconds = PHOTO_FIRE_RUSH_S,
-  hueDeg = 0,
-  hueManual = false,
   onExpire,
 }: PhotoFireRushProps) {
   const start = Math.max(1, Math.ceil(seconds));
@@ -179,22 +170,11 @@ export function PhotoFireRush({
 
   const showFallback = reduceMotion || lottieFailed;
 
-  const hue = ((hueDeg % 360) + 360) % 360;
-
   return (
     <div
-      className={[
-        "photo-fire-rush",
-        frozen ? "is-frozen" : "",
-        hueManual ? "is-hue-manual" : "",
-      ]
+      className={["photo-fire-rush", frozen ? "is-frozen" : ""]
         .filter(Boolean)
         .join(" ")}
-      style={
-        hueManual
-          ? ({ ["--fever-hue"]: `${hue}deg` } as CSSProperties)
-          : undefined
-      }
       aria-live="polite"
       aria-label={
         frozen

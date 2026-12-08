@@ -2337,7 +2337,7 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   );
 }
 
-/* Lab debug — fever force + hue slider. */
+/* Lab debug — fever force. */
 .photo-card-lab-debug {
   position: absolute;
   right: max(10px, env(safe-area-inset-right, 0px));
@@ -2381,44 +2381,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   accent-color: oklch(0.72 0.19 45);
 }
 
-.photo-card-lab-hue {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid oklch(1 0 0 / 0.22);
-  border-radius: 14px;
-  background: oklch(0.18 0.02 40 / 0.82);
-  color: oklch(1 0 0 / 0.92);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  pointer-events: auto;
-  touch-action: manipulation;
-  user-select: none;
-}
-
-.photo-card-lab-hue__label {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.photo-card-lab-hue__range {
-  width: 100%;
-  margin: 0;
-  accent-color: oklch(0.72 0.19 45);
-  cursor: pointer;
-}
-
-.photo-card-lab-hue__range:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 /* After Ready→Go: top-center fever countdown. Scratch through it → fire mode. */
 .photo-fire-rush {
-  --fever-hue: 0deg;
   position: absolute;
   top: calc(max(8px, env(safe-area-inset-top, 0px)) + 8px);
   left: 50%;
@@ -2429,27 +2393,43 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   /* Own compositor layer so the DotLottie canvas stays above WebGL. */
   isolation: isolate;
   transform: translate3d(-50%, 0, 0);
-  /* Animate filter directly — custom-prop hue keyframes need @property,
-     which does not reliably register from the injected scratch <style>. */
-  filter: hue-rotate(var(--fever-hue));
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .photo-fire-rush:not(.is-hue-manual) {
-    animation: fever-hue-shift 1s linear infinite;
-  }
-}
-
-.photo-fire-rush.is-hue-manual {
-  animation: none;
-  filter: hue-rotate(var(--fever-hue));
-}
-
+/* Discrete +50deg every 0.15s — POP COINS bubble-collect only (not fever Lottie). */
 @keyframes fever-hue-shift {
-  from {
+  0%,
+  12.499% {
     filter: hue-rotate(0deg);
   }
-  to {
+  12.5%,
+  24.999% {
+    filter: hue-rotate(50deg);
+  }
+  25%,
+  37.499% {
+    filter: hue-rotate(100deg);
+  }
+  37.5%,
+  49.999% {
+    filter: hue-rotate(150deg);
+  }
+  50%,
+  62.499% {
+    filter: hue-rotate(200deg);
+  }
+  62.5%,
+  74.999% {
+    filter: hue-rotate(250deg);
+  }
+  75%,
+  87.499% {
+    filter: hue-rotate(300deg);
+  }
+  87.5%,
+  99.999% {
+    filter: hue-rotate(350deg);
+  }
+  100% {
     filter: hue-rotate(360deg);
   }
 }
@@ -2537,7 +2517,6 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 
 /* After scratch: PhotoCountdown (POP COINS) while tapping color bubbles. */
 .photo-bubble-collect-timer {
-  --fever-hue: 0deg;
   position: absolute;
   left: 50%;
   top: calc(max(8px, env(safe-area-inset-top, 0px)) + 8px);
@@ -2547,22 +2526,16 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   isolation: isolate;
 }
 
-/* Fever / lab hue — filter on this wrapper so both countdown canvases + digits shift. */
+/* Fire-mode hue — wrapper filter shifts countdown canvases + digits. */
 @media (prefers-reduced-motion: no-preference) {
-  .photo-bubble-collect-timer.is-hue-animating:not(.is-hue-manual) {
-    animation: fever-hue-shift 1s linear infinite;
+  .photo-bubble-collect-timer.is-hue-animating {
+    /* 8 × 0.15s steps of +50deg → full loop */
+    animation: fever-hue-shift 1.2s linear infinite;
   }
 }
 
-.photo-bubble-collect-timer.is-hue-manual {
-  animation: none;
-  filter: hue-rotate(var(--fever-hue));
-}
-
-.photo-bubble-collect-timer.is-hue-animating:not(.is-hue-manual) .photo-countdown,
-.photo-bubble-collect-timer.is-hue-manual .photo-countdown,
-.photo-bubble-collect-timer.is-hue-animating:not(.is-hue-manual) .photo-countdown canvas,
-.photo-bubble-collect-timer.is-hue-manual .photo-countdown canvas {
+.photo-bubble-collect-timer.is-hue-animating .photo-countdown,
+.photo-bubble-collect-timer.is-hue-animating .photo-countdown canvas {
   /* Let the wrapper filter own the hue; avoid double-filtering canvases. */
   filter: none;
 }

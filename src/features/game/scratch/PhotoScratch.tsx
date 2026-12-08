@@ -859,18 +859,12 @@ export function PhotoScratch({
   onLeave,
   loopFromIntro = false,
   forceFeverMode = false,
-  feverHueDeg = 0,
-  feverHueManual = false,
 }: {
   onLeave?: () => void;
   /** Lab: after a card finishes, replay it from the theme intro. */
   loopFromIntro?: boolean;
   /** Lab/debug: grant FIRE ×10 without clearing the garment in time. */
   forceFeverMode?: boolean;
-  /** Lab/debug: hue-rotate degrees for the fever countdown Lottie. */
-  feverHueDeg?: number;
-  /** Lab/debug: drive hue from the slider instead of the auto cycle. */
-  feverHueManual?: boolean;
 } = {}) {
   const navigate = useNavigate();
   const { authed, bumpInventoryRevision } = useAuth();
@@ -4228,8 +4222,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             <PhotoFireRush
               key={fireRushToken}
               seconds={FIRE_MODE_WINDOW_S}
-              hueDeg={feverHueDeg}
-              hueManual={feverHueManual}
               onExpire={expireFireRush}
             />
           ) : null}
@@ -4242,18 +4234,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             <div
               className={[
                 "photo-bubble-collect-timer",
-                fireModeEarned || feverHueManual ? "is-hue-animating" : "",
-                feverHueManual ? "is-hue-manual" : "",
+                /* Hue only after fire mode — miss the fever window → plain POP COINS. */
+                fireModeEarned ? "is-hue-animating" : "",
               ]
                 .filter(Boolean)
                 .join(" ")}
-              style={
-                feverHueManual
-                  ? ({
-                      ["--fever-hue"]: `${((feverHueDeg % 360) + 360) % 360}deg`,
-                    } as CSSProperties)
-                  : undefined
-              }
               aria-live="polite"
             >
               <PhotoCountdown

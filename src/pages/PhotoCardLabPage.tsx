@@ -24,11 +24,6 @@ export function PhotoCardLabPage() {
   const [forceFeverMode, setForceFeverMode] = useState(
     () => searchParams.get("fever") === "1",
   );
-  const [hueManual, setHueManual] = useState(true);
-  const [hueDeg, setHueDeg] = useState(() => {
-    const raw = Number(searchParams.get("hue"));
-    return Number.isFinite(raw) ? Math.min(360, Math.max(0, raw)) : 0;
-  });
 
   useEffect(() => {
     if (card && freePlay) return;
@@ -42,11 +37,10 @@ export function PhotoCardLabPage() {
     const next = new URLSearchParams(searchParams);
     if (forceFeverMode) next.set("fever", "1");
     else next.delete("fever");
-    if (hueManual) next.set("hue", String(Math.round(hueDeg)));
-    else next.delete("hue");
+    next.delete("hue");
     if (next.toString() === searchParams.toString()) return;
     setSearchParams(next, { replace: true });
-  }, [forceFeverMode, hueDeg, hueManual, searchParams, setSearchParams]);
+  }, [forceFeverMode, searchParams, setSearchParams]);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.scratchGame = "1";
@@ -73,8 +67,6 @@ export function PhotoCardLabPage() {
           key={card}
           loopFromIntro
           forceFeverMode={forceFeverMode}
-          feverHueDeg={hueDeg}
-          feverHueManual={hueManual}
           onLeave={() => navigate(Paths.home)}
         />
         <div className="photo-card-lab-debug">
@@ -85,29 +77,6 @@ export function PhotoCardLabPage() {
               onChange={(event) => setForceFeverMode(event.target.checked)}
             />
             Fever mode
-          </label>
-          <label className="photo-card-lab-fever-toggle">
-            <input
-              type="checkbox"
-              checked={hueManual}
-              onChange={(event) => setHueManual(event.target.checked)}
-            />
-            Hue lock
-          </label>
-          <label className="photo-card-lab-hue">
-            <span className="photo-card-lab-hue__label">
-              Hue {Math.round(hueDeg)}°
-            </span>
-            <input
-              type="range"
-              className="photo-card-lab-hue__range"
-              min={0}
-              max={360}
-              step={1}
-              value={hueDeg}
-              disabled={!hueManual}
-              onChange={(event) => setHueDeg(Number(event.target.value))}
-            />
           </label>
         </div>
         <StageSoundsDebug />
