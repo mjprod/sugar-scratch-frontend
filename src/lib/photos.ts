@@ -3,6 +3,8 @@
  * Spec 8 holographic pack art (local) for carousel / collection / splash.
  */
 
+import { lookupThemePoster } from "@/features/game/shared/themes";
+
 /** Spec 8 holographic / revealed pack covers */
 export const HOLO_PACKS = {
   cyberHolo: "/images/packs/cyber-holo.webp",
@@ -78,6 +80,22 @@ export const MODEL_PACK_PHOTOS = {
   julianaTeacher: "/images/cards/themes/juliana-teacher.jpg",
 } as const;
 
+/**
+ * Local Juliana theme stills — word-boundary allow-list only.
+ * Avoids substring false positives (Fireworks, Campfire, Teachers' Pet, …).
+ * Keep in sync with THEME_ALIASES fire/gym/nurse/police/teacher keys.
+ */
+function localJulianaThemeCover(theme: string): string | null {
+  if (/\bfire(girl|fighter)?\b/.test(theme)) {
+    return MODEL_PACK_PHOTOS.julianaFiregirl;
+  }
+  if (/\bgym\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaGym;
+  if (/\bnurse\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaNurse;
+  if (/\bpolice\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaPolice;
+  if (/\bteacher\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaTeacher;
+  return null;
+}
+
 export const PREFERENCE_PHOTOS = [
   CREATOR_CARD_PHOTOS.juliana,
   HOLO_PACKS.kimonoHolo,
@@ -96,30 +114,47 @@ export function isProbablyVideoUrl(url: string): boolean {
 
 /**
  * Inventory tile cover. Prefer the stored URL, including API pack-face videos.
- * Local stills are only a fallback when no cover was persisted.
+ * Theme API posters win over local MODEL_PACK_PHOTOS; locals stay as fallback.
  */
 export function resolveInventoryCoverUrl(input: {
   coverUrl?: string | null;
   packId?: string | null;
+  themeId?: string | null;
   themeName?: string | null;
   creator?: string | null;
+  /** Explicit /api/themes poster; otherwise looked up by themeId / themeName. */
+  poster?: string | null;
 }): string {
   const raw = input.coverUrl?.trim() ?? "";
   if (raw) return raw;
 
+  const apiPoster =
+    input.poster?.trim() ||
+    lookupThemePoster(input.themeId) ||
+    lookupThemePoster(input.themeName);
+  if (apiPoster) return apiPoster;
+
   const packId = input.packId?.trim() ?? "";
   if (packId && PACK_PHOTOS[packId]) return PACK_PHOTOS[packId];
 
-  const theme = (input.themeName ?? "").toLowerCase();
+  // Empty themeName is common from backend — don't let ?? skip themeId.
+  const theme = (input.themeName || input.themeId || "").toLowerCase();
   const creator = (input.creator ?? "").toLowerCase();
+  const themeCover = localJulianaThemeCover(theme);
+
   if (creator.includes("juliana") || theme.includes("juliana")) {
-    if (/fire|pack\s*1/.test(theme)) return MODEL_PACK_PHOTOS.julianaFiregirl;
-    if (/gym|pack\s*2/.test(theme)) return MODEL_PACK_PHOTOS.julianaGym;
-    if (/nurse|pack\s*3/.test(theme)) return MODEL_PACK_PHOTOS.julianaNurse;
-    if (/police|pack\s*4/.test(theme)) return MODEL_PACK_PHOTOS.julianaPolice;
-    if (/teach|pack\s*5/.test(theme)) return MODEL_PACK_PHOTOS.julianaTeacher;
+    if (themeCover) return themeCover;
+    // Pack-slot labels only when this is a Juliana inventory row.
+    if (/\bpack\s*1\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaFiregirl;
+    if (/\bpack\s*2\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaGym;
+    if (/\bpack\s*3\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaNurse;
+    if (/\bpack\s*4\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaPolice;
+    if (/\bpack\s*5\b/.test(theme)) return MODEL_PACK_PHOTOS.julianaTeacher;
     return CREATOR_CARD_PHOTOS.juliana;
   }
+
+  // Theme-only: exact allow-list keys only — never pack-N or loose substrings.
+  if (themeCover) return themeCover;
 
   return HOLO_PACKS.cyberHolo;
 }

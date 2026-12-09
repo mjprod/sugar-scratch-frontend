@@ -3,6 +3,7 @@ import type {
   BackendCollectionGroup,
   BackendCollectionTheme,
 } from "../../shared/backend/collection";
+import { lookupThemePoster } from "../game/shared/themes";
 import type { DeckGroup } from "./lib/cardGroups";
 import type { CardConfig } from "./lib/cards";
 
@@ -53,6 +54,8 @@ function mergeThemeGroups(
 
 function themeCoverUrl(group: BackendCollectionGroup): string {
   return (
+    lookupThemePoster(group.themeId) ||
+    lookupThemePoster(group.themeName) ||
     group.avatarUrl ||
     group.cards.find((card) => card.photoUrls?.some(Boolean))?.photoUrls.find(
       Boolean,

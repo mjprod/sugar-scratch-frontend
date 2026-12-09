@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Play } from "lucide-react";
 import { McpPhotoPlayCta } from "@/components/creator/McpPhotoPlayCta";
+import {
+  MCP_PHOTO_CELL_STATES,
+  McpPhotoCell,
+  type McpPhotoCellState,
+} from "@/components/creator/McpPhotoCell";
 import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import {
   LockStatusBanner,
@@ -34,6 +39,9 @@ import {
   InfluencerHolder,
   InfluencerHolderSkeleton,
 } from "@/components/collection/InfluencerHolder";
+import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
+import { InfluencerCarousel03 } from "@/components/creator/InfluencerCarousel03";
+import { ProgressAvatar } from "@/components/progress-avatar/ProgressAvatar";
 import { fetchCatalogPhotoCards } from "@/features/game/shared/catalog";
 import { PackPreview } from "@/components/pack-preview/PackPreview";
 import {
@@ -123,6 +131,13 @@ export function ComponentLabPage() {
   const [sliderCtaVariant, setSliderCtaVariant] =
     useState<LabCssCtaVariant>("default");
   const [dangerCtaDisabled, setDangerCtaDisabled] = useState(false);
+  const [photoCellLayers, setPhotoCellLayers] = useState({
+    background: "",
+    top: "",
+  });
+  const [photoCellDesign, setPhotoCellDesign] = useState(true);
+  const [photoCellState, setPhotoCellState] =
+    useState<McpPhotoCellState>("is-unplayed has-price-cta");
   const [packCurrency, setPackCurrency] =
     useState<CurrencyPackCurrency>("diamonds");
   const [packBadge, setPackBadge] = useState<StoreBadge | "none">("Best Value");
@@ -136,6 +151,7 @@ export function ComponentLabPage() {
     avatarUrl: string;
     progress: CollectionProgressCounts;
   } | null>(null);
+  const [progressAvatarPct, setProgressAvatarPct] = useState(30);
   const [threeItems, setThreeItems] = useState<ThreeMotionItem[]>([
     {
       id: "left",
@@ -213,6 +229,19 @@ export function ComponentLabPage() {
         if (cancelled) return;
         const photo = photos[0];
         if (!photo) return;
+        const juliana =
+          photos.find(
+            (entry) =>
+              entry.model_id === "julianaval" &&
+              entry.background?.trim() &&
+              (entry.clothes?.trim() || entry.bikini?.trim()),
+          ) ?? photos.find((entry) => entry.model_id === "julianaval");
+        if (juliana) {
+          setPhotoCellLayers({
+            background: juliana.background?.trim() || "",
+            top: juliana.clothes?.trim() || juliana.bikini?.trim() || "",
+          });
+        }
         const background = photo.background?.trim() || "";
         const topLayer = photo.clothes?.trim() || photo.bikini?.trim() || "";
         if (background) setStaticBackgroundUrl(background);
@@ -316,6 +345,67 @@ export function ComponentLabPage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold">progressAvatar</h2>
+              <p className="mt-1 text-[12px] text-ink-tertiary">
+                Progress glass pill with layered avatar +{" "}
+                <code className="text-ink-secondary">CollectionAvatarRing</code>.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-[12px] text-ink-secondary">
+              Ring {progressAvatarPct}%
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={progressAvatarPct}
+                onChange={(event) =>
+                  setProgressAvatarPct(Number(event.target.value))
+                }
+              />
+            </label>
+          </div>
+          <div className="mt-6 flex items-center justify-center rounded-xl bg-[oklch(0.12_0_0)] px-6 py-10">
+            <ProgressAvatar
+              src={
+                holderPreview?.avatarUrl || "/models/julianaval/avatar.jpeg"
+              }
+              progress={progressAvatarPct}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div>
+            <h2 className="text-[15px] font-semibold">influencerCarsousel02</h2>
+            <p className="mt-1 text-[12px] text-ink-tertiary">
+              5 theme cards (Firefighter, Gym, Nurse, Police, Teacher). Outfit{" "}
+              <code className="text-ink-secondary">jxl → webp → png</code> local;
+              scene bg from <code className="text-ink-secondary">/api/themes</code>{" "}
+              <code className="text-ink-secondary">poster</code>, else local{" "}
+              <code className="text-ink-secondary">webp → jpg</code> (@1x / @2x).
+            </p>
+          </div>
+          <div className="mt-6 overflow-hidden rounded-xl bg-[oklch(0.12_0_0)]">
+            <InfluencerCarsousel02 />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div>
+            <h2 className="text-[15px] font-semibold">influencerCarousel03</h2>
+            <p className="mt-1 text-[12px] text-ink-tertiary">
+              Variant of influencerCarsousel02 for client comparison · same
+              offline 5-theme demo and assets. No API.
+            </p>
+          </div>
+          <div className="mt-6 overflow-hidden rounded-xl bg-[oklch(0.12_0_0)]">
+            <InfluencerCarousel03 />
+          </div>
+        </section>
+
         <section className="rounded-2xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -506,6 +596,80 @@ export function ComponentLabPage() {
                 onBuy={() => undefined}
               />
             )}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold">Photo cell</h2>
+              <p className="mt-1 text-[12px] text-ink-tertiary">
+                <code className="text-ink-secondary">.mcp-photo-cell</code>{" "}
+                from the creator photo grid — pick a state class combo.
+              </p>
+            </div>
+            <label className="flex flex-col gap-1 text-[11px] font-medium tracking-[0.08em] text-ink-tertiary uppercase">
+              State
+              <select
+                value={photoCellState}
+                onChange={(event) =>
+                  setPhotoCellState(event.target.value as McpPhotoCellState)
+                }
+                className="min-w-[8.5rem] rounded-lg border border-line bg-surface-muted px-2.5 py-1.5 text-[12px] font-medium tracking-normal text-ink normal-case"
+              >
+                {(Object.keys(MCP_PHOTO_CELL_STATES) as McpPhotoCellState[]).map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-medium tracking-[0.08em] text-ink-tertiary uppercase">
+              Theme
+              <select
+                value={motionTheme}
+                onChange={(event) =>
+                  setMotionTheme(event.target.value as MotionCardTheme)
+                }
+                className="min-w-[6.5rem] rounded-lg border border-line bg-surface-muted px-2.5 py-1.5 text-[12px] font-medium tracking-normal text-ink capitalize"
+              >
+                {MOTION_CARD_THEMES.map((theme) => (
+                  <option key={theme} value={theme}>
+                    {theme}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-end gap-2 pb-2 text-[12px] text-ink-secondary">
+              <input
+                type="checkbox"
+                checked={photoCellDesign}
+                onChange={(event) => setPhotoCellDesign(event.target.checked)}
+              />
+              Design layer
+            </label>
+          </div>
+          <div className="mt-6 grid place-items-center rounded-xl bg-[oklch(0.12_0_0)] px-6 py-12">
+            <div className="w-[218px]">
+              <McpPhotoCell
+                key={photoCellState}
+                state={photoCellState}
+                src={photoCellLayers.background || figmaPoster}
+                topSrc={photoCellLayers.top}
+                coins
+                design={
+                  photoCellDesign
+                    ? {
+                        code: "SNOS-016",
+                        name: holderPreview?.name ?? "Juliana",
+                        tag: motionTheme,
+                      }
+                    : undefined
+                }
+              />
+            </div>
           </div>
         </section>
 

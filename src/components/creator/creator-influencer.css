@@ -103,9 +103,9 @@ body[data-theme="v8"] .cpv2-influencer {
   }
 }
 
-/* —— Profile card: native-scroll open card + compositor-only compact bar —— */
+/* —— Profile card: compact bar (carousel pane) + full card (profile pane) —— */
 
-/* Shared open/close motion tokens — theme page chevron/panel need these too. */
+/* Shared motion tokens — theme page chevron/panel + creator pane track. */
 body[data-theme="v8"] {
   --cpv2-profile-expand: 260ms;
   --cpv2-profile-collapse: 380ms;
@@ -114,8 +114,18 @@ body[data-theme="v8"] {
 
 body[data-theme="v8"] .cpv2-profile-shell {
   --cpv2-profile-closed-h: 63px;
-  /* Closed identity geometry (bar). */
-  --cpv2-id-left: 57px;
+  position: relative;
+  z-index: 40;
+  flex: 0 0 auto;
+  width: 100%;
+  margin-top: var(--space-5);
+  overflow: visible;
+  isolation: isolate;
+}
+
+/* Compact bar on the carousel pane — back sits on ScratchModeToggle. */
+body[data-theme="v8"] .cpv2-profile-shell[data-variant="compact"] {
+  --cpv2-id-left: 12px;
   --cpv2-id-top: 12px;
   --cpv2-id-avatar: 38px;
   --cpv2-id-gap: 12px;
@@ -125,34 +135,11 @@ body[data-theme="v8"] .cpv2-profile-shell {
   --cpv2-id-loc-opacity: 0;
   --cpv2-id-loc-max-h: 0px;
   --cpv2-id-text-y: -0.2rem;
-  /*
-   * Layout height is ALWAYS the collapsed bar. Expanded card/progress is
-   * position:absolute so the coverflow below never reflows.
-   */
-  position: relative;
-  z-index: 40;
-  flex: 0 0 auto;
-  width: 100%;
   height: var(--cpv2-profile-closed-h);
-  margin-top: var(--space-5);
-  overflow: visible;
-  isolation: isolate;
-  transition:
-    --cpv2-id-left var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-top var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-avatar var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-gap var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-name-size var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-handle-size var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-loc-size var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-loc-opacity var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-loc-max-h var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    --cpv2-id-text-y var(--cpv2-profile-collapse) var(--cpv2-profile-ease);
 }
 
-body[data-theme="v8"] .cpv2-profile-shell[data-open="true"] {
-  z-index: 60;
-  /* Open identity geometry (card). */
+/* Always-open profile card on the left pane. */
+body[data-theme="v8"] .cpv2-profile-shell[data-variant="profile"] {
   --cpv2-id-left: 9px;
   --cpv2-id-top: 58px;
   --cpv2-id-avatar: 83px;
@@ -163,17 +150,8 @@ body[data-theme="v8"] .cpv2-profile-shell[data-open="true"] {
   --cpv2-id-loc-opacity: 1;
   --cpv2-id-loc-max-h: 1.4rem;
   --cpv2-id-text-y: 0px;
-  transition:
-    --cpv2-id-left var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-top var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-avatar var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-gap var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-name-size var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-handle-size var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-loc-size var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-loc-opacity var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-loc-max-h var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    --cpv2-id-text-y var(--cpv2-profile-expand) var(--cpv2-profile-ease);
+  z-index: 60;
+  height: auto;
 }
 
 /* Collapsed chrome — permanent layout spacer. */
@@ -181,65 +159,58 @@ body[data-theme="v8"] .cpv2-profile-bar-slot {
   position: relative;
   z-index: 1;
   height: var(--cpv2-profile-closed-h);
-  transition: opacity var(--cpv2-profile-collapse) var(--cpv2-profile-ease);
-}
-
-body[data-theme="v8"] .cpv2-profile-shell[data-open="true"] .cpv2-profile-bar-slot {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--cpv2-profile-expand) var(--cpv2-profile-ease);
 }
 
 body[data-theme="v8"] .cpv2-profile-bar-slot-inner {
   height: 100%;
 }
 
-/* Expanded card + progress paints over the coverflow. */
-body[data-theme="v8"] .cpv2-profile-panel {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+/* Profile pane card — normal flow, not an overlay. */
+body[data-theme="v8"] .cpv2-profile-shell[data-variant="profile"] .cpv2-profile-panel {
+  position: relative;
   z-index: 2;
-  display: grid;
-  grid-template-rows: 0fr;
+  display: block;
   width: 100%;
-  pointer-events: none;
-  transition: grid-template-rows var(--cpv2-profile-collapse) var(--cpv2-profile-ease);
-}
-
-body[data-theme="v8"] .cpv2-profile-shell[data-open="true"] .cpv2-profile-panel {
-  grid-template-rows: 1fr;
   pointer-events: auto;
-  transition: grid-template-rows var(--cpv2-profile-expand) var(--cpv2-profile-ease);
 }
 
-body[data-theme="v8"] .cpv2-profile-panel-inner {
-  overflow: hidden;
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-panel-inner {
+  overflow: visible;
   min-height: 0;
-  opacity: 0;
-  filter: blur(2px);
   border-radius: 16px;
   background: rgba(5, 5, 8, 0.96);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
-  transition:
-    opacity var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
-    filter var(--cpv2-profile-collapse) var(--cpv2-profile-ease);
 }
 
-body[data-theme="v8"] .cpv2-profile-shell[data-open="true"] .cpv2-profile-panel-inner {
-  opacity: 1;
-  filter: blur(0);
-  transition:
-    opacity var(--cpv2-profile-expand) var(--cpv2-profile-ease),
-    filter var(--cpv2-profile-expand) var(--cpv2-profile-ease);
+/* Shared expand control (theme page + ReadyToReveal — not creator panes). */
+body[data-theme="v8"] .cpv2-profile-expand {
+  position: absolute;
+  top: 13px;
+  right: 12px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 60px;
+  color: #fff;
+  cursor: pointer;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
 }
 
 @keyframes cpv2-chevron-open {
   0% {
     transform: rotate(0deg);
   }
-  /* Anticipation: nudge the opposite way before flipping. */
   22% {
     transform: rotate(-22deg);
   }
@@ -291,10 +262,6 @@ body[data-theme="v8"]
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body[data-theme="v8"] .cpv2-profile-shell,
-  body[data-theme="v8"] .cpv2-profile-bar-slot,
-  body[data-theme="v8"] .cpv2-profile-panel,
-  body[data-theme="v8"] .cpv2-profile-panel-inner,
   body[data-theme="v8"] .cpv2-profile-expand-chevron,
   body[data-theme="v8"] .cpv2-theme-page-progress,
   body[data-theme="v8"] .cpv2-theme-page-progress-inner {
@@ -303,7 +270,7 @@ body[data-theme="v8"]
   }
 }
 
-/* One identity for closed + open — position/size driven by shell vars. */
+/* One identity for compact + profile — position/size driven by shell vars. */
 body[data-theme="v8"] .cpv2-profile-identity {
   position: absolute;
   left: var(--cpv2-id-left);
@@ -317,7 +284,19 @@ body[data-theme="v8"] .cpv2-profile-identity {
   pointer-events: none;
 }
 
+body[data-theme="v8"] .cpv2-profile-identity__avatar-hit {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 60px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body[data-theme="v8"] .cpv2-profile-identity__avatar {
+  position: relative;
   flex-shrink: 0;
   width: var(--cpv2-id-avatar);
   height: var(--cpv2-id-avatar);
@@ -325,6 +304,47 @@ body[data-theme="v8"] .cpv2-profile-identity__avatar {
   border: 2px solid #d4145a;
   overflow: hidden;
   background: #1a1a1a;
+}
+
+/* Progress ring replaces the solid pink border (match carousel dock plate). */
+body[data-theme="v8"] .cpv2-profile-identity__avatar.has-progress-ring {
+  border-color: transparent;
+  overflow: visible;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar.has-progress-ring > img {
+  position: relative;
+  z-index: 1;
+  border-radius: 999px;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-identity__avatar.has-progress-ring
+  .mc-model-avatar-ring {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  /* Ring is for ~65px; profile open avatar is 83px. */
+  transform: translate(-50%, -50%) scale(1.28);
+  -webkit-mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+  mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar-hit .cpv2-profile-identity__avatar,
+body[data-theme="v8"] .cpv2-profile-identity__avatar-hit > .cpv2-profile-identity__avatar {
+  width: var(--cpv2-id-avatar);
+  height: var(--cpv2-id-avatar);
 }
 
 body[data-theme="v8"] .cpv2-profile-identity__avatar > img {
@@ -436,35 +456,6 @@ body[data-theme="v8"] .cpv2-profile-bar-back {
   );
 }
 
-/* Shared expand for closed + open — sits in the top-right of the shell. */
-body[data-theme="v8"] .cpv2-profile-expand {
-  position: absolute;
-  top: 13px;
-  right: 12px;
-  z-index: 6;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 60px;
-  color: #fff;
-  cursor: pointer;
-  background-image: linear-gradient(
-    120deg,
-    rgba(170, 170, 170, 0.25) 10%,
-    rgba(68, 68, 68, 0.1) 29%,
-    rgba(0, 0, 0, 0.3) 50%,
-    rgba(169, 169, 169, 0.25) 85%
-  );
-}
-
-body[data-theme="v8"] .cpv2-profile-expand-slot {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-}
-
 body[data-theme="v8"] .cpv2-profile-card.has-progress {
   height: auto;
   min-height: 178px;
@@ -516,11 +507,6 @@ body[data-theme="v8"] .cpv2-profile-coverflow {
   margin-left: calc(50% - 50vw);
   margin-right: 0;
   padding: 0;
-}
-
-body[data-theme="v8"] .cpv2-profile-shell[data-open="true"] ~ .cpv2-profile-coverflow {
-  /* Keep slider visible underneath, but don't steal taps while header is open. */
-  pointer-events: none;
 }
 
 body[data-theme="v8"] .cpv2-profile-coverflow .home-featured-coverflow-frame {
@@ -620,21 +606,22 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__poster-art {
   pointer-events: none;
 }
 
-/* Glass plate above clothes art — hosts the black CSS View Theme CTA. */
+/* Glass plate above sticker — dual CTA row (1.4fr · 2fr). */
 body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate {
   position: absolute;
   bottom: 0;
   z-index: 2;
-  display: flex;
+  display: grid;
+  /* Wide slot first — Play 6x, then Play 1x. */
+  grid-template-columns: 1.3fr 1fr;
   width: 96%;
   height: 4.5625rem;
   margin: 0% 0% 2% 2%;
   padding: var(--space-2);
   box-sizing: border-box;
-  flex-direction: column;
-  justify-content: center;
   align-items: stretch;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
+  overflow: visible;
   border-radius: 1rem; /* squircle plate */
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.3);
@@ -642,12 +629,107 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate 
   backdrop-filter: blur(6px);
 }
 
+/* Play 6x slot — hosts the unlock callout above the CTA. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-cta {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  /* Pivot just under the ::after caret tip (left + half-width, bottom + tip). */
+  transform-origin: calc(2.85rem + 8px) calc(100% + 8px);
+  transform: translate(-34%, calc(-75% - 5px)) rotate(0deg) scale(1);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: 0.35rem;
+  /* Default / VideoScratch */
+  background: #3b0a53;
+  color: #f0e4ff;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  filter: drop-shadow(-3px 2px 1px black);
+  transition:
+    transform 300ms cubic-bezier(0.45, 0.05, 0.55, 0.95),
+    filter 300ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+/* VideoScratch */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-purple {
+  background: #3b0a53;
+  color: #f0e4ff;
+}
+
+/* PhotoScratch */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-gold {
+  background: #422d0d;
+  color: #fff4d6;
+}
+
+/* Seasons closed — tip-pivot tilt left; snappier than the open ease. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow.is-seasons-collapsed
+  .mobile-css-carousel__unlock-callout {
+  transform: translate(-54%, calc(-100% - 5px)) rotate(-28deg) scale(1.1);
+  filter: drop-shadow(-3px 2px 4px oklch(0 0 0 / 0.5));
+  transition:
+    transform 240ms cubic-bezier(0.45, 0.05, 0.55, 0.95),
+    filter 240ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+/* Caret pointing down into the button. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout::after {
+  content: "";
+  position: absolute;
+  left: 2.85rem;
+  bottom: -8px;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 8px solid #3b0a53;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-purple::after {
+  border-top-color: #3b0a53;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-gold::after {
+  border-top-color: #422d0d;
+}
+
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
   .mcp-photo-play-cta-css-wrap {
-  flex: 1;
   width: 100%;
+  min-width: 0;
   min-height: 0;
   align-self: stretch;
   /* Desync rim sheen from other CSS CTAs on this page (orbit is 7.5s). */
@@ -658,8 +740,96 @@ body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
   .mcp-photo-play-cta-css {
-  font-size: 0.9375rem;
+  font-size: 0.8125rem;
   font-weight: 600;
+}
+
+/* Compact dual gold CTAs. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  > .mobile-css-carousel__glass-plate-cta:first-child
+  .mcp-photo-play-cta-css {
+  font-size: 0.75rem;
+  gap: var(--space-1);
+  padding-inline: 0.35rem;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  > .mcp-photo-play-cta-css-wrap:last-child
+  .mcp-photo-play-cta-css {
+  font-size: 0.75rem;
+  gap: var(--space-1);
+  padding-inline: 0.45rem;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  .mcp-photo-play-cta-css__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3em;
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Row 1: Nx ▶︎ Play · Row 2: [coin|{n}K] (+ unlock…) */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-play-mult {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-weight: 1000;
+  font-size: var(--text-headline);
+  letter-spacing: -0.2px;
+  /* Keep the multiplier “x” lowercase (no text-transform). */
+  text-transform: none;
+  text-shadow: -3px 1px 0px #00000047;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 0;
+  min-width: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price-coin {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price-digits {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-play-bonus {
+  flex: 0 0 auto;
+  margin-left: 0.25em;
+  font-size: 0.88em;
+  font-weight: 500;
+  opacity: 0.92;
+  white-space: nowrap;
 }
 
 body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__poster {
@@ -811,28 +981,6 @@ body[data-theme="v8"]
   .mobile-css-carousel.swiper-3d {
   padding-top: var(--space-1);
   padding-bottom: 0;
-}
-
-body[data-theme="v8"] .cpv2-profile-buy-pack {
-  display: flex;
-  justify-content: center;
-  width: 80%;
-  /* Follow the track’s -3.2rem lift so the gap under the cards stays put. */
-  margin: -2.25rem auto var(--space-4);
-  padding: 0;
-  box-sizing: border-box;
-}
-
-/* Extra clearance above the mobile dock / liquid-glass nav. */
-@media (max-width: 980px) {
-  body[data-theme="v8"] .cpv2-profile-buy-pack {
-    margin-bottom: calc(var(--space-4) + var(--space-2));
-  }
-}
-
-body[data-theme="v8"] .cpv2-profile-buy-pack .cta-button {
-  width: 100%;
-  min-height: 56px;
 }
 
 body[data-theme="v8"] .cpv2-packs-page-title,
@@ -1417,26 +1565,11 @@ body[data-theme="v8"] .cpv2-theme-page-section .mcp-photo-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-/* Motion card change remounts cells (key includes activeCardId) — fade + rise L→R. */
-@keyframes mcp-theme-photo-fade {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  body[data-theme="v8"] .cpv2-theme-page-section .mcp-photo-cell {
-    /* Playful: longer fade + wider column stagger. */
-    animation: mcp-theme-photo-fade 1200ms cubic-bezier(0.34, 1.3, 0.64, 1) both;
-    animation-delay: calc(var(--mcp-photo-i, 0) * 300ms);
-  }
-}
+/*
+ * Photo cells own their enter sequence (skeleton → fade → design wipe) in
+ * McpPhotoCell — do not fade the whole cell here or it flashes/blinks under
+ * the per-cell opacity phases.
+ */
 
 body[data-theme="v8"] .cpv2-theme-page-section .mobile-css-carousel-stage.stage-packs {
   background: transparent;

@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, Instagram } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChevronRight, Instagram } from "lucide-react";
+import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
 
 const GLASS_PILL =
   "glass glass-strength-50 glass-chromatic-50 glass-blur-1 glass-saturation-150 glass-brightness-35 glass-surface";
@@ -52,23 +53,51 @@ function socialHref(url: string): string {
   return `https://${trimmed}`;
 }
 
-/** One identity stack for closed + open — sizes morph via CSS variables. */
 function ProfileIdentity({
   name,
   username,
   location,
   avatarSrc,
+  avatarProgress,
+  onAvatarTap,
 }: {
   name: string;
   username: string;
   location: string;
   avatarSrc: string;
+  /** When set, shows CollectionAvatarRing (same as carousel dock plate). */
+  avatarProgress?: number;
+  onAvatarTap?: () => void;
 }) {
+  const withRing = avatarProgress != null;
+  const avatar = (
+    <div
+      className={[
+        "cpv2-profile-identity__avatar",
+        withRing ? "has-progress-ring" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {withRing ? <CollectionAvatarRing percent={avatarProgress} /> : null}
+      <img src={avatarSrc} alt="" decoding="async" />
+    </div>
+  );
+
   return (
     <div className="cpv2-profile-identity">
-      <div className="cpv2-profile-identity__avatar">
-        <img src={avatarSrc} alt="" decoding="async" />
-      </div>
+      {onAvatarTap ? (
+        <button
+          type="button"
+          className="cpv2-profile-identity__avatar-hit"
+          aria-label="View profile"
+          onClick={onAvatarTap}
+        >
+          {avatar}
+        </button>
+      ) : (
+        avatar
+      )}
       <div className="cpv2-profile-identity__text">
         <p className="cpv2-profile-identity__name">{name}</p>
         {username ? (
@@ -82,28 +111,104 @@ function ProfileIdentity({
   );
 }
 
-export function CreatorHeader({
-  name,
-  username,
-  avatarUrl,
-  coverUrl,
-  locationLabel,
-  onBack,
-  following = false,
-  onToggleFollow,
+function ProfileSocials({
+  socialsPending,
   instagramUrl,
   tiktokUrl,
   xUrl,
   onlyfansUrl,
-  socialsPending = false,
-  expandedChildren,
 }: {
+  socialsPending: boolean;
+  instagramUrl?: string | null;
+  tiktokUrl?: string | null;
+  xUrl?: string | null;
+  onlyfansUrl?: string | null;
+}) {
+  return (
+    <ul className="cpv2-profile-card-socials" aria-label="Social links">
+      {socialsPending ? (
+        <>
+          <li aria-hidden="true">
+            <span className="cpv2-profile-card-social is-skeleton" />
+          </li>
+          <li aria-hidden="true">
+            <span className="cpv2-profile-card-social is-skeleton" />
+          </li>
+          <li aria-hidden="true">
+            <span className="cpv2-profile-card-social is-skeleton" />
+          </li>
+        </>
+      ) : (
+        <>
+          {instagramUrl ? (
+            <li>
+              <a
+                className="cpv2-profile-card-social"
+                href={socialHref(instagramUrl)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Instagram"
+              >
+                <Instagram className="size-3.5" strokeWidth={1.8} />
+              </a>
+            </li>
+          ) : null}
+          {tiktokUrl ? (
+            <li>
+              <a
+                className="cpv2-profile-card-social"
+                href={socialHref(tiktokUrl)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="TikTok"
+              >
+                <TikTokIcon className="size-3.5" />
+              </a>
+            </li>
+          ) : null}
+          {xUrl ? (
+            <li>
+              <a
+                className="cpv2-profile-card-social"
+                href={socialHref(xUrl)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="X"
+              >
+                <XIcon className="size-3.5" />
+              </a>
+            </li>
+          ) : null}
+          {onlyfansUrl ? (
+            <li>
+              <a
+                className="cpv2-profile-card-social"
+                href={socialHref(onlyfansUrl)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="OnlyFans"
+              >
+                OF
+              </a>
+            </li>
+          ) : null}
+        </>
+      )}
+    </ul>
+  );
+}
+
+type CreatorHeaderProps = {
+  variant: "compact" | "profile";
   name: string;
   username: string;
   avatarUrl: string;
   coverUrl: string;
   locationLabel?: string;
+  /** Compact: leave creator page. Profile: return to carousel pane. */
   onBack: () => void;
+  /** Compact only — opens the profile pane. */
+  onAvatarTap?: () => void;
   following?: boolean;
   onToggleFollow?: () => void;
   instagramUrl?: string | null;
@@ -112,74 +217,77 @@ export function CreatorHeader({
   onlyfansUrl?: string | null;
   /** True while creator board (socials) is still loading. */
   socialsPending?: boolean;
-  /** Rendered inside the open profile card (e.g. progress bars). */
-  expandedChildren?: ReactNode;
-}) {
+  /** Profile pane progress (and any other open-card body). */
+  children?: ReactNode;
+  /** Bump to replay progress-fill CSS animations when entering profile. */
+  progressPlayId?: number;
+  /** Collection progress 0–100 for the profile avatar ring. */
+  avatarProgress?: number;
+};
+
+export function CreatorHeader({
+  variant,
+  name,
+  username,
+  avatarUrl,
+  coverUrl,
+  locationLabel,
+  onBack,
+  onAvatarTap,
+  following = false,
+  onToggleFollow,
+  instagramUrl,
+  tiktokUrl,
+  xUrl,
+  onlyfansUrl,
+  socialsPending = false,
+  children,
+  progressPlayId = 0,
+  avatarProgress,
+}: CreatorHeaderProps) {
   const location = locationLabel?.trim() || "";
-  const [expanded, setExpanded] = useState(false);
-  /** Enable chevron keyframes only after first toggle (avoids mount flash). */
-  const [chevronAnimReady, setChevronAnimReady] = useState(false);
-  /** Bumped on each open so progress-fill CSS animations replay. */
-  const [progressPlayId, setProgressPlayId] = useState(0);
   const avatarSrc = avatarUrl || "/img/placeholder.webp";
 
-  function setExpandedOpen(next: boolean) {
-    setChevronAnimReady(true);
-    if (next && !expanded) setProgressPlayId((id) => id + 1);
-    setExpanded(next);
+  if (variant === "compact") {
+    return (
+      <div className="cpv2-profile-shell" data-variant="compact">
+        <ProfileIdentity
+          name={name}
+          username={username}
+          location={location}
+          avatarSrc={avatarSrc}
+          onAvatarTap={onAvatarTap}
+        />
+
+        <div className="cpv2-profile-bar-slot">
+          <div className="cpv2-profile-bar-slot-inner">
+            <div className="cpv2-profile-bar is-inline">
+              <ProfileCardBackground coverUrl={coverUrl} />
+              {/* Back lives beside ScratchModeToggle (carousel pane). */}
+              <div className="cpv2-profile-bar-inner" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div
-      className="cpv2-profile-shell"
-      data-open={expanded ? "true" : "false"}
-      data-chevron-anim={chevronAnimReady ? "true" : "false"}
-    >
+    <div className="cpv2-profile-shell" data-variant="profile">
       <ProfileIdentity
         name={name}
         username={username}
         location={location}
         avatarSrc={avatarSrc}
+        avatarProgress={avatarProgress}
       />
-
-      {/* One expand control for closed + open — chevron rotates in place. */}
-      <button
-        type="button"
-        className="cpv2-profile-expand"
-        aria-expanded={expanded}
-        aria-label={expanded ? "Collapse profile" : "Expand profile"}
-        onClick={() => setExpandedOpen(!expanded)}
-      >
-        <span className="cpv2-profile-expand-chevron" aria-hidden="true">
-          <ChevronDown className="size-5" strokeWidth={2.2} />
-        </span>
-      </button>
-
-      <div className="cpv2-profile-bar-slot">
-        <div className="cpv2-profile-bar-slot-inner">
-          <div className="cpv2-profile-bar is-inline">
-            <ProfileCardBackground coverUrl={coverUrl} />
-            <div className="cpv2-profile-bar-inner">
-              <button
-                type="button"
-                aria-label="Back"
-                onClick={onBack}
-                className="cpv2-profile-bar-back"
-                tabIndex={expanded ? -1 : 0}
-              >
-                <ChevronLeft className="size-5" strokeWidth={2.2} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
 
       <div className="cpv2-profile-panel">
         <div className="cpv2-profile-panel-inner">
           <header
             className={[
               "cpv2-profile-card is-open",
-              expandedChildren ? "has-progress" : "",
+              children ? "has-progress" : "",
             ]
               .filter(Boolean)
               .join(" ")}
@@ -187,16 +295,6 @@ export function CreatorHeader({
             <ProfileCardBackground coverUrl={coverUrl} />
 
             <div className="cpv2-profile-card-toolbar">
-              <button
-                type="button"
-                aria-label="Back"
-                onClick={onBack}
-                className={`cpv2-profile-card-back ${GLASS_PILL}`}
-                tabIndex={expanded ? 0 : -1}
-              >
-                <ChevronLeft className="size-5" strokeWidth={2.2} />
-              </button>
-
               <div className="cpv2-profile-card-actions">
                 {onToggleFollow ? (
                   <button
@@ -208,110 +306,42 @@ export function CreatorHeader({
                       .filter(Boolean)
                       .join(" ")}
                     aria-pressed={following}
-                    tabIndex={expanded ? 0 : -1}
                     onClick={onToggleFollow}
                   >
                     {following ? "Following" : "Follow"}
                   </button>
                 ) : null}
-                {/* Reserves toolbar space for the shared absolute expand control. */}
-                <span className="cpv2-profile-expand-slot" aria-hidden="true" />
               </div>
+
+              <button
+                type="button"
+                aria-label="Back to themes"
+                onClick={onBack}
+                className={`cpv2-profile-card-back ${GLASS_PILL}`}
+              >
+                <ChevronRight className="size-5" strokeWidth={2.2} />
+              </button>
             </div>
 
             <div className="cpv2-profile-card-body">
               <div className="cpv2-profile-card-row">
-                {/* Reserves the morphing identity footprint so socials stay right. */}
                 <div
                   className="cpv2-profile-identity-spacer"
                   aria-hidden="true"
                 />
-                <ul
-                  className="cpv2-profile-card-socials"
-                  aria-label="Social links"
-                >
-                  {socialsPending ? (
-                    <>
-                      <li aria-hidden="true">
-                        <span className="cpv2-profile-card-social is-skeleton" />
-                      </li>
-                      <li aria-hidden="true">
-                        <span className="cpv2-profile-card-social is-skeleton" />
-                      </li>
-                      <li aria-hidden="true">
-                        <span className="cpv2-profile-card-social is-skeleton" />
-                      </li>
-                    </>
-                  ) : (
-                    <>
-                      {instagramUrl ? (
-                        <li>
-                          <a
-                            className="cpv2-profile-card-social"
-                            href={socialHref(instagramUrl)}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label="Instagram"
-                            tabIndex={expanded ? 0 : -1}
-                          >
-                            <Instagram className="size-3.5" strokeWidth={1.8} />
-                          </a>
-                        </li>
-                      ) : null}
-                      {tiktokUrl ? (
-                        <li>
-                          <a
-                            className="cpv2-profile-card-social"
-                            href={socialHref(tiktokUrl)}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label="TikTok"
-                            tabIndex={expanded ? 0 : -1}
-                          >
-                            <TikTokIcon className="size-3.5" />
-                          </a>
-                        </li>
-                      ) : null}
-                      {xUrl ? (
-                        <li>
-                          <a
-                            className="cpv2-profile-card-social"
-                            href={socialHref(xUrl)}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label="X"
-                            tabIndex={expanded ? 0 : -1}
-                          >
-                            <XIcon className="size-3.5" />
-                          </a>
-                        </li>
-                      ) : null}
-                      {onlyfansUrl ? (
-                        <li>
-                          <a
-                            className="cpv2-profile-card-social"
-                            href={socialHref(onlyfansUrl)}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label="OnlyFans"
-                            tabIndex={expanded ? 0 : -1}
-                          >
-                            OF
-                          </a>
-                        </li>
-                      ) : null}
-                    </>
-                  )}
-                </ul>
+                <ProfileSocials
+                  socialsPending={socialsPending}
+                  instagramUrl={instagramUrl}
+                  tiktokUrl={tiktokUrl}
+                  xUrl={xUrl}
+                  onlyfansUrl={onlyfansUrl}
+                />
               </div>
             </div>
 
-            {expandedChildren ? (
-              <div
-                key={progressPlayId}
-                className="cpv2-profile-card-progress"
-              >
-                {expandedChildren}
+            {children ? (
+              <div key={progressPlayId} className="cpv2-profile-card-progress">
+                {children}
               </div>
             ) : null}
           </header>

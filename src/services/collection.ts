@@ -390,6 +390,9 @@ const THEME_ALIASES: Record<string, string> = {
   firefighter: "fire",
   firegirl: "fire",
   fire: "fire",
+  mythos: "greekmythos",
+  greekmythos: "greekmythos",
+  greekmyth: "greekmythos",
 };
 
 export function canonicalThemeKey(value: string | null | undefined): string {

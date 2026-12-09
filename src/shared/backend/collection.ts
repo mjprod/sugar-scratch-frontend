@@ -575,13 +575,44 @@ export async function fetchPhotoScratchSlots(
   return data && Array.isArray(data.slots) ? data.slots : []
 }
 
+/**
+ * Grid index 0..9 from a photo-scratch slot id (`slot_01`, `{card}_slot_01`).
+ * Null when the id has no recognizable slot number.
+ */
+export function photoScratchSlotIndex(
+  slotId: string | null | undefined,
+): number | null {
+  const match = /(?:^|_)slot_0*([1-9]|10)$/i.exec((slotId ?? '').trim())
+  if (!match) return null
+  return Number(match[1]) - 1
+}
+
+/**
+ * Slot for grid index, matched by id (not array order).
+ * Falls back to positional index only when no slots carry parseable ids.
+ */
+export function photoScratchSlotAt(
+  slots: BackendPhotoScratchSlot[],
+  index: number,
+): BackendPhotoScratchSlot | null {
+  if (index < 0 || index > 9) return null
+  for (const slot of slots) {
+    if (photoScratchSlotIndex(slot.id) === index) return slot
+  }
+  const anyIndexed = slots.some(
+    (slot) => photoScratchSlotIndex(slot.id) != null,
+  )
+  if (anyIndexed) return null
+  return slots[index] ?? null
+}
+
 /** Per-slot diamond cost from `/api/cards/:id/photo-scratch`. Index 0 = slot_01. */
 export function photoScratchSlotPrices(
   slots: BackendPhotoScratchSlot[],
 ): Array<number | null> {
   return Array.from({ length: 10 }, (_, i) => {
-    const raw = slots[i]?.card_price
-    if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return null
+    const raw = photoScratchSlotAt(slots, i)?.card_price
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return null
     return Math.round(raw)
   })
 }
@@ -608,7 +639,7 @@ function emptyPhotoUrls(): string[] {
 function photoUrlsFromSlots(slots: BackendPhotoScratchSlot[]): string[] {
   const urls = emptyPhotoUrls()
   for (let i = 0; i < 10; i++) {
-    const slot = slots[i]
+    const slot = photoScratchSlotAt(slots, i)
     if (!slot) continue
     urls[i] = normalizeMediaUrl(slotThumbSrc(slot))
   }

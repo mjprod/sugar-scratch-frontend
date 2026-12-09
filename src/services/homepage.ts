@@ -26,6 +26,10 @@ import {
   type BackendModel,
 } from "./models";
 import { normalizeMediaUrl } from "../lib/mediaUrl";
+import {
+  fetchThemes,
+  lookupThemePoster,
+} from "../features/game/shared/themes";
 import { feedPosterUrl } from "./creatorFeed";
 import {
   fetchCards,
@@ -744,11 +748,23 @@ function wait(ms = 420) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function withThemePosters(packs: FeaturedPack[]): FeaturedPack[] {
+  return packs.map((pack) => {
+    const poster =
+      lookupThemePoster(pack.themeName) ||
+      lookupThemePoster(pack.id) ||
+      "";
+    if (!poster || poster === pack.coverImageUrl) return pack;
+    return { ...pack, coverImageUrl: poster };
+  });
+}
+
 export async function fetchHomepage(): Promise<HomepageData> {
   const continueCollecting = await loadContinueCollecting();
   if (isDemoMode()) {
+    await fetchThemes().catch(() => []);
     return {
-      featured: FEATURED,
+      featured: withThemePosters(FEATURED),
       continueCollecting,
       leaderboard: LEADERBOARD,
     };

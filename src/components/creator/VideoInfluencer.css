@@ -1,0 +1,60 @@
+/*
+ * VideoInfluencer: same shell/chevrons/thumbs as InfluencerCarsousel02.
+ * Scene strip is video; pack cutouts stay hidden (CTA plate kept).
+ */
+
+.video-influencer .influencer-carsousel-02__scene-clip video,
+.video-influencer .influencer-carsousel-02__scene-clip img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: 100%;
+  min-width: 100%;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+  object-position: center;
+}
+
+@media (min-aspect-ratio: 16/9) {
+  .video-influencer .influencer-carsousel-02__scene-clip video,
+  .video-influencer .influencer-carsousel-02__scene-clip img {
+    width: 100%;
+    height: auto;
+    min-height: 100%;
+    min-width: 0;
+  }
+}
+
+/* Drop the clothes card — video scene is the hero. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__poster-art,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__poster,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__dim,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__lock-shade {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Full-bright video — kill the photo-carousel floor fade mask on scenes. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .influencer-carsousel-02__scene-clip {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Diamond mark ↔ price digits on purple Play CTAs. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__glass-plate-price {
+  gap: 0.15rem;
+}

@@ -7,6 +7,7 @@ export function MobileCoverFlow({
   buying,
   influencerBackdrop = false,
   slideCta = "buy",
+  viewCssTone = "black",
   flat = false,
   stageBackdropBase,
   stageBackdropSrc,
@@ -37,6 +38,7 @@ export function MobileCoverFlow({
         buyDisabled={buying}
         influencerBackdrop={influencerBackdrop}
         slideCta={slideCta}
+        viewCssTone={viewCssTone}
         flat={flat}
         stageBackdropBase={stageBackdropBase}
         stageBackdropSrc={stageBackdropSrc}

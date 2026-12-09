@@ -1,0 +1,167 @@
+/* Progress pill + layered avatar ring (lab / creator seasons plate). */
+
+.progress-avatar {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  min-width: max-content;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 60px;
+  color: #fff;
+  cursor: pointer;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* Absolute face — sits on the left, layered above the pill chrome. */
+.progress-avatar__face {
+  position: absolute;
+  left: -9%;
+  top: 21%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 3.65rem;
+  height: 3.65rem;
+  padding: var(--space-2, 0.5rem);
+  box-sizing: border-box;
+  overflow: visible;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transform: translateY(-60%);
+  pointer-events: none;
+}
+
+.progress-avatar__wrap {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: visible;
+  background: transparent;
+}
+
+.progress-avatar__wrap > img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: center top;
+  background: rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/*
+ * Beat body[data-theme="v8"] .mc-model-avatar-ring (large-avatar inset)
+ * so the ring is centered on this smaller plate.
+ */
+body[data-theme="v8"] .progress-avatar__wrap .mc-model-avatar-ring,
+.progress-avatar__wrap .mc-model-avatar-ring {
+  position: absolute;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  width: 112px;
+  height: 112px;
+  pointer-events: none;
+  overflow: visible;
+  transform: translate(-50%, -50%) scale(0.92);
+  -webkit-mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+  mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+}
+
+/* Glass pill chrome — fades independently of the face. */
+.progress-avatar__pill {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  box-sizing: border-box;
+  width: auto;
+  min-width: max-content;
+  height: 2.25rem;
+  padding: 0 0 0 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 60px;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
+    rgb(0 0 0 / 72%) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
+  opacity: 1;
+  transition: opacity 280ms ease;
+  pointer-events: none;
+}
+
+/* Invisible spacer — wider than a chevron so Progress reads roomier. */
+.progress-avatar__pill > svg {
+  display: block;
+  flex: 0 0 auto;
+  visibility: hidden;
+  width: 2.5rem;
+  min-width: 2.5rem;
+}
+
+.progress-avatar__label {
+  display: block;
+  flex: 0 0 auto;
+  width: 5rem;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.progress-avatar__label-text {
+  display: block;
+  width: max-content;
+  max-width: none;
+  font-size: var(--text-body, 0.9375rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: oklch(1 0 0 / 0.85);
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .progress-avatar__face {
+    background: rgba(0, 0, 0, 0.72);
+  }
+}

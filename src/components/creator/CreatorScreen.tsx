@@ -1,16 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useMarkPageReady } from "@/shared/ui/usePageReady";
 import { useNavigate } from "react-router-dom";
 import { Paths } from "@/routes/Paths";
 import { CreatorHeader } from "@/components/creator/CreatorHeader";
 import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel";
-import { buildProfileThemeMotionSlides } from "@/components/creator/creatorThemeMotionSlides";
+import {
+  buildProfileThemeMotionSlides,
+  profileDeckThemesFromCatalog,
+  themeMoviePostersFromCatalog,
+  themeMoviesFromCatalog,
+  themeStickersFromCatalog,
+} from "@/components/creator/creatorThemeMotionSlides";
+import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
+import {
+  ScratchModeToggle,
+  type ScratchMode,
+} from "@/components/creator/ScratchModeToggle";
+import { VideoInfluencer } from "@/components/creator/VideoInfluencer";
 import { ReadyToReveal } from "@/components/collection/ReadyToReveal";
-import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
-import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import { useAuth } from "@/contexts/useAuth";
 import { CatalogProvider } from "@/shared/catalog/CatalogContext";
 import { type BackendModel } from "@/shared/backend/collection";
+import { fetchThemes } from "@/features/game/shared/themes";
+import {
+  deckScopeForSeason,
+  fetchThemeSessions,
+  pickInitialSeasonId,
+  seasonThumbFromSession,
+  type ThemeSessionInfo,
+} from "@/features/game/shared/themeSessions";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import { modelDisplayName } from "@/shared/backend/modelProfile";
 import { formatSocialHandle } from "@/shared/catalog/characters";
@@ -29,25 +53,20 @@ import {
   unfollowCreator,
 } from "@/services/following";
 import { modelAvatarUrl } from "@/services/models";
-import { isDiscoverableInfluencer } from "@/services/influencerStatus";
 import { loadPackCatalog } from "@/services/purchase";
 import { trackScratchEvent } from "@/services/readyToScratch";
 import { resolveUnopenedOpenTarget } from "@/services/scratchResume";
 import {
+  collectionProgressFromBoard,
   fetchCreatorBoard,
   type CreatorBoard,
 } from "@/services/creatorBoard";
-import { useMcpCtaGradMotion } from "@/components/creator/useMcpCtaGradMotion";
 import "@/components/collection/CollectionPage.css";
 import "./creator-collection.css";
 import "./creator-influencer.css";
-import "./mcp-photo-play-cta-css.css";
-
-const BUY_PACK_CTA = ctaButtonPropsFromTemplate("squircleCTA");
-const MOBILE_CTA_QUERY = "(max-width: 980px)";
 
 /**
- * Creator profile — collapsed header (progress when expanded), theme motion coverflow, Buy Pack CTA.
+ * Creator profile — collapsed header (progress when expanded), theme motion coverflow.
  */
 export function CreatorScreen({
   creatorId,
@@ -139,24 +158,129 @@ function CreatorScreenInner({
   const [board, setBoard] = useState<CreatorBoard | null>(null);
   const followId = (model?.id ?? creatorId).trim();
   const [following, setFollowing] = useState(() => isFollowing(followId));
-  const [cssBuyCta, setCssBuyCta] = useState(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia(MOBILE_CTA_QUERY).matches
-      : false,
+  /** Left = profile/progress, right = carousel (default). */
+  const [pane, setPane] = useState<"profile" | "carousel">("carousel");
+  const [progressPlayId, setProgressPlayId] = useState(0);
+  const paneSwipeRef = useRef<{ x: number; y: number } | null>(null);
+  const [scratchMode, setScratchMode] = useState<ScratchMode>("turbo");
+  /** Mounted carousel mode — lags scratchMode so we can fade out before swap. */
+  const [shownMode, setShownMode] = useState<ScratchMode>("turbo");
+  const [carouselVisible, setCarouselVisible] = useState(true);
+
+  function openProfilePane() {
+    setProgressPlayId((id) => id + 1);
+    setPane("profile");
+  }
+
+  function openCarouselPane() {
+    setPane("carousel");
+  }
+
+  function onPanePointerDown(event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    paneSwipeRef.current = { x: event.clientX, y: event.clientY };
+  }
+
+  /** Profile pane only — swipe left back to carousel. Progress opens via avatar. */
+  function onPanePointerUp(event: ReactPointerEvent<HTMLElement>) {
+    const start = paneSwipeRef.current;
+    paneSwipeRef.current = null;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    if (dx < 0) openCarouselPane();
+  }
+
+  function onPanePointerCancel() {
+    paneSwipeRef.current = null;
+  }
+  /** canonicalThemeKey → photo_sticker (models-theme-sticker) from /api/themes. */
+  const [themeStickers, setThemeStickers] = useState<Record<string, string>>(
+    {},
   );
-  const buyGradWrapRef = useMcpCtaGradMotion(cssBuyCta);
+  /** canonicalThemeKey → movie_sticker MP4 from /api/themes. */
+  const [themeMovies, setThemeMovies] = useState<Record<string, string>>({});
+  /** canonicalThemeKey → movie_sticker_poster still. */
+  const [themeMoviePosters, setThemeMoviePosters] = useState<
+    Record<string, string>
+  >({});
+  /** Global theme catalog rows — deck membership (not collection progress). */
+  const [catalogThemes, setCatalogThemes] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
+  /** Parent seasons from `/api/theme-sessions` (thumbs + deck scope). */
+  const [themeSessions, setThemeSessions] = useState<ThemeSessionInfo[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
+
+  useEffect(() => {
+    // After the swap, shownMode catching up re-runs this effect and would
+    // cancel any pending rAF fade-in — restore visibility on the sync pass.
+    if (scratchMode === shownMode) {
+      setCarouselVisible(true);
+      return;
+    }
+    let cancelled = false;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reduceMotion) {
+      setShownMode(scratchMode);
+      setCarouselVisible(true);
+      return;
+    }
+
+    setCarouselVisible(false);
+    const swapAt = window.setTimeout(() => {
+      if (cancelled) return;
+      setShownMode(scratchMode);
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(swapAt);
+    };
+  }, [scratchMode, shownMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchThemes().then((list) => {
+      if (cancelled) return;
+      setThemeStickers(themeStickersFromCatalog(list));
+      setThemeMovies(themeMoviesFromCatalog(list));
+      setThemeMoviePosters(themeMoviePostersFromCatalog(list));
+      setCatalogThemes(
+        list.map((theme) => ({
+          id: theme.id,
+          name: theme.label?.trim() || theme.id,
+        })),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchThemeSessions().then((sessions) => {
+      if (cancelled) return;
+      setThemeSessions(sessions);
+      setSelectedSeasonId((current) => {
+        if (current && sessions.some((session) => session.id === current)) {
+          return current;
+        }
+        return pickInitialSeasonId(sessions);
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setFollowing(isFollowing(followId));
   }, [followId, authed]);
-
-  useEffect(() => {
-    const media = window.matchMedia(MOBILE_CTA_QUERY);
-    const sync = () => setCssBuyCta(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
 
   useEffect(() => {
     if (!authed) {
@@ -194,10 +318,29 @@ function CreatorScreenInner({
     formatSocialHandle(model?.label) ||
     formatSocialHandle(creatorId) ||
     "";
-  const themeMotionSlides = useMemo(
-    () => buildProfileThemeMotionSlides(themes),
-    [themes],
+  const publishedThemeIds = useMemo(() => {
+    const avatars = model?.theme_avatars;
+    if (!avatars) return null;
+    const keys = Object.keys(avatars);
+    return keys.length > 0 ? keys : null;
+  }, [model?.theme_avatars]);
+
+  const selectedSeason = useMemo(
+    () =>
+      themeSessions.find((session) => session.id === selectedSeasonId) ?? null,
+    [themeSessions, selectedSeasonId],
   );
+  const seasonThumbs = useMemo(
+    () => themeSessions.map(seasonThumbFromSession),
+    [themeSessions],
+  );
+  const themeMotionSlides = useMemo(() => {
+    const deck = profileDeckThemesFromCatalog(
+      catalogThemes,
+      deckScopeForSeason(selectedSeason, publishedThemeIds),
+    );
+    return buildProfileThemeMotionSlides(deck, themeStickers);
+  }, [catalogThemes, publishedThemeIds, selectedSeason, themeStickers]);
   const themeMotionItems = useMemo(
     () => themeMotionSlides.map((slide) => slide.item),
     [themeMotionSlides],
@@ -225,12 +368,6 @@ function CreatorScreenInner({
     (model?.coverUrl ? normalizeMediaUrl(model.coverUrl) : "") ||
     avatarUrl ||
     "/img/placeholder.webp";
-  const profileDressSrc = model?.profileDressUrl
-    ? normalizeMediaUrl(model.profileDressUrl)
-    : "";
-  const profileDressSrc2x = model?.profileDress2xUrl
-    ? normalizeMediaUrl(model.profileDress2xUrl)
-    : "";
 
   function notice(message: string) {
     setToast(message);
@@ -285,6 +422,12 @@ function CreatorScreenInner({
     });
   }
 
+  function openThemeFromCarousel(item: { id: string }) {
+    const themeId = themeIdByCardId.get(item.id);
+    if (!themeId) return;
+    navigate(Paths.creatorTheme(creatorId, themeId));
+  }
+
   function handleToggleFollow() {
     if (!authed) {
       requireAuth({
@@ -336,113 +479,121 @@ function CreatorScreenInner({
     );
   }
 
+  const avatarProgress = collectionProgressFromBoard(board).pct;
+
+  const headerShared = {
+    name: creatorName,
+    username,
+    avatarUrl,
+    coverUrl,
+    locationLabel,
+    instagramUrl: board?.creator.instagramUrl,
+    tiktokUrl: board?.creator.tiktokUrl,
+    xUrl: board?.creator.xUrl,
+    onlyfansUrl: board?.creator.onlyfansUrl,
+    socialsPending: authed && board === null,
+    following,
+    onToggleFollow: handleToggleFollow,
+  } as const;
+
   return (
     <section
       ref={pageRef}
       data-page-scroll
-      className="cpv2-page no-sticky-cta"
+      className="cpv2-page cpv2-page--panes no-sticky-cta"
     >
-      <div className="cpv2-shell">
-        <CreatorHeader
-          name={creatorName}
-          username={username}
-          avatarUrl={avatarUrl}
-          coverUrl={coverUrl}
-          locationLabel={locationLabel}
-          instagramUrl={board?.creator.instagramUrl}
-          tiktokUrl={board?.creator.tiktokUrl}
-          xUrl={board?.creator.xUrl}
-          onlyfansUrl={board?.creator.onlyfansUrl}
-          socialsPending={authed && board === null}
-          onBack={onBack}
-          following={following}
-          onToggleFollow={handleToggleFollow}
-          expandedChildren={
-            <CreatorProgressPanel
-              themes={themes}
-              board={board}
-              showPersonalProgress={authed}
-              loading={collection.loading || (authed && board === null)}
-              onThemeClick={(themeId) =>
-                navigate(Paths.creatorTheme(creatorId, themeId))
-              }
-            />
-          }
-        />
+      <div className="cpv2-panes-track" data-pane={pane}>
+        <div
+          className="cpv2-pane cpv2-pane--profile"
+          aria-hidden={pane !== "profile"}
+          {...(pane !== "profile" ? { inert: true } : {})}
+          onPointerDown={onPanePointerDown}
+          onPointerUp={onPanePointerUp}
+          onPointerCancel={onPanePointerCancel}
+        >
+          <div className="cpv2-shell">
+            <CreatorHeader
+              {...headerShared}
+              variant="profile"
+              onBack={openCarouselPane}
+              progressPlayId={progressPlayId}
+              avatarProgress={avatarProgress}
+            >
+              <CreatorProgressPanel
+                themes={themes}
+                board={board}
+                showPersonalProgress={authed}
+                loading={collection.loading || (authed && board === null)}
+                onThemeClick={(themeId) =>
+                  navigate(Paths.creatorTheme(creatorId, themeId))
+                }
+              />
+            </CreatorHeader>
+          </div>
+        </div>
 
-        <ReadyToReveal
-          creatorId={modelId ?? creatorId}
-          inventoryRevision={inventoryRevision}
-          onOpenPack={openContinuePack}
-          onScratch={openContinueScratch}
-        />
-
-        <div className="cpv2-profile-coverflow">
-          {themeMotionItems.length > 0 ? (
-            <div className="home-featured-coverflow-frame">
-              <MobileCoverFlow
-                items={themeMotionItems}
-                selectedId={null}
-                glow="oklch(0.798 0.104 207.84)"
-                buying={false}
-                addedToPocket={false}
-                flat
-                stageBackdropSrc={profileDressSrc || undefined}
-                stageBackdropSrc2x={profileDressSrc2x || undefined}
-                stageBackdropLabel={creatorName}
-                slideCta="view"
-                onSelect={() => {}}
-                onDeselect={() => {}}
-                onFocusChange={() => {}}
-                onBuy={() => {}}
-                onView={(item) => {
-                  const themeId = themeIdByCardId.get(item.id);
-                  if (!themeId) return;
-                  navigate(Paths.creatorTheme(creatorId, themeId));
-                }}
+        <div
+          className="cpv2-pane cpv2-pane--carousel"
+          aria-hidden={pane !== "carousel"}
+          {...(pane !== "carousel" ? { inert: true } : {})}
+        >
+          <div className="cpv2-shell cpv2-shell--scratch-mode">
+            <div className="cpv2-pane-chrome">
+              <ScratchModeToggle
+                value={scratchMode}
+                onChange={setScratchMode}
+                onBack={onBack}
               />
             </div>
-          ) : null}
-        </div>
 
-        {/* board.pack is null for departed creators; model status covers guests. */}
-        {model &&
-        isDiscoverableInfluencer(model) &&
-        (!board || board.pack) ? (
-        <div
-          className={[
-            "cpv2-profile-buy-pack",
-            cssBuyCta ? "is-css" : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {cssBuyCta ? (
-            <div ref={buyGradWrapRef} className="mcp-photo-play-cta-css-wrap">
-              <button
-                type="button"
-                className="mcp-photo-play-cta-css mcp-photo-play-cta-css--profile-buy"
-                aria-label="Buy Pack"
-                onClick={() => navigate(Paths.creatorPacks(creatorId))}
-              >
-                <span className="mcp-photo-play-cta-css__label">Buy Pack</span>
-              </button>
-            </div>
-          ) : (
-            <CtaButton
-              {...BUY_PACK_CTA}
-              fillParent
-              label="Buy Pack"
-              auroraBaseColor="#42001b"
-              auroraColorStops={["#aa3c6b", "#ea2e89", "#42001b", "#933e4c"]}
-              glowColors={["#aa085f", "#e00083", "#eb6a00"]}
-              glowOuterBloom="off"
-              labelColor="#ffe0e8"
-              onClick={() => navigate(Paths.creatorPacks(creatorId))}
+            <ReadyToReveal
+              creatorId={modelId ?? creatorId}
+              inventoryRevision={inventoryRevision}
+              onOpenPack={openContinuePack}
+              onScratch={openContinueScratch}
             />
-          )}
+
+            {themeMotionItems.length > 0 || seasonThumbs.length > 0 ? (
+              <div
+                className={[
+                  "cpv2-scratch-carousel",
+                  carouselVisible ? "is-visible" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {shownMode === "video" ? (
+                  <VideoInfluencer
+                    items={themeMotionItems}
+                    seasons={seasonThumbs}
+                    selectedSeasonId={selectedSeasonId}
+                    onSeasonSelect={setSelectedSeasonId}
+                    sceneVideoByThemeKey={themeMovies}
+                    scenePosterByThemeKey={themeMoviePosters}
+                    avatarUrl={avatarUrl || undefined}
+                    avatarProgress={avatarProgress}
+                    onAvatarTap={openProfilePane}
+                    viewportBleed
+                    onView={openThemeFromCarousel}
+                  />
+                ) : (
+                  <InfluencerCarsousel02
+                    items={themeMotionItems}
+                    seasons={seasonThumbs}
+                    selectedSeasonId={selectedSeasonId}
+                    onSeasonSelect={setSelectedSeasonId}
+                    stageBackdropLabel={creatorName}
+                    avatarUrl={avatarUrl || undefined}
+                    avatarProgress={avatarProgress}
+                    onAvatarTap={openProfilePane}
+                    viewportBleed
+                    onView={openThemeFromCarousel}
+                  />
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
-        ) : null}
       </div>
 
       {toast ? <div className="cpv2-toast">{toast}</div> : null}

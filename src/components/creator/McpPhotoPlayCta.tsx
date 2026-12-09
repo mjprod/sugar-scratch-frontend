@@ -11,6 +11,8 @@ const MOBILE_CTA_QUERY = "(max-width: 980px)";
 type McpPhotoPlayCtaProps = {
   playPrice: number | null;
   freePlay?: boolean;
+  /** Priced in coins: gold CSS plate + coin image (always the CSS CTA). */
+  coins?: boolean;
   /** Free Play on + locked — anticipate then slide down out of the cell. */
   tuckedAway?: boolean;
   ariaLabel: string;
@@ -43,11 +45,12 @@ function useCssPhotoCta() {
 export function McpPhotoPlayCta({
   playPrice,
   freePlay = false,
+  coins = false,
   tuckedAway = false,
   ariaLabel,
   onPlay,
 }: McpPhotoPlayCtaProps) {
-  const cssCta = useCssPhotoCta();
+  const cssCta = useCssPhotoCta() || coins;
   const gradWrapRef = useMcpCtaGradMotion(cssCta && !tuckedAway);
   const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -152,12 +155,21 @@ export function McpPhotoPlayCta({
       onClick={(event) => event.stopPropagation()}
     >
       {cssCta ? (
-        <div ref={gradWrapRef} className="mcp-photo-play-cta-css-wrap">
+        <div
+          ref={gradWrapRef}
+          className={[
+            "mcp-photo-play-cta-css-wrap",
+            coins ? "mcp-photo-play-cta-css-wrap--gold" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
           <button
             type="button"
             className={[
               "mcp-photo-play-cta-css",
               freePlay ? "mcp-photo-play-cta-css--free" : "",
+              coins ? "mcp-photo-play-cta-css--gold" : "",
             ]
               .filter(Boolean)
               .join(" ")}
@@ -171,11 +183,21 @@ export function McpPhotoPlayCta({
               freeLabel
             ) : showCost ? (
               <>
-                <DiamondLottie
-                  className="mcp-photo-play-cta-css__diamond"
-                  size={16}
-                  aria-hidden
-                />
+                {coins ? (
+                  <img
+                    src="/images/coin.webp"
+                    alt=""
+                    draggable={false}
+                    className="mcp-photo-play-cta-css__diamond"
+                    style={{ objectFit: "contain" }}
+                  />
+                ) : (
+                  <DiamondLottie
+                    className="mcp-photo-play-cta-css__diamond"
+                    size={16}
+                    aria-hidden
+                  />
+                )}
                 <span className="mcp-photo-play-cta-css__price">{playPrice}</span>
               </>
             ) : null}

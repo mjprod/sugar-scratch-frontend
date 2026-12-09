@@ -1,0 +1,374 @@
+/* Black-glass VideoScratch ↔ TurboScratch capsule (creator profile). */
+
+.scratch-mode-toggle {
+  --smt-muted: oklch(1 0 0 / 0.55);
+  --smt-active: oklch(1 0 0 / 0.96);
+  --smt-track: oklch(0 0 0 / 0.55);
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: min(100%, 22.5rem);
+  height: 3.5rem;
+  padding: 0.25rem 0.42rem;
+  border: 1px solid oklch(1 0 0 / 0.12);
+  border-radius: 999px;
+  box-sizing: border-box;
+  background: oklch(0 0 0 / 0.66);
+  -webkit-backdrop-filter: blur(5px) saturate(200%) brightness(2);
+  backdrop-filter: blur(5px) saturate(200%) brightness(2);
+  box-shadow:
+    inset 7px 2px 11px -6px oklch(1 0 0 / 0.42),
+    inset -4px -6px 0 -6px oklch(1 0 0),
+    0 8px 24px oklch(0 0 0 / 0.28);
+  pointer-events: auto;
+  isolation: isolate;
+}
+
+/* Creator carousel: match .cpv2-profile-bar width (full shell). */
+.cpv2-shell--scratch-mode .scratch-mode-toggle,
+.cpv2-shell--scratch-mode .scratch-mode-toggle.has-back {
+  width: 100%;
+  max-width: none;
+}
+
+.scratch-mode-toggle__back {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 60px;
+  color: #fff;
+  cursor: pointer;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
+  -webkit-tap-highlight-color: transparent;
+}
+
+.scratch-mode-toggle__rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08);
+}
+
+/* Specular glints on the glass lip. */
+.scratch-mode-toggle__shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      18px 10px at 12% 8%,
+      oklch(1 0 0 / 0.55),
+      transparent 70%
+    ),
+    radial-gradient(
+      16px 9px at 88% 10%,
+      oklch(1 0 0 / 0.35),
+      transparent 70%
+    );
+  opacity: 0.85;
+}
+
+/* Inner plate — light fill only; frost lives on the outer shell. */
+.scratch-mode-toggle__inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid oklch(1 0 0 / 0.1);
+  border-radius: inherit;
+  box-sizing: border-box;
+  background: oklch(0 0 0 / 0.09);
+}
+
+.scratch-mode-toggle__opt {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 100%;
+  padding: 0 0.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--smt-muted);
+  cursor: pointer;
+  overflow: hidden;
+  transform: scale(0.92);
+  transform-origin: center;
+  transition:
+    color 180ms ease,
+    text-shadow 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scratch-mode-toggle__opt.is-video {
+  justify-content: flex-start;
+  padding-left: 0.55rem;
+}
+
+.scratch-mode-toggle__opt.is-turbo {
+  justify-content: flex-end;
+  padding-right: 0.55rem;
+}
+
+.scratch-mode-toggle__logo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: auto;
+  height: 1.55rem;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 180ms ease, filter 180ms ease;
+}
+
+.scratch-mode-toggle__opt:not(.is-active) {
+  opacity: 0.75;
+}
+
+.scratch-mode-toggle__opt.is-active {
+  color: var(--smt-active);
+  text-shadow: 0 0 10px oklch(1 0 0 / 0.22);
+  transform: scale(1.15);
+}
+
+.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__logo {
+  filter: drop-shadow(0 0 6px oklch(1 0 0 / 0.28));
+}
+
+/* Mesh ball under the label — always painted so enter/exit can ease. */
+.scratch-mode-toggle__opt::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -88%;
+  z-index: 0;
+  width: 68%;
+  height: 118%;
+  border-radius: 50%;
+  /* VideoScratch */
+  background: #f0007387;
+  filter: blur(8px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) scale(0.55);
+  box-shadow: inset -12px 4px 10px #ff9900;
+  /* Exit: soft fade only; enter uses refraction keyframes below. */
+  transition: opacity 280ms ease;
+}
+
+.scratch-mode-toggle__opt.is-turbo::after {
+  left: 48%;
+  background: #007c98;
+  box-shadow: inset -7px 2px 10px #ff0082;
+}
+
+/* Grow + directional slide — delayed after the marble settles. */
+.scratch-mode-toggle__opt.is-active::after {
+  opacity: 0.95;
+  transform: translateX(-50%) scale(1);
+  animation: smt-mesh-in-video 520ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+
+.scratch-mode-toggle__opt.is-turbo.is-active::after {
+  animation-name: smt-mesh-in-turbo;
+}
+
+/* VideoScratch: enter from the right, settle leftward. */
+@keyframes smt-mesh-in-video {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(-50% + 22%)) scale(0.2);
+  }
+  100% {
+    opacity: 0.95;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+/* TurboScratch: enter from the left, settle rightward. */
+@keyframes smt-mesh-in-turbo {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(-50% - 22%)) scale(0.2);
+  }
+  100% {
+    opacity: 0.95;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+.scratch-mode-toggle__track {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  width: 3.35rem;
+  height: 1.55rem;
+  margin: 0;
+  padding: 0.18rem;
+  border: 0;
+  border-radius: 999px;
+  box-sizing: border-box;
+  background:
+    linear-gradient(180deg, oklch(0 0 0 / 0.35), transparent 55%),
+    oklch(0 0 0 / 0.15);
+  box-shadow:
+    inset 0 1px 3px oklch(0 0 0 / 0.65),
+    inset 0 0 0 1px oklch(1 0 0 / 0.22);
+  cursor: grab;
+  /* Horizontal drag; keep vertical page scroll. */
+  touch-action: pan-y;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.scratch-mode-toggle__track.is-dragging {
+  cursor: grabbing;
+}
+
+.scratch-mode-toggle__track.is-dragging .scratch-mode-toggle__marble {
+  transition: none;
+}
+
+/* Sliding host — wider pill; pink orbit stack matches coverflow status dots. */
+.scratch-mode-toggle__marble {
+  display: block;
+  width: 1.7rem;
+  height: 1.2rem;
+  border-radius: 999px;
+  transform: translateX(0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.scratch-mode-toggle__marble-rim.mcp-photo-play-cta-css-wrap {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: var(--space-px, 1px);
+  border-radius: 999px;
+  box-sizing: border-box;
+  pointer-events: none;
+  transform: translateZ(0);
+}
+
+.scratch-mode-toggle__marble-face.mcp-photo-play-cta-css {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  cursor: inherit;
+}
+
+.scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__marble {
+  transform: translateX(1.25rem);
+}
+
+.scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__marble {
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scratch-mode-toggle__marble,
+  .scratch-mode-toggle__opt,
+  .scratch-mode-toggle__opt::after {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* Mode toggle sits in-flow where the compact header was. */
+.cpv2-shell--scratch-mode {
+  position: relative;
+  /* Fill .cpv2-page so the absolute bleed carousel can height:100%. */
+  flex: 1 1 auto;
+  min-height: 100%;
+}
+
+/* Fade VideoInfluencer ↔ InfluencerCarsousel02 on scratch-mode toggle. */
+.cpv2-scratch-carousel {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  pointer-events: none;
+}
+
+.cpv2-scratch-carousel.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Glass plate rises in when a mode carousel mounts / becomes visible. */
+@keyframes cpv2-glass-plate-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+body[data-theme="v8"]
+  .cpv2-scratch-carousel.is-visible
+  .mobile-css-carousel__glass-dock {
+  animation: cpv2-glass-plate-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cpv2-scratch-carousel {
+    transition: none;
+  }
+
+  body[data-theme="v8"]
+    .cpv2-scratch-carousel.is-visible
+    .mobile-css-carousel__glass-dock {
+    animation: none;
+  }
+}
+
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .scratch-mode-toggle {
+    background: oklch(0 0 0 / 0.85);
+  }
+}

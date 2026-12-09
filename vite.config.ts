@@ -185,9 +185,10 @@ manualChunks(id) {
       // Cloudflare quick tunnels rotate hostnames; allow the whole suffix.
       allowedHosts: [".trycloudflare.com", ".local"],
       proxy: {
-        // Dashboard uploads live on the local API and :5080, even when the
-        // rest of the catalog is proxied to a remote host. This key must stay
-        // ahead of "/api" so the themes list is not swallowed by that prefix.
+        // Dashboard theme uploads (posters / stickers this app now reads) live
+        // on the local API + :5080 media host, even when VITE_API_PROXY points
+        // the rest of /api at a remote catalog. Keep this key ahead of "/api"
+        // so Vite does not swallow /api/themes under that prefix.
         "/api/themes": proxyTo("http://127.0.0.1:8090"),
         "/api": proxyTo(apiTarget),
         // Trailing slash is load-bearing: Vite matches by string prefix, and
@@ -203,6 +204,7 @@ manualChunks(id) {
             "/symbols/",
             "/sounds/",
             "/themes/",
+            "/seasons/",
             "/cursor-fx/",
           ].map((route) => [route, mediaProxyTo(mediaTarget)]),
         ),
