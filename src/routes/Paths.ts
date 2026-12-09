@@ -80,6 +80,8 @@ export const Paths = {
   componentLab: "/component-lab",
   /** Scratch card that replays from the intro, for mixing sound levels. */
   audioTest: "/audio-test",
+  /** Photo scratch that replays after each finish, for iterative UI work. */
+  photoCardLab: "/photo-card-lab",
   /** Isolated Three.js pack tear, for tuning the card-open animation. */
   cardOpenTest: "/card-open-test",
   photoScratch: "/photo-scratch",

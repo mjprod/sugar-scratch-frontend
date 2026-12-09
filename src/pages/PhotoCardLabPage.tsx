@@ -1,0 +1,67 @@
+import { useEffect, useLayoutEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { PhotoScratch } from "@/features/game/scratch/PhotoScratch";
+import { StageSoundsDebug } from "@/features/game/StageSoundsDebug";
+import scratchCss from "@/features/game/scratch/styles.css?inline";
+import { Paths } from "@/routes/Paths";
+import "@/features/game/game.css";
+
+/**
+ * Juliana motion id → first published photo slot (`juliana_1_slot_01`).
+ * Same resolve path production uses for theme → photo play.
+ */
+const LAB_CARD = "juliana_1";
+
+/**
+ * /photo-card-lab — real photo scratch for front-end work. Stays on the result
+ * until Restart game is tapped (no auto-loop).
+ */
+export function PhotoCardLabPage() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const card = searchParams.get("card")?.trim() || "";
+  const freePlay = searchParams.get("freeplay") === "1";
+
+  useEffect(() => {
+    if (card && freePlay) return;
+    const next = new URLSearchParams(searchParams);
+    if (!card) next.set("card", LAB_CARD);
+    if (!freePlay) next.set("freeplay", "1");
+    next.delete("fever");
+    next.delete("hue");
+    setSearchParams(next, { replace: true });
+  }, [card, freePlay, searchParams, setSearchParams]);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.scratchGame = "1";
+  }, []);
+
+  useEffect(() => {
+    const style = document.createElement("style");
+    style.setAttribute("data-scratch-game", "1");
+    style.textContent = scratchCss;
+    document.head.appendChild(style);
+    document.documentElement.dataset.scratchGame = "1";
+    return () => {
+      style.remove();
+      delete document.documentElement.dataset.scratchGame;
+    };
+  }, [scratchCss]);
+
+  if (!card || !freePlay) return null;
+
+  return (
+    <div className="app-shell app-shell--game">
+      <div className="stage-game">
+        <PhotoScratch
+          key={card}
+          loopFromIntro
+          onLeave={() => navigate(Paths.home)}
+        />
+        <StageSoundsDebug />
+      </div>
+    </div>
+  );
+}
+
+export default PhotoCardLabPage;

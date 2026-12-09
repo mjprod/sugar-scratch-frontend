@@ -21,6 +21,7 @@ function assert(condition: unknown, message: string) {
 assert(isScratchGamePath("/game"), "game is scratch");
 assert(isScratchGamePath("/game-ui"), "game-ui is scratch");
 assert(isScratchGamePath("/photo-scratch"), "photo-scratch is scratch");
+assert(isScratchGamePath("/photo-card-lab"), "photo-card-lab is scratch");
 assert(isScratchGamePath("/audio-test"), "audio-test is scratch");
 assert(isScratchGamePath("/game?model=a&card=b"), "game query is scratch");
 assert(isScratchGamePath("/game/win"), "win page skips the canvas slide");

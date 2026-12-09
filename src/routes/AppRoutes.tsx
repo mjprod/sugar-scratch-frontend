@@ -73,6 +73,13 @@ const AudioTestPage = LABS_ENABLED
       })),
     )
   : NoLabPage;
+const PhotoCardLabPage = LABS_ENABLED
+  ? lazy(() =>
+      import("@/pages/PhotoCardLabPage").then((m) => ({
+        default: m.PhotoCardLabPage,
+      })),
+    )
+  : NoLabPage;
 const CardOpenTestPage = LABS_ENABLED
   ? lazy(() =>
       import("@/pages/CardOpenTestPage").then((m) => ({
@@ -513,6 +520,14 @@ export function AppRoutes() {
                   element={
                     <GameCatalogRoute>
                       <AudioTestPage />
+                    </GameCatalogRoute>
+                  }
+                />
+                <Route
+                  path="photo-card-lab"
+                  element={
+                    <GameCatalogRoute>
+                      <PhotoCardLabPage />
                     </GameCatalogRoute>
                   }
                 />

@@ -1,3 +1,16 @@
+/* Keep display box = CSS `size`; bitmap stays size × devicePixelRatio. */
+.photo-countdown canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  left: auto !important;
+  top: auto !important;
+  transform: none !important;
+  pointer-events: none;
+}
+
 .photo-countdown__digits {
   display: inline-flex;
   -webkit-mask-image: linear-gradient(
