@@ -58,7 +58,7 @@ import "./motion-card-page.css";
  * Opaque clothes/bikini plates must NOT be the top layer — they bury the design.
  * When no cutout exists yet, fall back to a single plate (no topSrc).
  *
- * Only call for unlocked slots — pending_*/clothes/bikini may be premium art.
+ * Only call for unlocked slots — pending_* / clothes / bikini may be premium art.
  * Locked cells stay on the preview `slot.src` path.
  */
 function photoScratchLayers(slot: BackendPhotoScratchSlot | null | undefined) {
