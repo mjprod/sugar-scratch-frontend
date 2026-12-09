@@ -3,7 +3,8 @@
  * Scene strip is video; pack cutouts stay hidden (CTA plate kept).
  */
 
-.video-influencer .influencer-carsousel-02__scene-clip video {
+.video-influencer .influencer-carsousel-02__scene-clip video,
+.video-influencer .influencer-carsousel-02__scene-clip img {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -17,7 +18,8 @@
 }
 
 @media (min-aspect-ratio: 16/9) {
-  .video-influencer .influencer-carsousel-02__scene-clip video {
+  .video-influencer .influencer-carsousel-02__scene-clip video,
+  .video-influencer .influencer-carsousel-02__scene-clip img {
     width: 100%;
     height: auto;
     min-height: 100%;

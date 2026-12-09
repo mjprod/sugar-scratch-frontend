@@ -26,6 +26,7 @@ import { resolveModelIdForCreator } from "@/features/collection/lib/resolveCreat
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import {
   fetchPhotoScratchSlots,
+  photoScratchSlotAt,
   photoScratchSlotPrices,
   type BackendPhotoScratchSlot,
 } from "@/shared/backend/collection";
@@ -56,6 +57,9 @@ import "./motion-card-page.css";
  * Lab-style stack: scene bg under the design layer, transparent cutout on top.
  * Opaque clothes/bikini plates must NOT be the top layer — they bury the design.
  * When no cutout exists yet, fall back to a single plate (no topSrc).
+ *
+ * Only call for unlocked slots — pending_*/clothes/bikini may be premium art.
+ * Locked cells stay on the preview `slot.src` path.
  */
 function photoScratchLayers(slot: BackendPhotoScratchSlot | null | undefined) {
   if (!slot) return { background: "", top: "" };
@@ -848,14 +852,23 @@ function CreatorThemeScreenInner({
               const showCta = Boolean(
                 boardSlot && (photoUnlocked || photoForSale),
               );
-              const layers = photoScratchLayers(photoScratchSlots[index]);
+              // Match by slot id (slot_01…), not array order — API may omit/reorder.
+              const scratchSlot = photoScratchSlotAt(photoScratchSlots, index);
+              // Locked: preview src only. Unlocked: full layer stack (may include
+              // pending_*/clothes art that must not leak before purchase).
+              const layers = photoUnlocked
+                ? photoScratchLayers(scratchSlot)
+                : { background: "", top: "" };
               // Hold empty src until scratch settles so cells don't fade a
               // poster, then blink when real layers arrive.
               const cellSrc = photoScratchReady
                 ? layers.background || src || "/img/placeholder.webp"
                 : "";
               const cellTop =
-                photoScratchReady && layers.top && layers.top !== cellSrc
+                photoUnlocked &&
+                photoScratchReady &&
+                layers.top &&
+                layers.top !== cellSrc
                   ? layers.top
                   : undefined;
               return (

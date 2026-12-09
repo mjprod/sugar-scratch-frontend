@@ -1,4 +1,9 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { ChevronLeft } from "lucide-react";
 import "@/components/creator/mcp-photo-play-cta-css.css";
 import {
@@ -18,6 +23,7 @@ type Props = {
 };
 
 const DRAG_THRESHOLD_PX = 4;
+const MODES: ScratchMode[] = ["video", "turbo"];
 
 function travelPxForTrack(
   track: HTMLElement,
@@ -38,6 +44,8 @@ function travelPxForTrack(
  */
 export function ScratchModeToggle({ value, onChange, onBack }: Props) {
   const marbleRef = useRef<HTMLSpanElement>(null);
+  const videoRadioRef = useRef<HTMLButtonElement>(null);
+  const turboRadioRef = useRef<HTMLButtonElement>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -49,6 +57,35 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
   const snapBackTimerRef = useRef<number | null>(null);
 
   const flip = () => onChange(value === "turbo" ? "video" : "turbo");
+
+  const selectMode = (mode: ScratchMode) => {
+    onChange(mode);
+    queueMicrotask(() => {
+      (mode === "video" ? videoRadioRef : turboRadioRef).current?.focus();
+    });
+  };
+
+  const onRadioKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (
+      event.key !== "ArrowLeft" &&
+      event.key !== "ArrowRight" &&
+      event.key !== "ArrowUp" &&
+      event.key !== "ArrowDown"
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const rtl =
+      typeof window !== "undefined" &&
+      window.getComputedStyle(event.currentTarget).direction === "rtl";
+    const idx = MODES.indexOf(value);
+    const forward =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? !rtl
+        : rtl;
+    const next = MODES[(idx + (forward ? 1 : -1) + MODES.length) % MODES.length]!;
+    selectMode(next);
+  };
 
   const clearMarbleInline = () => {
     const marble = marbleRef.current;
@@ -79,7 +116,7 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
     };
   }, []);
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     if (snapBackTimerRef.current != null) {
       window.clearTimeout(snapBackTimerRef.current);
@@ -98,7 +135,7 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const onPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
     const delta = event.clientX - drag.startX;
@@ -110,7 +147,7 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
     );
   };
 
-  const endDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
     const moved = drag.moved;
@@ -149,7 +186,7 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
     }, 230);
   };
 
-  const onPointerCancel = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const onPointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragRef.current = null;
     event.currentTarget.classList.remove("is-dragging");
     clearMarbleInline();
@@ -190,10 +227,12 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
         aria-label="Scratch mode"
       >
         <button
+          ref={videoRadioRef}
           type="button"
           role="radio"
           aria-checked={value === "video"}
           aria-label="VideoScratch"
+          tabIndex={value === "video" ? 0 : -1}
           className={[
             "scratch-mode-toggle__opt",
             "is-video",
@@ -201,7 +240,8 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           ]
             .filter(Boolean)
             .join(" ")}
-          onClick={() => onChange("video")}
+          onClick={() => selectMode("video")}
+          onKeyDown={onRadioKeyDown}
         >
           <img
             className="scratch-mode-toggle__logo"
@@ -211,14 +251,10 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           />
         </button>
 
-        <button
-          type="button"
+        {/* Pointer-drag affordance only — radios cover keyboard / AT. */}
+        <div
           className="scratch-mode-toggle__track"
-          aria-label={
-            value === "turbo"
-              ? "Switch to VideoScratch"
-              : "Switch to TurboScratch"
-          }
+          aria-hidden="true"
           onClick={() => {
             if (suppressClickRef.current) {
               suppressClickRef.current = false;
@@ -231,22 +267,20 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           onPointerUp={endDrag}
           onPointerCancel={onPointerCancel}
         >
-          <span
-            ref={marbleRef}
-            className="scratch-mode-toggle__marble"
-            aria-hidden="true"
-          >
+          <span ref={marbleRef} className="scratch-mode-toggle__marble">
             <span className="scratch-mode-toggle__marble-rim mcp-photo-play-cta-css-wrap">
               <span className="scratch-mode-toggle__marble-face mcp-photo-play-cta-css" />
             </span>
           </span>
-        </button>
+        </div>
 
         <button
+          ref={turboRadioRef}
           type="button"
           role="radio"
           aria-checked={value === "turbo"}
           aria-label="TurboScratch"
+          tabIndex={value === "turbo" ? 0 : -1}
           className={[
             "scratch-mode-toggle__opt",
             "is-turbo",
@@ -254,7 +288,8 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           ]
             .filter(Boolean)
             .join(" ")}
-          onClick={() => onChange("turbo")}
+          onClick={() => selectMode("turbo")}
+          onKeyDown={onRadioKeyDown}
         >
           <img
             className="scratch-mode-toggle__logo"

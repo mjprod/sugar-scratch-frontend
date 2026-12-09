@@ -241,8 +241,8 @@ export function McpPhotoCell({
             <p className="mcp-photo-design__code">{design.code}</p>
             <span className="mcp-photo-design__rule" style={{ top: "19%" }} />
             <p className="mcp-photo-design__name">
-              {design.name.split(/\s+/).filter(Boolean).map((word) => (
-                <span key={word}>{word}</span>
+              {design.name.split(/\s+/).filter(Boolean).map((word, i) => (
+                <span key={`${i}-${word}`}>{word}</span>
               ))}
             </p>
             <div className="mcp-photo-design__pills">

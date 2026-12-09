@@ -47,6 +47,9 @@ export function buildInfluencerCarousel03DemoItems(): Iteration[] {
   });
 }
 
+/** Stable default — avoid a fresh array identity on every lab render. */
+const DEMO_ITEMS = buildInfluencerCarousel03DemoItems();
+
 function demoThemeForItem(item: Iteration | null | undefined) {
   return (
     INFLUENCER_CAROUSEL_03_DEMO.find(
@@ -71,7 +74,7 @@ type Props = {
  * scene strip springs after her with inertia + blur.
  */
 export function InfluencerCarousel03({
-  items = buildInfluencerCarousel03DemoItems(),
+  items = DEMO_ITEMS,
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel = "Demo",

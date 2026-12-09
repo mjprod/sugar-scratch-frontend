@@ -57,6 +57,7 @@ import { loadPackCatalog } from "@/services/purchase";
 import { trackScratchEvent } from "@/services/readyToScratch";
 import { resolveUnopenedOpenTarget } from "@/services/scratchResume";
 import {
+  collectionProgressFromBoard,
   fetchCreatorBoard,
   type CreatorBoard,
 } from "@/services/creatorBoard";
@@ -478,8 +479,7 @@ function CreatorScreenInner({
     );
   }
 
-  // shortcut: demo ring fill; swap back to collectionProgressFromBoard(board).pct
-  const avatarProgress = 30;
+  const avatarProgress = collectionProgressFromBoard(board).pct;
 
   const headerShared = {
     name: creatorName,
@@ -553,7 +553,7 @@ function CreatorScreenInner({
               onScratch={openContinueScratch}
             />
 
-            {themeMotionItems.length > 0 ? (
+            {themeMotionItems.length > 0 || seasonThumbs.length > 0 ? (
               <div
                 className={[
                   "cpv2-scratch-carousel",

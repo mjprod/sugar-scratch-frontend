@@ -46,6 +46,9 @@ export const THEME_INTROS_ENABLED = false
 
 /** Sync poster lookup filled by the latest successful fetchThemeCatalog. */
 let posterByKey = new Map<string, string>()
+/** Bumps on every index so React subscribers re-read lookupThemePoster. */
+let posterVersion = 0
+const posterListeners = new Set<() => void>()
 
 function themeLookupKey(value: string | null | undefined): string {
   return (value ?? '')
@@ -77,11 +80,27 @@ export function indexThemePosters(themes: ThemeInfo[]) {
     for (const key of keys) next.set(key, poster)
   }
   posterByKey = next
+  posterVersion += 1
+  for (const listener of posterListeners) listener()
+}
+
+/** useSyncExternalStore subscribe — fires after indexThemePosters. */
+export function subscribeThemePosters(onStoreChange: () => void): () => void {
+  posterListeners.add(onStoreChange)
+  return () => {
+    posterListeners.delete(onStoreChange)
+  }
+}
+
+export function getThemePosterVersion(): number {
+  return posterVersion
 }
 
 /**
  * Theme background from the last /api/themes fetch (normalized).
  * Null when catalog has not loaded or the theme has no poster yet.
+ * React callers should also use `useThemePosters()` so covers refresh
+ * when this map fills in after /api/themes.
  */
 export function lookupThemePoster(
   themeIdOrName?: string | null,

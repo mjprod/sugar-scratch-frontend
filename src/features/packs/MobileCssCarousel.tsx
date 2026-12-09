@@ -1788,8 +1788,8 @@ export function MobileCssCarousel({
                       />
                       <img
                         className="mobile-css-carousel__poster"
-                        src={`${item.posterArtBase}.png`}
-                        srcSet={`${item.posterArtBase}.png 1x, ${item.posterArtBase}@2x.png 2x`}
+                        src={`${item.posterArtBase}.webp`}
+                        srcSet={`${item.posterArtBase}.webp 1x, ${item.posterArtBase}@2x.webp 2x`}
                         alt=""
                         width={242}
                         height={300}

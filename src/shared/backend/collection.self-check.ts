@@ -119,6 +119,15 @@ assert(prices[1] === 12, "slot 02 rounds API card_price");
 assert(prices[2] === null, "missing card_price stays null");
 assert(prices[9] === null, "unlisted slots stay null");
 
+const reorderedPrices = photoScratchSlotPrices([
+  { id: "juliana_1_slot_03", card_price: 30 },
+  { id: "juliana_1_slot_01", card_price: 10 },
+  { id: "slot_02", card_price: 20 },
+]);
+assert(reorderedPrices[0] === 10, "prices match by slot id, not array order");
+assert(reorderedPrices[1] === 20, "slot_02 price by id");
+assert(reorderedPrices[2] === 30, "slot_03 price by id");
+
 function fanCard(
   id: string,
   modelId: string,
