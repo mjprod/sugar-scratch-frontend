@@ -36,6 +36,7 @@ import {
   type ThemeCardData,
 } from "@/services/collection";
 import {
+  boardStaticCardAt,
   fetchCreatorBoard,
   themeCollectionProgressFromBoard,
   unlockedMotionFreePlayIds,
@@ -450,8 +451,13 @@ function CreatorThemeScreenInner({
     [activeCardId, boardTheme],
   );
   const photoPlayed = slots.map((_, index) => {
+    const boardSlot = boardStaticCardAt(
+      boardMotion?.staticCards,
+      index,
+      activeCardId ?? "",
+    );
     const photoId =
-      boardMotion?.staticCards[index]?.id ||
+      boardSlot?.id ||
       photoScratchIdForSlot(activeCardId ?? "theme", index);
     return isPlayed("photo", photoId);
   });
@@ -584,26 +590,38 @@ function CreatorThemeScreenInner({
 
   async function openPhoto(slotIndex: number) {
     if (buying || !activeCardId) return;
-    const boardSlot = boardMotion?.staticCards[slotIndex];
-    if (!boardSlot) return;
-    if (!boardSlot.unlocked && boardSlot.forSale === false) return;
+    const boardSlot = boardStaticCardAt(
+      boardMotion?.staticCards,
+      slotIndex,
+      activeCardId,
+    );
+    const photoId =
+      boardSlot?.id || photoScratchIdForSlot(activeCardId, slotIndex);
+    const unlocked = Boolean(
+      boardSlot?.owned ||
+        boardSlot?.unlocked ||
+        isPlayed("photo", photoId),
+    );
+    // Locked + retired from store → no CTA / no play. Unlocked always replays.
+    if (!unlocked && boardSlot?.forSale === false) return;
+    if (!unlocked && !boardSlot) return;
     const playModelId = activeCard?.modelId?.trim() || modelId || "";
     if (!authed) {
       requireAuth({ type: "resume", path: themePath });
       return;
     }
-    const useFreePlay = freePlay && Boolean(boardSlot.freePlayable);
+    const useFreePlay = freePlay && Boolean(boardSlot?.freePlayable);
     setBuying(true);
     const outcome = await registerPlay(
       "photo",
-      boardSlot.id,
+      photoId,
       "offer",
       useFreePlay,
     );
     setBuying(false);
     if (outcome !== "ok") return;
     navigate(
-      Paths.photoScratchPlay(boardSlot.id, {
+      Paths.photoScratchPlay(photoId, {
         modelId: playModelId || undefined,
         creatorId,
         themeId: resolvedThemeId || undefined,
@@ -828,7 +846,11 @@ function CreatorThemeScreenInner({
             <div className="mcp-photo-grid">
             {slots.map((slot, index) => {
               const owned = photoPlayed[index];
-              const boardSlot = boardMotion?.staticCards[index];
+              const boardSlot = boardStaticCardAt(
+                boardMotion?.staticCards,
+                index,
+                activeCardId ?? "",
+              );
               const photoUnlocked = Boolean(
                 boardSlot?.owned || boardSlot?.unlocked || owned,
               );
@@ -849,9 +871,10 @@ function CreatorThemeScreenInner({
                 freePlay && Boolean(boardSlot?.freePlayable);
               // Free Play on + locked → tuck CTA down (still mounted for exit anim).
               const tuckedAway = freePlay && !photoUnlocked;
-              const showCta = Boolean(
-                boardSlot && (photoUnlocked || photoForSale),
-              );
+              // Unlocked always shows play (even if board row is sparse/missing).
+              // Locked shows CTA only while the board still sells that slot.
+              const showCta =
+                photoUnlocked || Boolean(boardSlot && photoForSale);
               // Match by slot id (slot_01…), not array order — API may omit/reorder.
               const scratchSlot = photoScratchSlotAt(photoScratchSlots, index);
               // Locked: preview src only. Unlocked: full layer stack (may include
