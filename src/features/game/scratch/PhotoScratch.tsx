@@ -29,6 +29,7 @@ import {
   type ImageLayerCameras,
 } from "./glRenderer";
 import { GamePauseButton } from "../GamePauseButton";
+import { StageCoinCount } from "../StageCoinCount";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import { formatBalance } from "@/lib/formatBalance";
 import { DotLottieReact } from "@lottiefiles/dotlottie-react";
@@ -262,7 +263,8 @@ const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
 /** After scratch: PhotoCountdown window to tap color sets. */
 const BUBBLE_COLLECT_TIMER_S = 15;
-const BUBBLE_COLLECT_TIMER_SIZE_PX = 256;
+/** Keep in sync with `FIRE_RUSH_SIZE_PX` / `.photo-fire-rush__*` (~10% under 256). */
+const BUBBLE_COLLECT_TIMER_SIZE_PX = 230;
 /** After Ready→Go: start scratching before this window ends → fire mode ×10. */
 const FIRE_MODE_WINDOW_S = PHOTO_FIRE_RUSH_S;
 const FIRE_MODE_MULTIPLIER = 10;
@@ -858,13 +860,10 @@ function motionStatusLabel(status: string) {
 export function PhotoScratch({
   onLeave,
   loopFromIntro = false,
-  forceFeverMode = false,
 }: {
   onLeave?: () => void;
   /** Lab: after a card finishes, replay it from the theme intro. */
   loopFromIntro?: boolean;
-  /** Lab/debug: grant FIRE ×10 without clearing the garment in time. */
-  forceFeverMode?: boolean;
 } = {}) {
   const navigate = useNavigate();
   const { authed, bumpInventoryRevision } = useAuth();
@@ -926,6 +925,18 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const coinBadge = useScratchCoinBadge({
     isScratchingRef,
   });
+  /** Top coin badge — session points only (starts 0, +bubble pops). */
+  const [sessionCoinTotal, setSessionCoinTotal] = useState(0);
+  const [sessionCoinPopNonce, setSessionCoinPopNonce] = useState(0);
+  const [sessionCoinAward, setSessionCoinAward] = useState(0);
+  const [sessionCoinKey, setSessionCoinKey] = useState(0);
+
+  function resetSessionCoinTotal() {
+    setSessionCoinTotal(0);
+    setSessionCoinPopNonce(0);
+    setSessionCoinAward(0);
+    setSessionCoinKey((key) => key + 1);
+  }
   const scratchStartedRef = useRef(false);
   const idleSwayRef = useRef<Vec2>({ x: 0, y: 0 });
   const girlCamRef = useRef<Vec2>({ x: 0, y: 0 });
@@ -1119,8 +1130,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const fireRushHideTimerRef = useRef<number | null>(null);
   const [fireModeEarned, setFireModeEarned] = useState(false);
   const fireModeEarnedRef = useRef(false);
-  const forceFeverModeRef = useRef(forceFeverMode);
-  forceFeverModeRef.current = forceFeverMode;
   const fireModeMissedRef = useRef(false);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
@@ -1344,19 +1353,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setFireModeEarned(false);
     fireRushStartedAtRef.current = performance.now();
     setFireRushToken((token) => (token ?? 0) + 1);
-    if (forceFeverModeRef.current) grantFeverMode();
     // Safety expire if PhotoFireRush's timer misses — Lottie stays parked.
     fireRushHideTimerRef.current = window.setTimeout(() => {
       fireRushHideTimerRef.current = null;
       expireFireRush();
     }, FIRE_MODE_WINDOW_S * 1000);
   }
-
-  // Lab debug: flipping the toggle mid-round still grants FIRE ×10.
-  useEffect(() => {
-    if (!forceFeverMode) return;
-    grantFeverMode();
-  }, [forceFeverMode]);
 
   const beginFinishAutoScratchRef = useRef<() => void>(() => undefined);
 
@@ -1677,6 +1679,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     clearCelebrateTimer();
     setCursorFxCelebrate(false);
     coinBadge.reset();
+    resetSessionCoinTotal();
     lastScratchWorldRef.current = null;
     scratchStartedRef.current = false;
     fgRendererRef.current?.clearScratch();
@@ -2967,6 +2970,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     marksRef.current = [];
     resetScratchCoverage(scratchCoverageRef.current);
     resetStrokeFresh();
+    resetSessionCoinTotal();
     lastScratchWorldRef.current = null;
     scratchStartedRef.current = false;
     idleSwayRef.current = { x: 0, y: 0 };
@@ -3378,6 +3382,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     lastScorePopValueRef.current = value;
     const id = scorePopIdRef.current++;
     setScorePops((current) => [...current.slice(-7), { id, value, x, y }]);
+    setSessionCoinTotal((current) => current + value);
+    setSessionCoinAward(value);
+    setSessionCoinPopNonce((nonce) => nonce + 1);
   }
 
   function dismissScorePop(id: number) {
@@ -3932,17 +3939,27 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             </div>
           ) : null}
           {/* Top chrome — match motion cards:
-                row 1: pause | icon-bar track
+                row 1: pause | always-on coin badge (fills to safe edge)
                 row 2: cards left | progress toast slot */}
-          <div className="stage-game__top-chrome is-docked">
+          <div className="stage-game__top-chrome is-docked is-photo-coin-badge">
             <div className="stage-game__top-chrome-row is-controls">
               <div className="stage-game__top-chrome-side is-start">
                 {onLeave ? (
                   <GamePauseButton onLeave={onLeave} zoomMode="photo" />
                 ) : null}
               </div>
-              <div className="stage-game__top-chrome-center" />
-              <div className="stage-game__top-chrome-side is-end" />
+              <div className="stage-game__top-chrome-center">
+                <div className="stage-game__top-coin-badge">
+                  <StageCoinCount
+                    key={sessionCoinKey}
+                    sessionOnly
+                    awardFloat="below"
+                    sessionDelta={sessionCoinTotal}
+                    popNonce={sessionCoinPopNonce}
+                    awardAmount={sessionCoinAward}
+                  />
+                </div>
+              </div>
             </div>
             <div className="stage-game__top-chrome-row is-status">
               <div className="stage-game__top-chrome-status-cards">

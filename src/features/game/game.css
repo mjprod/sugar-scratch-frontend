@@ -359,6 +359,98 @@
   min-height: var(--game-top-bar-height, 54px);
 }
 
+/* Photo: pause | coin badge — drop empty AutoScratch gutter so the badge
+   can run to the chrome's right safe margin (--game-hud-edge). */
+.stage-game__top-chrome.is-photo-coin-badge .stage-game__top-chrome-row.is-controls {
+  grid-template-columns: var(--game-hud-btn) minmax(0, 1fr);
+}
+
+.stage-game__top-coin-badge {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-inline-start: var(--game-dock-clear);
+  pointer-events: none;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count {
+  width: 100%;
+  max-width: 100%;
+  height: var(--game-hud-btn) !important;
+  max-height: var(--game-hud-btn) !important;
+}
+
+/* Coin mark stays left; points center on the full badge width. */
+.stage-game__top-coin-badge .stage-game__coin-count-copy {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  align-items: center;
+  text-align: center;
+  z-index: 1;
+}
+
+/* Match board score pops (`.photo-pop-number__value`) — stroke + gold fill. */
+.stage-game__top-coin-badge .stage-game__coin-count-value {
+  position: relative;
+  font-size: 28px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: transparent;
+  filter: drop-shadow(0px 2px 6px #fc6995);
+  transform-origin: center center;
+  padding-inline: var(--space-1);
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value::before,
+.stage-game__top-coin-badge .stage-game__coin-count-value::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  padding-inline: inherit;
+  pointer-events: none;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value::before {
+  z-index: 0;
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  -webkit-text-stroke: 1px #956602;
+  text-shadow: 1px 1px 1px #956602;
+  filter: drop-shadow(-2px 3px 0px #510809);
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value::after {
+  z-index: 1;
+  background: linear-gradient(#f7cf5f, #f2a83f);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value.is-popping {
+  animation: coin-count-value-pop-top 520ms ease-out;
+}
+
+@keyframes coin-count-value-pop-top {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-label {
+  display: none;
+}
+
 .stage-game__top-chrome-row.is-status {
   /* Toast centered; cards-left overlays start edge when shown. */
   display: grid;
@@ -1291,6 +1383,28 @@
   }
   100% {
     transform: translate(-50%, -190%) scale(0.96);
+  }
+}
+
+/* Top-bar photo counter: float the +N chip under the badge. */
+.stage-game__coin-count-award.is-below {
+  transform: translate(-50%, 0);
+  animation-name: coin-count-award-float-below;
+}
+
+/* Start at the old end (further under the badge), settle at the old start. */
+@keyframes coin-count-award-float-below {
+  0% {
+    transform: translate(-50%, 120%) scale(0.85);
+  }
+  18% {
+    transform: translate(-50%, 72%) scale(1.08);
+  }
+  70% {
+    transform: translate(-50%, 28%) scale(1);
+  }
+  100% {
+    transform: translate(-50%, 8%) scale(0.96);
   }
 }
 

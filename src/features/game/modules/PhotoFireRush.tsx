@@ -11,8 +11,10 @@ export const PHOTO_FIRE_RUSH_LOTTIE_SRC = "/lottie/lottieFeverCountdown.lottie";
 const FEVER_LOTTIE_FPS = 60;
 const FEVER_LOTTIE_TOTAL_FRAMES = 480;
 
-/** Match POP COINS (`.photo-bubble-collect-timer`) — same slot for the swap. */
-const FIRE_RUSH_SIZE_PX = 256;
+/** Match POP COINS (`.photo-bubble-collect-timer`) — same slot for the swap.
+ *  Keep in sync with `.photo-fire-rush__*` size in scratch/styles.css
+ *  and `BUBBLE_COLLECT_TIMER_SIZE_PX` (~10% under the authored 256). */
+const FIRE_RUSH_SIZE_PX = 230;
 
 type PhotoFireRushProps = {
   /** Seconds to count down (timer owns expire; Lottie is visual-only). */

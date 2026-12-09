@@ -129,7 +129,7 @@ export function PhotoCountdown({
     () =>
       lottieRenderConfig({
         // Explicit width/height + resize() own the buffer; autoResize thrash
-        // against CSS left soft/choppy canvases at 256 CSS px on retina.
+        // against CSS left soft/choppy canvases at ~230 CSS px on retina.
         autoResize: false,
         freezeOnOffscreen: false,
       }),

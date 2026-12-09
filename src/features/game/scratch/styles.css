@@ -2337,59 +2337,24 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   );
 }
 
-/* Lab debug — fever force. */
-.photo-card-lab-debug {
-  position: absolute;
-  right: max(10px, env(safe-area-inset-right, 0px));
-  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 56px);
-  z-index: 80;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  width: min(220px, calc(100% - 24px));
-  pointer-events: none;
-}
-
-.photo-card-lab-fever-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid oklch(1 0 0 / 0.22);
-  border-radius: 999px;
-  background: oklch(0.18 0.02 40 / 0.82);
-  color: oklch(1 0 0 / 0.92);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  pointer-events: auto;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
-  user-select: none;
-}
-
-.photo-card-lab-fever-toggle input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: oklch(0.72 0.19 45);
-}
-
-/* Fever + POP COINS share one slot (swap). Stack: bg (0) → slot (1) → girl (2). */
+/* Fever + POP COINS share one slot (swap). Stack: bg (0) → slot (1) → girl (2).
+   Sit ~halfway down the play area under top chrome (safe-area + 1.5dvh HUD). */
 .photo-fire-rush,
 .photo-bubble-collect-timer {
+  --photo-pop-chrome-bottom: calc(
+    var(--game-top-hud, calc(max(12px, env(safe-area-inset-top, 0px)) + 1.5dvh)) +
+      var(--game-top-bar-height, 54px) + var(--game-top-chrome-gap, 8px)
+  );
   position: absolute;
-  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 8px);
-  right: max(8px, env(safe-area-inset-right, 0px));
+  /* Mid play-area under chrome, then ~37% of stage height higher. */
+  top: calc((var(--photo-pop-chrome-bottom) + 100%) / 2 - 37%);
+  /* hud-edge, then 10% of stage width toward the right edge. */
+  right: calc(
+    var(--game-hud-edge, max(8px, env(safe-area-inset-right, 0px))) - 10%
+  );
   left: auto;
   z-index: 1;
-  transform: rotate(25deg);
+  transform: translateY(-50%) rotate(25deg);
   pointer-events: none;
   isolation: isolate;
 }
@@ -2441,9 +2406,10 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush__lottie,
 .photo-fire-rush__lottie canvas {
   display: block;
-  /* Match DotLottie width/height props exactly — CSS upscale looked soft/choppy. */
-  width: 256px !important;
-  height: 256px !important;
+  /* Match DotLottie width/height props exactly — CSS upscale looked soft/choppy.
+     Keep in sync with FIRE_RUSH_SIZE_PX / BUBBLE_COLLECT_TIMER_SIZE_PX (230). */
+  width: 230px !important;
+  height: 230px !important;
   max-width: none;
   max-height: none;
   pointer-events: none;
@@ -2453,8 +2419,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush__count {
   display: grid;
   place-items: center;
-  min-width: 256px;
-  min-height: 256px;
+  min-width: 230px;
+  min-height: 230px;
   font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
   font-size: clamp(1.1rem, 5vw, 1.4rem);
   font-weight: 900;

@@ -32,6 +32,15 @@ export type StageCoinCountProps = {
   /** Optional display offset above wallet coins (legacy / tests). */
   sessionDelta?: number;
   /**
+   * When true, ignore wallet coins and show only sessionDelta (card starts at 0).
+   */
+  sessionOnly?: boolean;
+  /**
+   * Where the +N award chip floats relative to the badge.
+   * Top-bar photo counter uses "below"; bottom motion badge stays "above".
+   */
+  awardFloat?: "above" | "below";
+  /**
    * Bump on each 10% progress milestone so the coin mark CSS-pops in sync
    * with crossedProgressMilestone (not only when the count target changes).
    */
@@ -41,17 +50,21 @@ export type StageCoinCountProps = {
 };
 
 /**
- * Bottom-left HUD: static coin mark + live total with count-up.
- * Floor = wallet coins; sessionDelta is an optional additive overlay.
+ * Coin HUD: static coin mark + live total with count-up.
+ * Default floor = wallet coins; sessionDelta is an optional additive overlay.
+ * sessionOnly=true → sessionDelta alone (photo card run).
  * Coin mark CSS-pops when popNonce advances — same DOM img (no remount flash).
  */
 export function StageCoinCount({
   sessionDelta = 0,
+  sessionOnly = false,
+  awardFloat = "above",
   popNonce = 0,
   awardAmount = 0,
 }: StageCoinCountProps) {
   const { coins } = useWallet();
-  const target = Math.max(0, coins) + Math.max(0, sessionDelta);
+  const target =
+    Math.max(0, sessionDelta) + (sessionOnly ? 0 : Math.max(0, coins));
   const [mount] = useState(() =>
     coinCountMountState(target, popNonce, awardAmount),
   );
@@ -75,7 +88,10 @@ export function StageCoinCount({
     if (!root || flashAward <= 0) return;
     const place = () => {
       const pill = root.getBoundingClientRect();
-      setAwardBox({ x: pill.left + pill.width / 2, y: pill.top });
+      setAwardBox({
+        x: pill.left + pill.width / 2,
+        y: awardFloat === "below" ? pill.bottom : pill.top,
+      });
     };
     place();
     window.addEventListener("resize", place);
@@ -84,7 +100,7 @@ export function StageCoinCount({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [flashAward]);
+  }, [flashAward, awardFloat]);
 
   // Restart scale-pop on the same img node (avoids key-remount blank frame).
   useEffect(() => {
@@ -171,7 +187,12 @@ export function StageCoinCount({
     flashAward > 0 ? (
       <span
         key={`${popNonce}-${flashAward}`}
-        className="stage-game__coin-count-award"
+        className={[
+          "stage-game__coin-count-award",
+          awardFloat === "below" ? "is-below" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         style={
           awardBox
             ? { left: awardBox.x, top: awardBox.y }
@@ -226,6 +247,7 @@ export function StageCoinCount({
           ]
             .filter(Boolean)
             .join(" ")}
+          data-text={label}
           onAnimationEnd={(e) => {
             if (e.target !== e.currentTarget) return;
             if (!e.animationName.includes("coin-count-value-pop")) return;
