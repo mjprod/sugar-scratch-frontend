@@ -77,6 +77,7 @@ import { PhotoScorePops, type PhotoScorePop } from "@/components/photo-pop-numbe
 import { PhotoReadyGo } from "../modules/PhotoReadyGo";
 import {
   PHOTO_FIRE_RUSH_S,
+  PHOTO_POP_SLOT_SIZE_PX,
   PhotoFireRush,
 } from "../modules/PhotoFireRush";
 import { useAuth } from "@/contexts/useAuth";
@@ -261,12 +262,14 @@ const FULL_REVEAL_MANUAL_THRESHOLD = 0.7;
 const AUTO_FINISH_REVEAL_FRACTION = 0.9;
 const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
-/** After scratch: PhotoCountdown window to tap color sets. */
+/** After scratch: PhotoCountdown window to tap color sets.
+ *  Circle Lotties are authored 6s @ 60fps (one-shot + freeze) — not stretched. */
 const BUBBLE_COLLECT_TIMER_S = 15;
-/** Keep in sync with `FIRE_RUSH_SIZE_PX` / `.photo-fire-rush__*` (~10% under 256). */
-const BUBBLE_COLLECT_TIMER_SIZE_PX = 230;
-/** After Ready→Go: start scratching before this window ends → fire mode ×10. */
-const FIRE_MODE_WINDOW_S = PHOTO_FIRE_RUSH_S;
+const BUBBLE_COLLECT_TIMER_SIZE_PX = PHOTO_POP_SLOT_SIZE_PX;
+/** After Ready→Go: clear the garment within this window → fire mode ×10. */
+const FIRE_MODE_EARN_WINDOW_S = 5;
+/** If garment not cleared by then, auto-scratch. Matches fever Lottie (8s @ 60fps). */
+const GARMENT_AUTO_SCRATCH_S = PHOTO_FIRE_RUSH_S;
 const FIRE_MODE_MULTIPLIER = 10;
 const FOREGROUND_CHROMA = false;
 // Room bg needs extra overscan beyond PRESENT_ZOOM so tilt + finger parallax
@@ -1326,7 +1329,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   function clearFireRushHideTimer() {
     if (fireRushHideTimerRef.current != null) {
-      window.clearTimeout(fireRushHideTimerRef.current);
+      window.clearInterval(fireRushHideTimerRef.current);
       fireRushHideTimerRef.current = null;
     }
   }
@@ -1347,11 +1350,23 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setFireModeEarned(false);
     fireRushStartedAtRef.current = performance.now();
     setFireRushToken((token) => (token ?? 0) + 1);
-    // Safety expire if PhotoFireRush's timer misses — Lottie stays parked.
-    fireRushHideTimerRef.current = window.setTimeout(() => {
-      fireRushHideTimerRef.current = null;
-      expireFireRush();
-    }, FIRE_MODE_WINDOW_S * 1000);
+    // Pause-aware deadline: only counts down while the pause overlay is closed.
+    let remainingMs = GARMENT_AUTO_SCRATCH_S * 1000;
+    let lastTick = performance.now();
+    fireRushHideTimerRef.current = window.setInterval(() => {
+      const now = performance.now();
+      const paused =
+        typeof document !== "undefined" &&
+        Boolean(document.querySelector(".game-pause"));
+      if (!paused) {
+        remainingMs -= now - lastTick;
+        if (remainingMs <= 0) {
+          clearFireRushHideTimer();
+          expireFireRush();
+        }
+      }
+      lastTick = now;
+    }, 100);
   }
 
   const beginFinishAutoScratchRef = useRef<() => void>(() => undefined);
@@ -1362,12 +1377,19 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     if (!fireModeEarnedRef.current) {
       fireModeMissedRef.current = true;
     }
-    // Clear whatever garment is left when the fever window ends.
+    // Don't force auto-scratch once a result owns the HUD / card is leaving.
+    if (
+      photoResultRef.current != null ||
+      cardFlowStateRef.current === "showing-result"
+    ) {
+      return;
+    }
+    // Clear whatever garment is left when the auto-scratch deadline hits.
     beginFinishAutoScratchRef.current();
   }, []);
 
   /**
-   * Garment hit 100% clear. Under the fever window → fire ×10; after → normal.
+   * Garment hit 100% clear. Within 5s of Ready→Go → fire ×10; after → normal.
    */
   function tryEarnFireModeOnFullScratch() {
     if (fireModeEarnedRef.current || fireModeMissedRef.current) return;
@@ -1377,14 +1399,13 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       return;
     }
     const elapsedMs = performance.now() - startedAt;
-    if (elapsedMs >= FIRE_MODE_WINDOW_S * 1000) {
+    if (elapsedMs >= FIRE_MODE_EARN_WINDOW_S * 1000) {
       fireModeMissedRef.current = true;
       return;
     }
     fireModeEarnedRef.current = true;
     setFireModeEarned(true);
-    // Race won — stop the hard-hide timer; Lottie still plays out to last frame.
-    clearFireRushHideTimer();
+    // Lottie / auto-scratch deadline still run to GARMENT_AUTO_SCRATCH_S.
   }
 
   function markScratchClaimed() {
@@ -2548,7 +2569,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       current.enabled ? current : { ...current, enabled: true },
     );
   }
-  beginFinishAutoScratchRef.current = beginFinishAutoScratch;
+
+  useEffect(() => {
+    beginFinishAutoScratchRef.current = beginFinishAutoScratch;
+  });
 
   /** Last symbol found: charge up, then shatter the remaining clothes. */
   function startGarmentFinale(newlyRevealed: readonly number[]): boolean {
@@ -4058,7 +4082,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           !showBubbleCollectTimer ? (
             <PhotoFireRush
               key={fireRushToken}
-              seconds={FIRE_MODE_WINDOW_S}
+              seconds={GARMENT_AUTO_SCRATCH_S}
               onExpire={expireFireRush}
             />
           ) : null}
@@ -4071,6 +4095,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               ]
                 .filter(Boolean)
                 .join(" ")}
+              style={
+                {
+                  ["--photo-pop-size" as string]: `${BUBBLE_COLLECT_TIMER_SIZE_PX}px`,
+                } as CSSProperties
+              }
               aria-live="polite"
             >
               <PhotoCountdown

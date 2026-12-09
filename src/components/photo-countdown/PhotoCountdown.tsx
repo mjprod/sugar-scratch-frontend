@@ -23,7 +23,11 @@ export type PhotoCountdownProps = {
   from?: number;
   /** Ending countdown number. Default 100. */
   to?: number;
-  /** Digit countdown duration in seconds. Default 4. Lotties play at speed 1. */
+  /**
+   * Digit / gate timer duration in seconds (default 4).
+   * Ring + text Lotties are one-shot at authored speed (6s @ 60fps) and freeze —
+   * they are not stretched to match `duration`.
+   */
   duration?: number;
   autoplay?: boolean;
   /** Playback speed. Default 1 (authored 60fps). */
@@ -33,19 +37,13 @@ export type PhotoCountdownProps = {
   style?: CSSProperties;
 };
 
+/** Ask the player to rebuild its buffer; CSS under `.photo-countdown` owns the box. */
 function useSyncLottieSize(player: DotLottie | null, size: number) {
   useEffect(() => {
     if (!player) return;
     const syncSize = () => {
       try {
         player.resize();
-        // Buffer = CSS px × renderConfig.devicePixelRatio. Lock the CSS box to
-        // `size` so a retina bitmap is never stretched soft by stage canvas rules.
-        const surface = player.canvas;
-        if (surface instanceof HTMLCanvasElement) {
-          surface.style.setProperty("width", `${size}px`, "important");
-          surface.style.setProperty("height", `${size}px`, "important");
-        }
       } catch {
         /* torn down */
       }
@@ -106,8 +104,8 @@ function usePlayOnceFreeze(
 
 /**
  * Circular countdown for photo scratch flows:
- * ring + text Lotties (play once @ speed 1, freeze last frame) + rolling digits.
- * Gate completion is still timer-owned (Lottie complete is only a fast-path).
+ * ring + text Lotties (play once @ authored 60fps / 6s, freeze last frame) +
+ * rolling digits. `duration` drives digits + onComplete only — no Lottie stretch.
  */
 export function PhotoCountdown({
   size = 192,

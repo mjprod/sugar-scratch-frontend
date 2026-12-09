@@ -861,6 +861,7 @@ function CreatorThemeScreenInner({
                 "/img/placeholder.webp";
               const scratchPrice = slotPrices[index];
               const boardPrice = boardSlot?.price;
+              // Always a diamond price on the CTA (never an empty/owned chip).
               const playPrice =
                 scratchPrice ??
                 (typeof boardPrice === "number" && Number.isFinite(boardPrice)

@@ -3,6 +3,7 @@
  * Catalog still supplies art. This endpoint supplies the tier fields the catalog omits.
  */
 
+import { PHOTO_SLOTS } from "@/features/collection/lib/photoSlots";
 import { apiFetch } from "../lib/api";
 
 export type BoardCardStatus = "locked" | "unlocked";
@@ -105,11 +106,17 @@ function parseStatic(raw: unknown): BoardStaticCard | null {
   };
 }
 
-/** Grid index 0 → slot_01 / slot-1. Null when the id has no slot number. */
-function staticSlotIndex(card: Pick<BoardStaticCard, "id" | "slotId">): number | null {
+/** Grid index 0 → slot_01 / slot-1. Null when out of range or unparseable. */
+function staticSlotIndex(
+  card: Pick<BoardStaticCard, "id" | "slotId">,
+  maxSlots = PHOTO_SLOTS,
+): number | null {
   for (const raw of [card.id, card.slotId]) {
-    const match = /(?:^|[_-])slot[_-]?0*([1-9]|10)$/i.exec(raw.trim());
-    if (match) return Number(match[1]) - 1;
+    const match = /(?:^|[_-])slot[_-]?0*(\d{1,3})$/i.exec(raw.trim());
+    if (!match) continue;
+    const n = Number(match[1]);
+    if (!Number.isFinite(n) || n < 1 || n > maxSlots) return null;
+    return n - 1;
   }
   return null;
 }
@@ -122,8 +129,9 @@ export function boardStaticCardAt(
   cards: readonly BoardStaticCard[] | null | undefined,
   index: number,
   motionId = "",
+  maxSlots = PHOTO_SLOTS,
 ): BoardStaticCard | null {
-  if (!cards?.length || index < 0 || index > 9) return null;
+  if (!cards?.length || index < 0 || index >= maxSlots) return null;
   const motion = motionId.trim();
   if (motion) {
     const expected = `${motion}_slot_${String(index + 1).padStart(2, "0")}`;
@@ -131,9 +139,11 @@ export function boardStaticCardAt(
     if (byId) return byId;
   }
   for (const card of cards) {
-    if (staticSlotIndex(card) === index) return card;
+    if (staticSlotIndex(card, maxSlots) === index) return card;
   }
-  const anyIndexed = cards.some((card) => staticSlotIndex(card) != null);
+  const anyIndexed = cards.some(
+    (card) => staticSlotIndex(card, maxSlots) != null,
+  );
   if (anyIndexed) return null;
   return cards[index] ?? null;
 }

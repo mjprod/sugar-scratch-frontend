@@ -115,6 +115,42 @@ assert(
   ) == null,
   "sparse staticCards do not fall back to [0] for the wrong slot",
 );
+assert(
+  boardStaticCardAt(
+    [
+      {
+        id: "juliana_1_slot_10",
+        slotId: "slot_10",
+        price: 2,
+        owned: true,
+        unlocked: true,
+        freePlayable: true,
+        forSale: true,
+      },
+    ],
+    9,
+    "juliana_1",
+  )?.id === "juliana_1_slot_10",
+  "slot_10 resolves to grid index 9 (PHOTO_SLOTS boundary)",
+);
+assert(
+  boardStaticCardAt(
+    [
+      {
+        id: "juliana_1_slot_11",
+        slotId: "slot_11",
+        price: 2,
+        owned: true,
+        unlocked: true,
+        freePlayable: true,
+        forSale: true,
+      },
+    ],
+    10,
+    "juliana_1",
+  ) == null,
+  "slot_11 is out of PHOTO_SLOTS range",
+);
 assert(board?.themes[0]?.premium?.replayPrice === 4, "premium replay price kept");
 assert(board?.themes[0]?.motionCards[0]?.forSale === true, "missing forSale stays purchasable");
 assert(board?.themes[0]?.premium?.forSale === true, "missing premium forSale stays purchasable");

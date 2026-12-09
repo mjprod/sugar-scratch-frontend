@@ -2406,10 +2406,9 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush__lottie,
 .photo-fire-rush__lottie canvas {
   display: block;
-  /* Match DotLottie width/height props exactly — CSS upscale looked soft/choppy.
-     Keep in sync with FIRE_RUSH_SIZE_PX / BUBBLE_COLLECT_TIMER_SIZE_PX (230). */
-  width: 230px !important;
-  height: 230px !important;
+  /* Match DotLottie width/height props — set --photo-pop-size on the host. */
+  width: var(--photo-pop-size, 230px) !important;
+  height: var(--photo-pop-size, 230px) !important;
   max-width: none;
   max-height: none;
   pointer-events: none;
@@ -2419,8 +2418,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush__count {
   display: grid;
   place-items: center;
-  min-width: 230px;
-  min-height: 230px;
+  min-width: var(--photo-pop-size, 230px);
+  min-height: var(--photo-pop-size, 230px);
   font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
   font-size: clamp(1.1rem, 5vw, 1.4rem);
   font-weight: 900;

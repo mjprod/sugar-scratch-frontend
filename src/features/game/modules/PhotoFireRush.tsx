@@ -1,8 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { DotLottieReact, type DotLottie } from "@lottiefiles/dotlottie-react";
 import "@/lib/lottie/setupWasm";
 import { lottieRenderConfig } from "@/utils/lottieRender";
 
+/**
+ * Authored fever countdown length (lottieFeverCountdown.lottie = 480 @ 60fps).
+ * Also the garment auto-scratch deadline — not the ×10 earn window (that is 5s).
+ */
 export const PHOTO_FIRE_RUSH_S = 8;
 
 export const PHOTO_FIRE_RUSH_LOTTIE_SRC = "/lottie/lottieFeverCountdown.lottie";
@@ -11,10 +21,8 @@ export const PHOTO_FIRE_RUSH_LOTTIE_SRC = "/lottie/lottieFeverCountdown.lottie";
 const FEVER_LOTTIE_FPS = 60;
 const FEVER_LOTTIE_TOTAL_FRAMES = 480;
 
-/** Match POP COINS (`.photo-bubble-collect-timer`) — same slot for the swap.
- *  Keep in sync with `.photo-fire-rush__*` size in scratch/styles.css
- *  and `BUBBLE_COLLECT_TIMER_SIZE_PX` (~10% under the authored 256). */
-const FIRE_RUSH_SIZE_PX = 230;
+/** Shared fever ↔ POP COINS slot size (~10% under authored 256). */
+export const PHOTO_POP_SLOT_SIZE_PX = 230;
 
 type PhotoFireRushProps = {
   /** Seconds to count down (timer owns expire; Lottie is visual-only). */
@@ -85,8 +93,9 @@ export function PhotoFireRush({
     finishedRef.current = false;
     setFrozen(false);
     setLeft(start);
-    const startedAt = performance.now();
-    const totalMs = start * 1000;
+    // Pause-aware: wall clock freezes while `.game-pause` is open.
+    let remainingMs = start * 1000;
+    let lastTick = performance.now();
 
     const parkLastFrame = () => {
       const player = dotLottieRef.current;
@@ -108,21 +117,41 @@ export function PhotoFireRush({
       onExpireRef.current();
     };
 
+    let wasPaused = false;
     const intervalId = window.setInterval(() => {
-      const remainingMs = totalMs - (performance.now() - startedAt);
-      if (remainingMs <= 0) {
-        window.clearInterval(intervalId);
-        finish();
-        return;
+      const now = performance.now();
+      const paused =
+        typeof document !== "undefined" &&
+        Boolean(document.querySelector(".game-pause"));
+      const player = dotLottieRef.current;
+      if (paused && !wasPaused) {
+        try {
+          player?.pause();
+        } catch {
+          /* torn down */
+        }
+      } else if (!paused && wasPaused && !finishedRef.current) {
+        try {
+          if (player && !player.isPlaying) void player.play();
+        } catch {
+          /* torn down */
+        }
       }
-      setLeft(Math.max(1, Math.ceil(remainingMs / 1000)));
+      wasPaused = paused;
+      if (!paused) {
+        remainingMs -= now - lastTick;
+        if (remainingMs <= 0) {
+          window.clearInterval(intervalId);
+          finish();
+          return;
+        }
+        setLeft(Math.max(1, Math.ceil(remainingMs / 1000)));
+      }
+      lastTick = now;
     }, 100);
-
-    const expireId = window.setTimeout(finish, totalMs);
 
     return () => {
       window.clearInterval(intervalId);
-      window.clearTimeout(expireId);
     };
   }, [start]);
 
@@ -177,11 +206,16 @@ export function PhotoFireRush({
       className={["photo-fire-rush", frozen ? "is-frozen" : ""]
         .filter(Boolean)
         .join(" ")}
+      style={
+        {
+          ["--photo-pop-size" as string]: `${PHOTO_POP_SLOT_SIZE_PX}px`,
+        } as CSSProperties
+      }
       aria-live="polite"
       aria-label={
         frozen
           ? "Fever countdown finished"
-          : `${left} seconds to clear the scratch for fire mode`
+          : `${left} seconds until auto scratch`
       }
     >
       {showFallback ? (
@@ -196,10 +230,13 @@ export function PhotoFireRush({
           speed={1}
           segment={segment}
           useFrameInterpolation
-          width={FIRE_RUSH_SIZE_PX}
-          height={FIRE_RUSH_SIZE_PX}
+          width={PHOTO_POP_SLOT_SIZE_PX}
+          height={PHOTO_POP_SLOT_SIZE_PX}
           className="photo-fire-rush__lottie"
-          style={{ width: FIRE_RUSH_SIZE_PX, height: FIRE_RUSH_SIZE_PX }}
+          style={{
+            width: PHOTO_POP_SLOT_SIZE_PX,
+            height: PHOTO_POP_SLOT_SIZE_PX,
+          }}
           renderConfig={renderConfig}
           dotLottieRefCallback={setDotLottie}
         />
