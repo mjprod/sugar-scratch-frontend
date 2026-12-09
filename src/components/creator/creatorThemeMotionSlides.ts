@@ -127,27 +127,32 @@ export function profileDeckThemesFromCatalog(
     });
   }
 
-  let allowed: Set<string> | null = null;
+  /** canonical key → model's own published id (theme_avatars key). */
+  let publishedByKey: Map<string, string> | null = null;
   if (publishedIds != null) {
-    allowed = new Set<string>();
+    publishedByKey = new Map();
     for (const raw of publishedIds) {
-      const key = canonicalThemeKey(raw);
-      if (key) allowed.add(key);
+      const trimmed = (raw ?? "").trim();
+      const key = canonicalThemeKey(trimmed);
+      if (key && !publishedByKey.has(key)) publishedByKey.set(key, trimmed);
     }
   }
 
   const out: Array<{ id: string; name: string }> = [];
   for (const wanted of PROFILE_THEME_MOTION_KEYS) {
-    if (allowed && !allowed.has(wanted)) continue;
+    if (publishedByKey && !publishedByKey.has(wanted)) continue;
     const hit = byKey.get(wanted);
     if (hit) {
       out.push(hit);
       continue;
     }
-    // Model marked it published even if global catalog row is missing.
-    if (allowed) {
+    // Published on the model but missing from the global catalog — use the
+    // model's theme_avatars key (backend id), never an art-folder stem
+    // (firegirl / mythos), so creatorTheme routes stay resolvable.
+    const modelId = publishedByKey?.get(wanted);
+    if (modelId) {
       out.push({
-        id: PROFILE_THEME_STICKER_STEM[wanted],
+        id: modelId,
         name: PROFILE_THEME_LABELS[wanted],
       });
     }

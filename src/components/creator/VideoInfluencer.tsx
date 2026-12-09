@@ -16,14 +16,14 @@ import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
 import "./VideoInfluencer.css";
 
-const SEASON_THUMB_SLOTS = 10;
-
-/** Local placeholders when a theme has no movie_sticker yet. */
+/** Lab-only MP4s when demo themes have no movie_sticker map. Never use in prod. */
 const PLACEHOLDER_VIDEOS = [
   "/assets/juliana/swipe.mp4",
   "/assets/juliana/pack-face.mp4",
   "/video/homepagevideo-min.mp4",
 ] as const;
+
+const LAB_DEMO_ID_PREFIX = "video-influencer-demo-";
 
 /** Background spring — underdamped so it overshoots a touch (inertia). */
 const BG_STIFFNESS = 240;
@@ -65,8 +65,19 @@ export function buildVideoInfluencerDemoItems(): Iteration[] {
   });
 }
 
+/** Stable default — a fresh array each render would loop the [items] focus reset. */
+const DEMO_ITEMS = buildVideoInfluencerDemoItems();
+
+function itemsIdKey(items: Iteration[]): string {
+  return items.map((item) => item.id).join("|");
+}
+
 function placeholderVideoForIndex(index: number): string {
   return PLACEHOLDER_VIDEOS[index % PLACEHOLDER_VIDEOS.length]!;
+}
+
+function isLabDemoItem(item: Iteration): boolean {
+  return item.id.startsWith(LAB_DEMO_ID_PREFIX);
 }
 
 function themeKeyForItem(item: Iteration): string {
@@ -77,6 +88,7 @@ function themeKeyForItem(item: Iteration): string {
   );
 }
 
+/** Real movie_sticker URL, or lab placeholder. Empty → render a still instead. */
 function sceneVideoForItem(
   item: Iteration,
   index: number,
@@ -84,9 +96,11 @@ function sceneVideoForItem(
 ): string {
   const key = themeKeyForItem(item);
   const fromMap = (key && videos?.[key]?.trim()) || "";
-  return fromMap || placeholderVideoForIndex(index);
+  if (fromMap) return fromMap;
+  return isLabDemoItem(item) ? placeholderVideoForIndex(index) : "";
 }
 
+/** movie_sticker_poster, else photo-sticker / item poster. */
 function scenePosterForItem(
   item: Iteration,
   posters?: Record<string, string> | null,
@@ -138,7 +152,7 @@ type Props = {
  * Scene MP4s come from sceneVideoByThemeKey so TurboScratch items stay video-free.
  */
 export function VideoInfluencer({
-  items = buildVideoInfluencerDemoItems(),
+  items = DEMO_ITEMS,
   seasons = [],
   selectedSeasonId = null,
   onSeasonSelect,
@@ -165,6 +179,7 @@ export function VideoInfluencer({
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const thumbsRef = useRef<HTMLDivElement>(null);
+  const deckIdKey = itemsIdKey(items);
 
   const activeIndex = Math.max(
     0,
@@ -184,10 +199,19 @@ export function VideoInfluencer({
     };
   }, []);
 
+  // Reset focus only when the deck's ids change (season swap) — not when the
+  // same themes come back with new sticker/poster object references.
   useEffect(() => {
-    setFocused(items[0] ?? null);
-    setSelectedId(items[0]?.id ?? null);
-  }, [items]);
+    setFocused((current) => {
+      if (current && items.some((item) => item.id === current.id)) return current;
+      return items[0] ?? null;
+    });
+    setSelectedId((current) =>
+      current && items.some((item) => item.id === current)
+        ? current
+        : (items[0]?.id ?? null),
+    );
+  }, [deckIdKey, items]);
 
   const thumbPosters = useMemo(() => {
     void posterTick;
@@ -204,14 +228,21 @@ export function VideoInfluencer({
     kickRef.current();
   }, [activeIndex]);
 
-  // Only decode the focused scene — one live video at a time.
+  // Only decode nearby scenes — sparse <video> mounts; play the focused one.
+  // Re-run when sceneVideoByThemeKey fills in: a new src reloads paused.
   useEffect(() => {
     const root = scenesRef.current;
     if (!root) return;
-    const videos = root.querySelectorAll<HTMLVideoElement>("video");
-    videos.forEach((video, index) => {
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const videos = root.querySelectorAll<HTMLVideoElement>(
+      "video[data-scene-index]",
+    );
+    videos.forEach((video) => {
+      const index = Number(video.dataset.sceneIndex);
       if (index === activeIndex) {
-        void video.play().catch(() => undefined);
+        if (!reduceMotion) void video.play().catch(() => undefined);
         return;
       }
       video.pause();
@@ -221,7 +252,7 @@ export function VideoInfluencer({
         /* ignore seek before metadata */
       }
     });
-  }, [activeIndex, items.length]);
+  }, [activeIndex, items.length, sceneVideoByThemeKey]);
 
   useEffect(() => {
     const scroller = thumbsRef.current;
@@ -410,7 +441,9 @@ export function VideoInfluencer({
     };
   }, []);
 
-  if (items.length === 0) return null;
+  // Keep the season strip mounted when the deck is empty so users can switch
+  // back; coverflow alone would unmount and trap them on a blank season.
+  if (items.length === 0 && seasons.length === 0) return null;
 
   return (
     <div
@@ -421,6 +454,7 @@ export function VideoInfluencer({
         "video-influencer",
         viewportBleed ? "is-viewport-bleed" : "",
         seasonsCollapsed ? "is-seasons-collapsed" : "",
+        items.length === 0 ? "is-empty-deck" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -431,44 +465,72 @@ export function VideoInfluencer({
         aria-hidden="true"
       >
         <div ref={stripRef} className="influencer-carsousel-02__strip">
-          {items.map((item, index) => (
-            <div key={item.id} className="influencer-carsousel-02__scene">
-              <div className="influencer-carsousel-02__scene-clip">
-                <video
-                  src={sceneVideoForItem(item, index, sceneVideoByThemeKey)}
-                  poster={scenePosterForItem(item, scenePosterByThemeKey)}
-                  muted
-                  loop
-                  playsInline
-                  preload={index === activeIndex ? "auto" : "metadata"}
-                />
+          {items.map((item, index) => {
+            const poster = scenePosterForItem(item, scenePosterByThemeKey);
+            const videoSrc = sceneVideoForItem(
+              item,
+              index,
+              sceneVideoByThemeKey,
+            );
+            // Mount <video> only for the focused scene ±1 — far slides stay stills
+            // so a mobile profile doesn't open 8+ metadata fetches.
+            const near = Math.abs(index - activeIndex) <= 1;
+            const showVideo = Boolean(videoSrc) && near;
+            return (
+              <div key={item.id} className="influencer-carsousel-02__scene">
+                <div className="influencer-carsousel-02__scene-clip">
+                  {showVideo ? (
+                    <video
+                      data-scene-index={index}
+                      src={videoSrc}
+                      poster={poster}
+                      muted
+                      loop
+                      playsInline
+                      preload={index === activeIndex ? "auto" : "metadata"}
+                    />
+                  ) : poster ? (
+                    <img
+                      src={poster}
+                      alt=""
+                      decoding="async"
+                      draggable={false}
+                    />
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
       <div className="home-featured-coverflow-frame">
-        <MobileCoverFlow
-          items={items}
-          selectedId={selectedId}
-          glow="oklch(0.798 0.104 207.84)"
-          buying={false}
-          addedToPocket={false}
-          flat
-          stageBackdropSrc={stageBackdropSrc}
-          stageBackdropSrc2x={stageBackdropSrc2x}
-          stageBackdropLabel={stageBackdropLabel}
-          slideCta="view"
-          viewCssTone="purple"
-          onSelect={setSelectedId}
-          onDeselect={() => undefined}
-          onFocusChange={(item) => {
-            setFocused(item);
-            if (item) setSelectedId(item.id);
-          }}
-          onBuy={() => undefined}
-          onView={onView}
-        />
+        {items.length === 0 ? (
+          <p className="influencer-carsousel-02__empty" role="status">
+            No themes in this season yet
+          </p>
+        ) : (
+          <MobileCoverFlow
+            items={items}
+            selectedId={selectedId}
+            glow="oklch(0.798 0.104 207.84)"
+            buying={false}
+            addedToPocket={false}
+            flat
+            stageBackdropSrc={stageBackdropSrc}
+            stageBackdropSrc2x={stageBackdropSrc2x}
+            stageBackdropLabel={stageBackdropLabel}
+            slideCta="view"
+            viewCssTone="purple"
+            onSelect={setSelectedId}
+            onDeselect={() => undefined}
+            onFocusChange={(item) => {
+              setFocused(item);
+              if (item) setSelectedId(item.id);
+            }}
+            onBuy={() => undefined}
+            onView={onView}
+          />
+        )}
       </div>
       <div
         className={[
@@ -518,80 +580,72 @@ export function VideoInfluencer({
               ref={thumbsRef}
               className="influencer-carsousel-02__thumbs-row"
               role="tablist"
-              aria-label="Seasons"
+              aria-label={useSeasonThumbs ? "Seasons" : "Themes"}
             >
-              {Array.from({ length: SEASON_THUMB_SLOTS }, (_, i) => {
-                if (useSeasonThumbs) {
-                  const season = seasons[i] ?? null;
-                  const active = Boolean(
-                    season && season.id === selectedSeasonId,
-                  );
-                  return (
-                    <button
-                      key={season?.id ?? `season-placeholder-${i}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      aria-label={season?.label ?? `Season ${i + 1}`}
-                      disabled={!season}
-                      className={[
-                        "influencer-carsousel-02__thumb",
-                        active ? "is-active" : "",
-                        !season ? "is-placeholder" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      onClick={() => {
-                        if (!season) return;
-                        if (thumbsRef.current?.dataset.dragMoved === "1") return;
-                        onSeasonSelect?.(season.id);
-                      }}
-                    >
-                      <img
-                        src={season?.posterUrl || "/img/placeholder.webp"}
-                        alt=""
-                        decoding="async"
-                        draggable={false}
-                      />
-                    </button>
-                  );
-                }
-
-                const item = items[i] ?? null;
-                const active = Boolean(
-                  item && item.id === (focused ?? items[0])?.id,
-                );
-                return (
-                  <button
-                    key={item?.id ?? `thumb-placeholder-${i}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    aria-label={item?.name ?? `Theme ${i + 1}`}
-                    disabled={!item}
-                    className={[
-                      "influencer-carsousel-02__thumb",
-                      active ? "is-active" : "",
-                      !item ? "is-placeholder" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onClick={() => {
-                      if (!item) return;
-                      if (thumbsRef.current?.dataset.dragMoved === "1") return;
-                      setSelectedId(item.id);
-                      setFocused(item);
-                    }}
-                  >
-                    <img
-                      src={item ? thumbPosters[i] : "/img/placeholder.webp"}
-                      alt=""
-                      decoding="async"
-                      draggable={false}
-                    />
-                  </button>
-                );
-              })}
+              {useSeasonThumbs
+                ? seasons.map((season) => {
+                    const active = season.id === selectedSeasonId;
+                    return (
+                      <button
+                        key={season.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-label={season.label}
+                        className={[
+                          "influencer-carsousel-02__thumb",
+                          active ? "is-active" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onClick={() => {
+                          if (thumbsRef.current?.dataset.dragMoved === "1") {
+                            return;
+                          }
+                          onSeasonSelect?.(season.id);
+                        }}
+                      >
+                        <img
+                          src={season.posterUrl || "/img/placeholder.webp"}
+                          alt=""
+                          decoding="async"
+                          draggable={false}
+                        />
+                      </button>
+                    );
+                  })
+                : items.map((item, i) => {
+                    const active = item.id === (focused ?? items[0])?.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-label={item.name}
+                        className={[
+                          "influencer-carsousel-02__thumb",
+                          active ? "is-active" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onClick={() => {
+                          if (thumbsRef.current?.dataset.dragMoved === "1") {
+                            return;
+                          }
+                          setSelectedId(item.id);
+                          setFocused(item);
+                        }}
+                      >
+                        <img
+                          src={thumbPosters[i] ?? "/img/placeholder.webp"}
+                          alt=""
+                          decoding="async"
+                          draggable={false}
+                        />
+                      </button>
+                    );
+                  })}
             </div>
           </div>
         </div>

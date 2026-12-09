@@ -67,6 +67,33 @@ body[data-theme="v8"]
   min-height: 0;
 }
 
+/* Empty season: keep shell + thumbs; message sits where coverflow cards were. */
+body[data-theme="v8"]
+  .influencer-carsousel-02.cpv2-profile-coverflow.is-empty-deck
+  .home-featured-coverflow-frame {
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-6);
+  /* Clear seasons plate so copy isn't hidden behind the dock. */
+  padding-bottom: calc(
+    var(--carsousel-02-thumbs-bottom, 0px) + var(--carsousel-02-thumbs-h, 0px) +
+      var(--space-4)
+  );
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"] .influencer-carsousel-02__empty {
+  margin: 0;
+  max-width: 28ch;
+  color: oklch(0.967 0.01 320.55 / 0.72);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
   .home-featured-coverflow,

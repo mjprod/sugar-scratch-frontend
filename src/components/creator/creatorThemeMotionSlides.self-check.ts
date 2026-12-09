@@ -95,6 +95,27 @@ assert(
   "juliana slides match published deck",
 );
 
+const publishedOnly = profileDeckThemesFromCatalog(
+  [{ id: "police", label: "Police" }],
+  ["police", "greekmythos", "firegirl"],
+);
+assert(
+  publishedOnly.some((t) => t.id === "police"),
+  "catalog row keeps catalog id",
+);
+assert(
+  publishedOnly.find((t) => t.id === "greekmythos"),
+  "missing catalog row uses model theme_avatars key, not mythos stem",
+);
+assert(
+  publishedOnly.find((t) => t.id === "firegirl"),
+  "missing catalog fire uses model key firegirl, not only stem",
+);
+assert(
+  !publishedOnly.some((t) => t.id === "mythos"),
+  "never synthesises art-folder stem as theme id",
+);
+
 const movies = themeMoviesFromCatalog([
   {
     id: "police",

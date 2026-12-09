@@ -11,6 +11,7 @@ import {
 } from "@/features/collection/lib/cardGroups";
 import { createCard, type CardConfig } from "@/features/collection/lib/cards";
 import { cardFaceOverlayFromShared } from "@/shared/ui/CardFaceOverlay";
+import { useThemePosters } from "@/features/game/shared/useThemePosters";
 import {
   buildThemes,
   idleCreatorCollectionState,
@@ -41,6 +42,8 @@ export function useCreatorCollection(
   { enabled = true }: { enabled?: boolean } = {},
 ): CreatorCollectionState {
   const catalogCtx = useCatalog();
+  // themeCoverUrl → lookupThemePoster; recompute chips when /api/themes indexes.
+  const themePosterVersion = useThemePosters();
   const [fetchState, setFetchState] = useState<CatalogFetchState | null>(null);
   const [motionTemplateIds, setMotionTemplateIds] = useState<Set<string> | null>(
     null,
@@ -160,7 +163,15 @@ export function useCreatorCollection(
       cardsByThemeId,
       groupByThemeId,
     };
-  }, [catalog, catalogCtx, enabled, loading, modelId, motionTemplateIds]);
+  }, [
+    catalog,
+    catalogCtx,
+    enabled,
+    loading,
+    modelId,
+    motionTemplateIds,
+    themePosterVersion,
+  ]);
 }
 
 export type { CardConfig };
