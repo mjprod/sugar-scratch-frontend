@@ -2457,7 +2457,7 @@
 
 .no-match__restart {
   min-width: min(220px, 100%);
-  padding: 14px 28px;
+  padding: var(--space-3-5) var(--space-7);
   font-size: 14px;
 }
 
