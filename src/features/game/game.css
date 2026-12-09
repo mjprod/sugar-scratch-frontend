@@ -400,7 +400,6 @@
   line-height: 1;
   letter-spacing: -0.02em;
   color: transparent;
-  filter: drop-shadow(0px 2px 6px #fc6995);
   transform-origin: center center;
   padding-inline: var(--space-1);
 }
@@ -420,7 +419,6 @@
   -webkit-text-fill-color: #ffffff;
   -webkit-text-stroke: 1px #956602;
   text-shadow: 1px 1px 1px #956602;
-  filter: drop-shadow(-2px 3px 0px #510809);
 }
 
 .stage-game__top-coin-badge .stage-game__coin-count-value::after {
