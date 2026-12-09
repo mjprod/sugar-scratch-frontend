@@ -1340,12 +1340,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setFireModeEarned(false);
   }
 
-  function grantFeverMode() {
-    fireModeMissedRef.current = false;
-    fireModeEarnedRef.current = true;
-    setFireModeEarned(true);
-  }
-
   function beginFireRush() {
     clearFireRushHideTimer();
     fireModeEarnedRef.current = false;
