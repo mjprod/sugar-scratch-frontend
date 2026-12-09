@@ -262,7 +262,7 @@ const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
 /** After scratch: PhotoCountdown window to tap color sets. */
 const BUBBLE_COLLECT_TIMER_S = 15;
-const BUBBLE_COLLECT_TIMER_SIZE_PX = 128;
+const BUBBLE_COLLECT_TIMER_SIZE_PX = 256;
 /** After Ready→Go: start scratching before this window ends → fire mode ×10. */
 const FIRE_MODE_WINDOW_S = PHOTO_FIRE_RUSH_S;
 const FIRE_MODE_MULTIPLIER = 10;
@@ -4040,6 +4040,38 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               draggable={false}
             />
           </div>
+          {/* Fever ↔ POP COINS share one slot: just above bg, under mid/clothes. */}
+          {entryReady &&
+          fireRushToken != null &&
+          photoResult == null &&
+          !showBubbleCollectTimer ? (
+            <PhotoFireRush
+              key={fireRushToken}
+              seconds={FIRE_MODE_WINDOW_S}
+              onExpire={expireFireRush}
+            />
+          ) : null}
+          {showBubbleCollectTimer && bubbleCollectTimer ? (
+            <div
+              className={[
+                "photo-bubble-collect-timer",
+                /* Hue only after fire mode — miss the fever window → plain POP COINS. */
+                fireModeEarned ? "is-hue-animating" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-live="polite"
+            >
+              <PhotoCountdown
+                key={bubbleCollectTimer.token}
+                size={BUBBLE_COLLECT_TIMER_SIZE_PX}
+                from={PHOTO_COUNTDOWN_FROM}
+                to={PHOTO_COUNTDOWN_TO}
+                duration={BUBBLE_COLLECT_TIMER_S}
+                onComplete={expireBubbleCollectTimer}
+              />
+            </div>
+          ) : null}
           {finaleBurst ? (
             <div
               key={finaleBurst.key}
@@ -4215,40 +4247,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               onComplete={finishReadyGoCountdown}
             />
           ) : null}
-          {entryReady &&
-          fireRushToken != null &&
-          photoResult == null &&
-          !showBubbleCollectTimer ? (
-            <PhotoFireRush
-              key={fireRushToken}
-              seconds={FIRE_MODE_WINDOW_S}
-              onExpire={expireFireRush}
-            />
-          ) : null}
           {entryReady && fireModeEarned ? (
             <div className="photo-fire-mode-badge" aria-live="polite">
               FIRE ×{FIRE_MODE_MULTIPLIER}
-            </div>
-          ) : null}
-          {showBubbleCollectTimer && bubbleCollectTimer ? (
-            <div
-              className={[
-                "photo-bubble-collect-timer",
-                /* Hue only after fire mode — miss the fever window → plain POP COINS. */
-                fireModeEarned ? "is-hue-animating" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              aria-live="polite"
-            >
-              <PhotoCountdown
-                key={bubbleCollectTimer.token}
-                size={BUBBLE_COLLECT_TIMER_SIZE_PX}
-                from={PHOTO_COUNTDOWN_FROM}
-                to={PHOTO_COUNTDOWN_TO}
-                duration={BUBBLE_COLLECT_TIMER_S}
-                onComplete={expireBubbleCollectTimer}
-              />
             </div>
           ) : null}
           {photoResult && photoOutcome === "diamond" ? (

@@ -14,10 +14,7 @@ export const PHOTO_COUNTDOWN_TEXT_LOTTIE_SRC =
 const COMPLETE_BUFFER_MS = 400;
 
 /** Authored length of both circle lotties (360 frames @ 60fps). */
-const LOTTIE_NATIVE_DURATION_S = 6;
-/** CoreArc trim hits 100% at this frame — use as segment end so loading spans full duration. */
-const TEXT_FILL_END_FRAME = 270;
-const TEXT_FILL_NATIVE_DURATION_S = TEXT_FILL_END_FRAME / 60;
+const LOTTIE_NATIVE_FRAMES = 360;
 
 export type PhotoCountdownProps = {
   /** Square edge length in CSS px. Default 192. */
@@ -26,9 +23,10 @@ export type PhotoCountdownProps = {
   from?: number;
   /** Ending countdown number. Default 100. */
   to?: number;
-  /** Digit + ring duration in seconds. Default 4. */
+  /** Digit countdown duration in seconds. Default 4. Lotties play at speed 1. */
   duration?: number;
   autoplay?: boolean;
+  /** Playback speed. Default 1 (authored 60fps). */
   speed?: number;
   onComplete?: () => void;
   className?: string;
@@ -41,6 +39,13 @@ function useSyncLottieSize(player: DotLottie | null, size: number) {
     const syncSize = () => {
       try {
         player.resize();
+        // Buffer = CSS px × renderConfig.devicePixelRatio. Lock the CSS box to
+        // `size` so a retina bitmap is never stretched soft by stage canvas rules.
+        const surface = player.canvas;
+        if (surface instanceof HTMLCanvasElement) {
+          surface.style.setProperty("width", `${size}px`, "important");
+          surface.style.setProperty("height", `${size}px`, "important");
+        }
       } catch {
         /* torn down */
       }
@@ -54,38 +59,31 @@ function useSyncLottieSize(player: DotLottie | null, size: number) {
 }
 
 /**
- * Stretch playback so one pass spans `duration` wall-clock seconds.
- * Digits already use CountUp `duration`. For the text/progress lottie, pin the
- * segment to the CoreArc fill (0→270) so the circle loads across the full window
- * instead of finishing at ~75% and holding.
+ * Play once at authored 60fps (speed 1). No time-stretch, no loop — park on
+ * the last frame when the clip finishes.
  */
-function useSyncLottieToDuration(
+function usePlayOnceFreeze(
   player: DotLottie | null,
-  duration: number,
   autoplay: boolean,
-  speedOverride?: number,
-  fillSegment?: boolean,
+  speed = 1,
 ) {
   useEffect(() => {
     if (!player) return;
 
+    const parkLastFrame = () => {
+      try {
+        const total =
+          player.totalFrames > 0 ? player.totalFrames : LOTTIE_NATIVE_FRAMES;
+        player.setFrame(Math.max(0, total - 1));
+        player.pause();
+      } catch {
+        /* torn down */
+      }
+    };
+
     const apply = () => {
       try {
-        if (fillSegment) {
-          player.setSegment(0, TEXT_FILL_END_FRAME);
-        }
-        const native = fillSegment
-          ? TEXT_FILL_NATIVE_DURATION_S
-          : player.duration > 0
-            ? player.duration
-            : LOTTIE_NATIVE_DURATION_S;
-        const speed =
-          speedOverride != null && speedOverride > 0
-            ? speedOverride
-            : duration > 0
-              ? native / duration
-              : 1;
-        player.setSpeed(speed);
+        player.setSpeed(speed > 0 ? speed : 1);
         player.resize();
         if (autoplay) {
           player.setFrame(0);
@@ -97,17 +95,19 @@ function useSyncLottieToDuration(
     };
 
     player.addEventListener("load", apply);
+    player.addEventListener("complete", parkLastFrame);
     if (player.isLoaded) apply();
     return () => {
       player.removeEventListener("load", apply);
+      player.removeEventListener("complete", parkLastFrame);
     };
-  }, [player, duration, autoplay, speedOverride, fillSegment]);
+  }, [player, autoplay, speed]);
 }
 
 /**
  * Circular countdown for photo scratch flows:
- * looping ring Lottie + run-once text Lottie stacked with rolling digits.
- * Completion is timer-owned (Lottie complete is only a fast-path).
+ * ring + text Lotties (play once @ speed 1, freeze last frame) + rolling digits.
+ * Gate completion is still timer-owned (Lottie complete is only a fast-path).
  */
 export function PhotoCountdown({
   size = 192,
@@ -115,7 +115,7 @@ export function PhotoCountdown({
   to = 100,
   duration = 4,
   autoplay = true,
-  speed,
+  speed = 1,
   onComplete,
   className,
   style,
@@ -128,7 +128,9 @@ export function PhotoCountdown({
   const renderConfig = useMemo(
     () =>
       lottieRenderConfig({
-        autoResize: true,
+        // Explicit width/height + resize() own the buffer; autoResize thrash
+        // against CSS left soft/choppy canvases at 256 CSS px on retina.
+        autoResize: false,
         freezeOnOffscreen: false,
       }),
     [],
@@ -136,8 +138,8 @@ export function PhotoCountdown({
 
   useSyncLottieSize(loopPlayer, size);
   useSyncLottieSize(textPlayer, size);
-  useSyncLottieToDuration(loopPlayer, duration, autoplay, speed);
-  useSyncLottieToDuration(textPlayer, duration, autoplay, speed, true);
+  usePlayOnceFreeze(loopPlayer, autoplay, speed);
+  usePlayOnceFreeze(textPlayer, autoplay, speed);
 
   const startedAtRef = useRef(0);
 
@@ -185,7 +187,8 @@ export function PhotoCountdown({
         <DotLottieReact
           src={PHOTO_COUNTDOWN_LOOP_LOTTIE_SRC}
           autoplay={autoplay}
-          loop
+          loop={false}
+          useFrameInterpolation
           width={size}
           height={size}
           style={{ width: size, height: size }}
@@ -198,6 +201,7 @@ export function PhotoCountdown({
           src={PHOTO_COUNTDOWN_TEXT_LOTTIE_SRC}
           autoplay={autoplay}
           loop={false}
+          useFrameInterpolation
           width={size}
           height={size}
           style={{ width: size, height: size }}

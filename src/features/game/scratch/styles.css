@@ -2381,18 +2381,22 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   accent-color: oklch(0.72 0.19 45);
 }
 
-/* After Ready→Go: top-center fever countdown. Scratch through it → fire mode. */
-.photo-fire-rush {
+/* Fever + POP COINS share one slot (swap). Stack: bg (0) → slot (1) → girl (2). */
+.photo-fire-rush,
+.photo-bubble-collect-timer {
   position: absolute;
   top: calc(max(8px, env(safe-area-inset-top, 0px)) + 8px);
-  left: 50%;
-  z-index: 60;
+  right: max(8px, env(safe-area-inset-right, 0px));
+  left: auto;
+  z-index: 1;
+  transform: rotate(25deg);
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.photo-fire-rush {
   display: grid;
   place-items: center;
-  pointer-events: none;
-  /* Own compositor layer so the DotLottie canvas stays above WebGL. */
-  isolation: isolate;
-  transform: translate3d(-50%, 0, 0);
 }
 
 /* Discrete +50deg every 0.15s — POP COINS bubble-collect only (not fever Lottie). */
@@ -2438,10 +2442,10 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush__lottie canvas {
   display: block;
   /* Match DotLottie width/height props exactly — CSS upscale looked soft/choppy. */
-  width: 70px !important;
-  height: 70px !important;
-  max-width: 100%;
-  max-height: 100%;
+  width: 256px !important;
+  height: 256px !important;
+  max-width: none;
+  max-height: none;
   pointer-events: none;
   transform: translateZ(0);
 }
@@ -2449,8 +2453,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush__count {
   display: grid;
   place-items: center;
-  min-width: 70px;
-  min-height: 70px;
+  min-width: 256px;
+  min-height: 256px;
   font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
   font-size: clamp(1.1rem, 5vw, 1.4rem);
   font-weight: 900;
@@ -2515,16 +2519,7 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
 }
 
-/* After scratch: PhotoCountdown (POP COINS) while tapping color bubbles. */
-.photo-bubble-collect-timer {
-  position: absolute;
-  left: 50%;
-  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 8px);
-  z-index: 36;
-  transform: translateX(-50%);
-  pointer-events: none;
-  isolation: isolate;
-}
+/* After scratch: PhotoCountdown (POP COINS) — layout shared with .photo-fire-rush. */
 
 /* Fire-mode hue — wrapper filter shifts countdown canvases + digits. */
 @media (prefers-reduced-motion: no-preference) {
@@ -2538,10 +2533,6 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-bubble-collect-timer.is-hue-animating .photo-countdown canvas {
   /* Let the wrapper filter own the hue; avoid double-filtering canvases. */
   filter: none;
-}
-
-.photo-scratch-stage:has(.photo-bubble-collect-timer) .stage-coach--sequence {
-  top: calc(max(12px, env(safe-area-inset-top)) + 148px);
 }
 
 /* Photo ready/go — READY → GO after Tap to play (motion 3-2-1-GO counterpart). */
@@ -4708,7 +4699,8 @@ dd {
 .photo-scratch-fg-drag-scale {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  /* Above .photo-bubble-collect-timer (z1) so mid/clothes sit in front of POP COINS. */
+  z-index: 2;
   pointer-events: none;
   filter: none;
 }

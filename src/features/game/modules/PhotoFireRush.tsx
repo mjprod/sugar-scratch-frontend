@@ -11,8 +11,8 @@ export const PHOTO_FIRE_RUSH_LOTTIE_SRC = "/lottie/lottieFeverCountdown.lottie";
 const FEVER_LOTTIE_FPS = 60;
 const FEVER_LOTTIE_TOTAL_FRAMES = 480;
 
-/** Top-center fever countdown — 20% of the prior 350px stage mark. */
-const FIRE_RUSH_SIZE_PX = 70;
+/** Match POP COINS (`.photo-bubble-collect-timer`) — same slot for the swap. */
+const FIRE_RUSH_SIZE_PX = 256;
 
 type PhotoFireRushProps = {
   /** Seconds to count down (timer owns expire; Lottie is visual-only). */
@@ -21,7 +21,7 @@ type PhotoFireRushProps = {
 };
 
 /**
- * After Ready→Go: top-center fever countdown Lottie while the player scratches.
+ * After Ready→Go: fever countdown Lottie (same size/slot as POP COINS).
  * pointer-events none — does not block scratching. Completion is timer-owned.
  *
  * Plays at authored 60fps (speed 1). When the window ends the last frame stays
