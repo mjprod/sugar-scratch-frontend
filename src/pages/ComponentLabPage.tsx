@@ -411,15 +411,8 @@ export function ComponentLabPage() {
             <div>
               <h2 className="text-[15px] font-semibold">photoCountdown</h2>
               <p className="mt-1 text-[12px] text-ink-tertiary">
-                <code className="text-ink-secondary">PhotoCountdown</code> ·{" "}
-                <code className="text-ink-secondary">
-                  lottieCircleCountdownLoop.lottie
-                </code>{" "}
-                +{" "}
-                <code className="text-ink-secondary">
-                  lottieCircleCountdownText.lottie
-                </code>
-                .
+                <code className="text-ink-secondary">PhotoCountdown</code> · Pop
+                Coins WebGL (999→100 / 8s). Replay remounts and restarts.
               </p>
             </div>
             <div className="flex items-center gap-2">

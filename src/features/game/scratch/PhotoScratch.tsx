@@ -262,13 +262,12 @@ const FULL_REVEAL_MANUAL_THRESHOLD = 0.7;
 const AUTO_FINISH_REVEAL_FRACTION = 0.9;
 const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
-/** After scratch: PhotoCountdown window to tap color sets.
- *  Circle Lotties are authored 6s @ 60fps (one-shot + freeze) — not stretched. */
-const BUBBLE_COLLECT_TIMER_S = 15;
+/** After scratch: POP COINS window to tap color sets (PopCoins 8s, 999→100). */
+const BUBBLE_COLLECT_TIMER_S = 8;
 const BUBBLE_COLLECT_TIMER_SIZE_PX = PHOTO_POP_SLOT_SIZE_PX;
 /** After Ready→Go: clear the garment within this window → fire mode ×10. */
 const FIRE_MODE_EARN_WINDOW_S = 5;
-/** If garment not cleared by then, auto-scratch. Matches fever Lottie (8s @ 60fps). */
+/** If garment not cleared by then, auto-scratch. Matches Fever Mode (8s). */
 const GARMENT_AUTO_SCRATCH_S = PHOTO_FIRE_RUSH_S;
 const FIRE_MODE_MULTIPLIER = 10;
 const FOREGROUND_CHROMA = false;
@@ -1371,9 +1370,18 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   const beginFinishAutoScratchRef = useRef<() => void>(() => undefined);
 
+  // Fever Mode burn-out (5s) → mark earn window missed if not already earned.
+  useEffect(() => {
+    const onMissed = () => {
+      if (!fireModeEarnedRef.current) fireModeMissedRef.current = true;
+    };
+    window.addEventListener("fever:missed", onMissed);
+    return () => window.removeEventListener("fever:missed", onMissed);
+  }, []);
+
   const expireFireRush = useCallback(() => {
     clearFireRushHideTimer();
-    // Keep the fever Lottie mounted — PhotoFireRush parks on its last frame.
+    // Keep Fever Mode mounted — parks on burn-out / missed frame (GPU loop already stopped).
     if (!fireModeEarnedRef.current) {
       fireModeMissedRef.current = true;
     }
@@ -1422,11 +1430,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     beginFireRush();
   }, []);
 
-  /** Time’s up: forfeit every unfinished color set, then resolve the card. */
+  /** Time’s up: forfeit every unfinished color set, then resolve the card.
+   * Keep POP COINS mounted — parks on the finished frame (GPU loop already stopped). */
   const expireBubbleCollectTimer = useCallback(() => {
     bubbleCollectStartedAtRef.current = 0;
     lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
-    setBubbleCollectTimer(null);
     if (gameResultPendingRef.current !== null) return;
     if (scratchCompletionHandledRef.current) return;
     const body = sessionSymbolsRef.current;
@@ -3376,7 +3384,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       0,
       (performance.now() - startedAt) / 1000,
     );
-    // Base value derived from the countdown easing (approx; CountUp roll digits may stagger/overspin).
+    // Base value from PopCoins linear reel (999→100).
     const base = countdownDigits(
       elapsedSec,
       BUBBLE_COLLECT_TIMER_S,
@@ -3420,10 +3428,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   ).size;
   const setsLeft =
     matchBubbleColors.size - colorSequence.done.length - lostSetCount;
+  // Keep mounted after countdown ends (parked at 100); drop on result / unclaim.
   const showBubbleCollectTimer =
     claimed &&
     matchBubbleColors.size > 0 &&
-    setsLeft > 0 &&
     !gameResult &&
     !matchOutcome &&
     photoResult == null &&
@@ -3435,12 +3443,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     if (
       !claimed ||
       matchBubbleColors.size === 0 ||
-      setsLeft <= 0 ||
       gameResult ||
       matchOutcome ||
       photoResult != null
     ) {
-      if (setsLeft <= 0 || !claimed) {
+      if (!claimed || gameResult || matchOutcome || photoResult != null) {
         bubbleCollectStartedAtRef.current = 0;
         lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
         setBubbleCollectTimer(null);
@@ -3449,11 +3456,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       if (!claimed) bubbleCollectArmedRef.current = false;
       return;
     }
-    if (bubbleCollectArmedRef.current) return;
+    if (bubbleCollectArmedRef.current || setsLeft <= 0) return;
     bubbleCollectArmedRef.current = true;
     bubbleCollectStartedAtRef.current = performance.now();
     lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
-    // Bubble-collect PhotoCountdown takes the top HUD — drop fever countdown.
+    // Bubble-collect POP COINS takes the top HUD — drop fever countdown.
     clearFireRushHideTimer();
     setFireRushToken(null);
     setBubbleCollectTimer((current) => ({

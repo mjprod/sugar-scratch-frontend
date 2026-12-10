@@ -1,237 +1,104 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { DotLottieReact, type DotLottie } from "@lottiefiles/dotlottie-react";
-import CountUp from "@/pages/lp-build/CountUp.jsx";
-import "@/lib/lottie/setupWasm";
-import { lottieRenderConfig } from "@/utils/lottieRender";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  createPopCoins,
+  POP_COINS_DURATION_S,
+  POP_COINS_FROM,
+  POP_COINS_TO,
+} from "./popCoins";
 import "./PhotoCountdown.css";
 
-export const PHOTO_COUNTDOWN_LOOP_LOTTIE_SRC =
-  "/lottie/lottieCircleCountdownLoop.lottie";
-export const PHOTO_COUNTDOWN_TEXT_LOTTIE_SRC =
-  "/lottie/lottieCircleCountdownText.lottie";
-
-/** Extra ms after `duration` so a late Lottie complete cannot strand the gate. */
-const COMPLETE_BUFFER_MS = 400;
-
-/** Authored length of both circle lotties (360 frames @ 60fps). */
-const LOTTIE_NATIVE_FRAMES = 360;
-
 export type PhotoCountdownProps = {
-  /** Square edge length in CSS px. Default 192. */
+  /** Square edge length in CSS px. Default 230 (fever / POP COINS slot). */
   size?: number;
-  /** Starting countdown number. Default 999. */
+  /** Starting countdown number. Fixed at 999 by PopCoins art. */
   from?: number;
-  /** Ending countdown number. Default 100. */
+  /** Ending countdown number. Fixed at 100 by PopCoins art. */
   to?: number;
-  /**
-   * Digit / gate timer duration in seconds (default 4).
-   * Ring + text Lotties are one-shot at authored speed (6s @ 60fps) and freeze —
-   * they are not stretched to match `duration`.
-   */
+  /** Countdown duration in seconds. Default 8 (PopCoins). */
   duration?: number;
+  /** When false, mounts idle until remount. Default true. */
   autoplay?: boolean;
-  /** Playback speed. Default 1 (authored 60fps). */
+  /** Unused — PopCoins runs at authored pace. Kept for call-site compat. */
   speed?: number;
   onComplete?: () => void;
   className?: string;
   style?: CSSProperties;
 };
 
-/** Ask the player to rebuild its buffer; CSS under `.photo-countdown` owns the box. */
-function useSyncLottieSize(player: DotLottie | null, size: number) {
-  useEffect(() => {
-    if (!player) return;
-    const syncSize = () => {
-      try {
-        player.resize();
-      } catch {
-        /* torn down */
-      }
-    };
-    syncSize();
-    player.addEventListener("load", syncSize);
-    return () => {
-      player.removeEventListener("load", syncSize);
-    };
-  }, [player, size]);
-}
-
 /**
- * Play once at authored 60fps (speed 1). No time-stretch, no loop — park on
- * the last frame when the clip finishes.
- */
-function usePlayOnceFreeze(
-  player: DotLottie | null,
-  autoplay: boolean,
-  speed = 1,
-) {
-  useEffect(() => {
-    if (!player) return;
-
-    const parkLastFrame = () => {
-      try {
-        const total =
-          player.totalFrames > 0 ? player.totalFrames : LOTTIE_NATIVE_FRAMES;
-        player.setFrame(Math.max(0, total - 1));
-        player.pause();
-      } catch {
-        /* torn down */
-      }
-    };
-
-    const apply = () => {
-      try {
-        player.setSpeed(speed > 0 ? speed : 1);
-        player.resize();
-        if (autoplay) {
-          player.setFrame(0);
-          if (!player.isPlaying) player.play();
-        }
-      } catch {
-        /* torn down */
-      }
-    };
-
-    player.addEventListener("load", apply);
-    player.addEventListener("complete", parkLastFrame);
-    if (player.isLoaded) apply();
-    return () => {
-      player.removeEventListener("load", apply);
-      player.removeEventListener("complete", parkLastFrame);
-    };
-  }, [player, autoplay, speed]);
-}
-
-/**
- * Circular countdown for photo scratch flows:
- * ring + text Lotties (play once @ authored 60fps / 6s, freeze last frame) +
- * rolling digits. `duration` drives digits + onComplete only — no Lottie stretch.
+ * POP COINS circular countdown (WebGL ring + SVG lettering/reels).
+ * Mount → PopCoins.start(); popcoins:complete → onComplete; unmount → destroy().
  */
 export function PhotoCountdown({
-  size = 192,
-  from = 999,
-  to = 100,
-  duration = 4,
+  size = 230,
+  duration = POP_COINS_DURATION_S,
   autoplay = true,
-  speed = 1,
   onComplete,
   className,
   style,
 }: PhotoCountdownProps) {
-  const [loopPlayer, setLoopPlayer] = useState<DotLottie | null>(null);
-  const [textPlayer, setTextPlayer] = useState<DotLottie | null>(null);
-  const finishedRef = useRef(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
-  const renderConfig = useMemo(
-    () =>
-      lottieRenderConfig({
-        // Explicit width/height + resize() own the buffer; autoResize thrash
-        // against CSS left soft/choppy canvases at ~230 CSS px on retina.
-        autoResize: false,
-        freezeOnOffscreen: false,
-      }),
-    [],
-  );
+  const finishedRef = useRef(false);
+  const [label, setLabel] = useState(`Countdown ${POP_COINS_FROM}`);
 
-  useSyncLottieSize(loopPlayer, size);
-  useSyncLottieSize(textPlayer, size);
-  usePlayOnceFreeze(loopPlayer, autoplay, speed);
-  usePlayOnceFreeze(textPlayer, autoplay, speed);
-
-  const startedAtRef = useRef(0);
-
-  const finish = () => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-    onCompleteRef.current?.();
-  };
-
-  // Timer owns completion — DotLottie can emit a spurious early "complete".
   useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
     finishedRef.current = false;
-    startedAtRef.current = performance.now();
-    if (!onComplete) return;
-    const ms = Math.max(0, duration) * 1000 + COMPLETE_BUFFER_MS;
-    const timer = window.setTimeout(finish, ms);
-    return () => window.clearTimeout(timer);
-  }, [duration, onComplete, from, to, size]);
+    setLabel(`Countdown ${POP_COINS_FROM}`);
+    let fallbackTimer = 0;
 
-  useEffect(() => {
-    if (!textPlayer || !onComplete) return;
-    const minMs = Math.max(0, duration) * 1000 * 0.85;
-    const onLottieComplete = () => {
-      if (performance.now() - startedAtRef.current < minMs) return;
-      finish();
+    const finish = () => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      setLabel(`Countdown ${POP_COINS_TO}`);
+      onCompleteRef.current?.();
     };
-    textPlayer.addEventListener("complete", onLottieComplete);
+
+    const finishFromError = () => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      setLabel("Countdown unavailable");
+      fallbackTimer = window.setTimeout(
+        () => onCompleteRef.current?.(),
+        Math.max(0, duration) * 1000,
+      );
+    };
+
+    const onStart = () => setLabel(`Countdown ${POP_COINS_FROM}`);
+    const onCompleteEvent = () => finish();
+
+    window.addEventListener("popcoins:start", onStart);
+    window.addEventListener("popcoins:complete", onCompleteEvent);
+    window.addEventListener("popcoins:error", finishFromError);
+
+    const api = createPopCoins(host, { duration });
+
+    if (finishedRef.current) {
+      // Setup already emitted error.
+    } else if (autoplay) {
+      api.start();
+    }
+
     return () => {
-      textPlayer.removeEventListener("complete", onLottieComplete);
+      window.removeEventListener("popcoins:start", onStart);
+      window.removeEventListener("popcoins:complete", onCompleteEvent);
+      window.removeEventListener("popcoins:error", finishFromError);
+      window.clearTimeout(fallbackTimer);
+      api.destroy();
     };
-  }, [textPlayer, onComplete, duration]);
+  }, [autoplay, duration]);
 
   return (
     <div
-      className={[
-        "photo-countdown relative inline-grid place-items-center",
-        className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      ref={hostRef}
+      className={["photo-countdown", className].filter(Boolean).join(" ")}
       style={{ width: size, height: size, ...style }}
-      aria-label="Photo countdown"
-    >
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <DotLottieReact
-          src={PHOTO_COUNTDOWN_LOOP_LOTTIE_SRC}
-          autoplay={autoplay}
-          loop={false}
-          useFrameInterpolation
-          width={size}
-          height={size}
-          style={{ width: size, height: size }}
-          renderConfig={renderConfig}
-          dotLottieRefCallback={setLoopPlayer}
-        />
-      </div>
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <DotLottieReact
-          src={PHOTO_COUNTDOWN_TEXT_LOTTIE_SRC}
-          autoplay={autoplay}
-          loop={false}
-          useFrameInterpolation
-          width={size}
-          height={size}
-          style={{ width: size, height: size }}
-          renderConfig={renderConfig}
-          dotLottieRefCallback={setTextPlayer}
-        />
-      </div>
-      <span
-        className="pointer-events-none absolute select-none font-bold tracking-tight tabular-nums"
-        style={{
-          top: "54%",
-          left: "calc(50% - 0.3rem)",
-          transform: "translate(-50%, -50%)",
-          color: "#FEEAE1",
-          fontSize: "var(--text-page)",
-          lineHeight: 1,
-          textShadow:
-            "0 0 12px rgb(234 46 137 / 0.55), 0 1px 2px rgb(0 0 0 / 0.75)",
-        }}
-        aria-live="off"
-      >
-        <CountUp
-          className="photo-countdown__digits"
-          from={from}
-          to={to}
-          mode="roll"
-          easing="easeOut"
-          format="standard"
-          trigger="load"
-          duration={duration}
-        />
-      </span>
-    </div>
+      aria-live="polite"
+      aria-label={label}
+    />
   );
 }

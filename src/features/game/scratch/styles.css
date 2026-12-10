@@ -2362,9 +2362,137 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush {
   display: grid;
   place-items: center;
+  width: var(--photo-pop-size, 230px);
+  height: var(--photo-pop-size, 230px);
+  background: transparent;
 }
 
-/* Discrete +50deg every 0.15s — POP COINS bubble-collect only (not fever Lottie). */
+/* Fever Mode V8 stage (from fever-mode-integration.html) — fills the slot. */
+.photo-fire-rush .fever-mode-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+}
+
+.photo-fire-rush .fever-mode-canvas {
+  width: 94%;
+  height: 94%;
+  object-fit: contain;
+  display: block;
+  background: transparent;
+  transform: translateZ(0);
+}
+
+.photo-fire-rush .fever-mode-art {
+  position: absolute;
+  width: 94%;
+  height: 94%;
+  pointer-events: none;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  container-type: inline-size;
+  --off: 0;
+  --offtext: #77747d;
+  --offbolt: #57565e;
+}
+
+.photo-fire-rush .fever-mode-art svg {
+  width: 16cqw;
+  height: 16cqw;
+  margin: 0 auto 0;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px #ff431f);
+}
+
+.photo-fire-rush .fever-mode-art .word {
+  font: bold italic 13cqw / 0.92 Arial, sans-serif;
+  letter-spacing: -0.065em;
+  padding-right: 0.06em;
+  -webkit-text-stroke: 0.06cqw #fff8;
+  filter: drop-shadow(0 2px 1px #000);
+  font-size: 13cqw;
+}
+
+.photo-fire-rush .fever-mode-art .fever {
+  background: linear-gradient(#fff 12%, #eee 43%, #99919a 92%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.photo-fire-rush .fever-mode-art .mode {
+  background: linear-gradient(#ffe3f4, #ff469b 45%, #d70057 95%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.1cqw #ff95c9;
+  filter: drop-shadow(0 0 6px #ff006e);
+}
+
+.photo-fire-rush .fever-mode-art.missed .word {
+  background: none;
+  color: var(--offtext);
+  -webkit-text-stroke: 0.06cqw #ffffff22;
+  filter: drop-shadow(0 2px 1px #000);
+}
+
+.photo-fire-rush .fever-mode-art.missed svg {
+  filter: none;
+}
+
+.photo-fire-rush .fever-mode-art.missed svg path {
+  fill: var(--offbolt);
+  stroke: var(--offtext);
+}
+
+.photo-fire-rush .fever-mode-art.missed .mode {
+  font-size: 11.7cqw;
+}
+
+.photo-fire-rush .fever-mode-art.missed .fever {
+  font-size: 13cqw;
+}
+
+.photo-fire-rush .fever-mode-art .bolt-shape {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+.photo-fire-rush .fever-mode-art .bolt-sparks {
+  pointer-events: none;
+}
+
+.photo-fire-rush .fever-mode-art.missed .bolt-sparks {
+  display: none;
+}
+
+.photo-fire-rush .fever-mode-art.strobe-off .mode {
+  font-size: 13cqw;
+}
+
+.photo-fire-rush .fever-mode-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #aaa;
+  font: 14px system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.photo-fire-rush .fever-mode-error[hidden] {
+  display: none;
+}
+
+/* Discrete +50deg every 0.15s — POP COINS bubble-collect only (not fever). */
 @keyframes fever-hue-shift {
   0%,
   12.499% {
@@ -2400,50 +2528,6 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
   100% {
     filter: hue-rotate(360deg);
-  }
-}
-
-.photo-fire-rush__lottie,
-.photo-fire-rush__lottie canvas {
-  display: block;
-  /* Match DotLottie width/height props — set --photo-pop-size on the host. */
-  width: var(--photo-pop-size, 230px) !important;
-  height: var(--photo-pop-size, 230px) !important;
-  max-width: none;
-  max-height: none;
-  pointer-events: none;
-  transform: translateZ(0);
-}
-
-.photo-fire-rush__count {
-  display: grid;
-  place-items: center;
-  min-width: var(--photo-pop-size, 230px);
-  min-height: var(--photo-pop-size, 230px);
-  font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
-  font-size: clamp(1.1rem, 5vw, 1.4rem);
-  font-weight: 900;
-  line-height: 1;
-  color: #fff4e8;
-  text-shadow:
-    0 0 18px rgb(255 120 40 / 0.7),
-    0 2px 0 rgb(40 20 0 / 0.55);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .photo-fire-rush__count {
-    animation: photo-fire-rush-pop 0.22s ease-out;
-  }
-}
-
-@keyframes photo-fire-rush-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -2484,9 +2568,17 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
 }
 
-/* After scratch: PhotoCountdown (POP COINS) — layout shared with .photo-fire-rush. */
+/* After scratch: POP COINS — same slot as fever, nudged ~5% stage-height lower. */
+.photo-bubble-collect-timer {
+  display: grid;
+  place-items: center;
+  width: var(--photo-pop-size, 230px);
+  height: var(--photo-pop-size, 230px);
+  background: transparent;
+  top: calc((var(--photo-pop-chrome-bottom) + 100%) / 2 - 32%);
+}
 
-/* Fire-mode hue — wrapper filter shifts countdown canvases + digits. */
+/* Fire-mode hue — wrapper filter shifts the whole PopCoins stage. */
 @media (prefers-reduced-motion: no-preference) {
   .photo-bubble-collect-timer.is-hue-animating {
     /* 8 × 0.15s steps of +50deg → full loop */
@@ -2495,8 +2587,9 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 }
 
 .photo-bubble-collect-timer.is-hue-animating .photo-countdown,
-.photo-bubble-collect-timer.is-hue-animating .photo-countdown canvas {
-  /* Let the wrapper filter own the hue; avoid double-filtering canvases. */
+.photo-bubble-collect-timer.is-hue-animating .photo-countdown canvas,
+.photo-bubble-collect-timer.is-hue-animating .pop-coins-art {
+  /* Let the wrapper filter own the hue; avoid double-filtering. */
   filter: none;
 }
 
