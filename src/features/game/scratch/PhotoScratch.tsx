@@ -84,6 +84,10 @@ import {
   type BubblePopApi,
   type BubblePopItem,
 } from "../modules/bubblePop";
+import {
+  createFeverWisps,
+  type FeverWispsApi,
+} from "../modules/feverWisps";
 import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import {
@@ -1085,6 +1089,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const lastWrongSoundRef = useRef<string | null>(null);
   const bubblePopRef = useRef<BubblePopApi | null>(null);
   const bubblePopCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const feverWispsRef = useRef<FeverWispsApi | null>(null);
+  const feverWispsCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const autoFinishStartedRef = useRef(false);
   const [introGateActive, setIntroGateActive] = useState(false);
   const introGateActiveRef = useRef(introGateActive);
@@ -1112,6 +1118,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const [fireModeEarned, setFireModeEarned] = useState(false);
   const fireModeEarnedRef = useRef(false);
   const fireModeMissedRef = useRef(false);
+  /** `?debug=1` — force fever + freeze POP COINS so bubbles can be tested. */
+  const photoDebugEnabled =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("debug");
+  const [debugTimerFrozen, setDebugTimerFrozen] = useState(false);
+  const debugTimerFrozenRef = useRef(false);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
   );
@@ -1412,6 +1424,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   /** Time’s up: forfeit every unfinished color set, then resolve the card.
    * Keep POP COINS mounted — parks on the finished frame (GPU loop already stopped). */
   const expireBubbleCollectTimer = useCallback(() => {
+    if (debugTimerFrozenRef.current) return;
     bubbleCollectStartedAtRef.current = 0;
     lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
     if (gameResultPendingRef.current !== null) return;
@@ -1611,6 +1624,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     bubbleCollectArmedRef.current = false;
     bubbleCollectStartedAtRef.current = 0;
     lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
+    debugTimerFrozenRef.current = false;
+    setDebugTimerFrozen(false);
     setBubbleCollectTimer(null);
     setScorePops([]);
     clearFireModeState();
@@ -3061,6 +3076,32 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     };
   }, []);
 
+  // Fever wisps — one WebGL context for the stage; start/stop with fireModeEarned.
+  useEffect(() => {
+    const canvas = feverWispsCanvasRef.current;
+    if (!canvas) return;
+    let api: FeverWispsApi | null = null;
+    try {
+      api = createFeverWisps(canvas);
+      feverWispsRef.current = api;
+      if (fireModeEarnedRef.current) api.start();
+      requestAnimationFrame(() => api?.resize());
+    } catch {
+      feverWispsRef.current = null;
+    }
+    return () => {
+      api?.destroy();
+      feverWispsRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const api = feverWispsRef.current;
+    if (!api) return;
+    if (fireModeEarned) api.start();
+    else api.stop();
+  }, [fireModeEarned]);
+
   // Pause bubble idle/pop animation while the pause sheet is open.
   useEffect(() => {
     const api = bubblePopRef.current;
@@ -4125,6 +4166,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               draggable={false}
             />
           </div>
+          {/* Fever wisps: above bg, under woman (fg). */}
+          <canvas
+            ref={feverWispsCanvasRef}
+            className="fever-wisps-canvas"
+            aria-hidden="true"
+          />
           {/* Fever ↔ POP COINS share one slot: just above bg, under mid/clothes. */}
           {entryReady &&
           fireRushToken != null &&
@@ -4152,14 +4199,20 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               }
               aria-live="polite"
             >
-              <PhotoCountdown
-                key={bubbleCollectTimer.token}
-                size={BUBBLE_COLLECT_TIMER_SIZE_PX}
-                from={PHOTO_COUNTDOWN_FROM}
-                to={PHOTO_COUNTDOWN_TO}
-                duration={BUBBLE_COLLECT_TIMER_S}
-                onComplete={expireBubbleCollectTimer}
-              />
+              {debugTimerFrozen ? (
+                <div className="photo-debug-timer-stopped" aria-label="Timer stopped">
+                  STOPPED
+                </div>
+              ) : (
+                <PhotoCountdown
+                  key={bubbleCollectTimer.token}
+                  size={BUBBLE_COLLECT_TIMER_SIZE_PX}
+                  from={PHOTO_COUNTDOWN_FROM}
+                  to={PHOTO_COUNTDOWN_TO}
+                  duration={BUBBLE_COLLECT_TIMER_S}
+                  onComplete={expireBubbleCollectTimer}
+                />
+              )}
             </div>
           ) : null}
           {finaleBurst ? (
@@ -4292,6 +4345,32 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           {entryReady && fireModeEarned ? (
             <div className="photo-fire-mode-badge" aria-live="polite">
               FIRE ×{FIRE_MODE_MULTIPLIER}
+            </div>
+          ) : null}
+          {photoDebugEnabled ? (
+            <div className="photo-scratch-debug" role="group" aria-label="Photo debug">
+              <button
+                type="button"
+                className="photo-scratch-debug__btn"
+                onClick={() => {
+                  fireModeMissedRef.current = false;
+                  fireModeEarnedRef.current = true;
+                  setFireModeEarned(true);
+                }}
+              >
+                Fever mode on
+              </button>
+              <button
+                type="button"
+                className="photo-scratch-debug__btn"
+                disabled={debugTimerFrozen || !showBubbleCollectTimer}
+                onClick={() => {
+                  debugTimerFrozenRef.current = true;
+                  setDebugTimerFrozen(true);
+                }}
+              >
+                Stop timer
+              </button>
             </div>
           ) : null}
           {photoResult && photoOutcome === "diamond" ? (

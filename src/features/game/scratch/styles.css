@@ -2531,6 +2531,65 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
 }
 
+/* `?debug=1` — force fever / freeze POP COINS for bubble testing. */
+.photo-scratch-debug {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 72px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.photo-scratch-debug__btn {
+  margin: 0;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 10px;
+  background: rgb(20 16 24 / 0.82);
+  color: #fff;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.photo-scratch-debug__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.photo-scratch-debug__btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.photo-debug-timer-stopped {
+  display: grid;
+  place-items: center;
+  width: var(--photo-pop-size, 230px);
+  height: var(--photo-pop-size, 230px);
+  font: 900 1rem/1 "Arial Black", system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  color: #fff4e8;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.45);
+}
+
+/* Fever wisps — bottom 50%; stack: bg (0) → wisps (1) → woman (2). */
+.photo-scratch-stage .fever-wisps-canvas {
+  position: absolute !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 50% !important;
+  z-index: 1;
+  pointer-events: none !important;
+  background: transparent;
+  display: block !important;
+}
+
 .photo-fire-mode-badge {
   position: absolute;
   left: max(10px, env(safe-area-inset-left, 0px));
@@ -4057,7 +4116,8 @@ dd {
   --bubble-ring-width: 3px;
 }
 
-/* Shared Bubble Pop WebGL — fills the stage; game owns hit targets. */
+/* Shared Bubble Pop WebGL — fills the stage; game owns hit targets.
+   Below body-symbol-marker (6) / is-color (8) so icons sit over bubbles. */
 .photo-scratch-stage .bubble-pop-canvas {
   position: absolute !important;
   inset: 0 !important;
@@ -4065,7 +4125,7 @@ dd {
   left: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  z-index: 7;
+  z-index: 5;
   pointer-events: none !important;
   background: transparent;
   display: block !important;

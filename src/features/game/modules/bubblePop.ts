@@ -82,7 +82,7 @@ type InternalBubble = {
 
 const VS = `attribute vec2 a_center;attribute float a_size;attribute float a_kind;attribute float a_age;attribute float a_seed;attribute float a_alpha;attribute float a_group;uniform float u_res;varying vec4 v;varying float groupId;void main(){gl_Position=vec4(a_center*2.0-1.0,0.,1.);gl_PointSize=a_size*u_res;v=vec4(a_kind,a_age,a_seed,a_alpha);groupId=a_group;}`;
 
-const FS = `precision mediump float;varying vec4 v;varying float groupId;uniform vec3 u_colors[4];uniform vec4 u_style;uniform vec4 u_coreA;uniform vec4 u_coreB;uniform vec4 u_coreC;uniform float u_coreContrast;uniform vec2 u_sheen;void main(){vec2 p=gl_PointCoord*2.-1.;float r=length(p);if(r>1.)discard;float edge=1.-smoothstep(.95,1.,r);vec3 col;float a;vec3 u_color=groupId<.5?u_colors[0]:groupId<1.5?u_colors[1]:groupId<2.5?u_colors[2]:u_colors[3];if(v.x<.5){float z=sqrt(max(0.,1.-r*r));vec3 n=vec3(p,z);float fres=pow(1.-z,2.1);float hue=.5+.5*sin(5.*p.x+4.*p.y);vec3 tint=mix(u_color,vec3(.25,.85,1.),hue*.65);float hi=exp(-18.*dot(p-vec2(-.32,-.35),p-vec2(-.32,-.35)));float hi2=exp(-45.*dot(p-vec2(.36,.37),p-vec2(.36,.37)));float arc=exp(-pow((r-.86)*15.,2.))*(.35+.65*max(0.,-p.y));float shine=(hi+hi2*.5)*u_style.x;float interior=1.-smoothstep(max(0.,u_coreA.z-u_coreA.w),u_coreA.z,r);tint=mix(tint,u_color,interior);col=tint*(.38+fres*.8)+vec3(shine)+vec3(.85,.95,1.)*arc*u_style.y*.65;float theta=6.2831853*(v.y-.25);vec2 dir=vec2(cos(theta),sin(theta));float sweep=smoothstep(1.-u_sheen.y,1.,dot(p/max(r,.001),dir));float sheen=sweep*max(0.,1.-abs(r-.88)*18.)*v.z*u_sheen.x;col+=vec3(.95,.98,1.)*sheen;float baseAlpha=edge*clamp(sheen*.55+(.16+fres*.68)*mix(1.,u_coreA.x,interior)+shine*.7+arc*.2,0.,1.)*u_style.z;float lum=dot(u_color,vec3(.299,.587,.114));vec3 core=mix(vec3(lum),u_color,u_coreB.y);core=max(vec3(0.),(core-.5)*u_coreContrast+.5)*u_coreB.x;vec2 lightDir=vec2(cos(u_coreB.w),sin(u_coreB.w));core*=1.-u_coreB.z*.5*(1.+dot(p,lightDir));core*=mix(1.,.35+.65*z,u_coreC.x);float glint=exp(-dot(p-vec2(-.32,-.35),p-vec2(-.32,-.35))/max(.002,u_coreC.z*u_coreC.z));core+=vec3(glint*u_coreC.y+u_coreC.w*smoothstep(.35,.9,r));float fill=interior*u_coreA.y;float styled=interior*max(fill,max(abs(u_coreB.x-1.),max(abs(u_coreB.y-1.),max(u_coreB.z,max(u_coreC.x,max(u_coreC.y,max(u_coreC.w,abs(u_coreContrast-1.))))))));col=mix(col,clamp(core,0.,1.)+vec3(shine)+vec3(sheen),clamp(styled,0.,1.));a=mix(baseAlpha,edge*u_coreA.x,fill);}else if(v.x<1.5){float core=1.-smoothstep(.15,.85,r);col=mix(u_color,vec3(1.),core);a=core*v.w;}else{float line=exp(-pow((r-.83)*18.,2.));col=mix(u_color,vec3(1.),.55);a=line*v.w*u_style.w;}gl_FragColor=vec4(col*a,a);}`;
+const FS = `precision mediump float;varying vec4 v;varying float groupId;uniform vec3 u_colors[4];uniform vec4 u_style;uniform vec4 u_coreA;uniform vec4 u_coreB;uniform vec4 u_coreC;uniform float u_coreContrast;uniform vec2 u_sheen;uniform float u_outerSat;void main(){vec2 p=gl_PointCoord*2.-1.;float r=length(p);if(r>1.)discard;float edge=1.-smoothstep(.95,1.,r);vec3 col;float a;vec3 u_color=groupId<.5?u_colors[0]:groupId<1.5?u_colors[1]:groupId<2.5?u_colors[2]:u_colors[3];float outerLum=dot(u_color,vec3(.299,.587,.114));vec3 outerCol=mix(vec3(outerLum),u_color,u_outerSat);if(v.x<.5){float z=sqrt(max(0.,1.-r*r));vec3 n=vec3(p,z);float fres=pow(1.-z,2.1);float hue=.5+.5*sin(5.*p.x+4.*p.y);vec3 tint=mix(outerCol,vec3(.25,.85,1.),hue*.65);float hi=exp(-18.*dot(p-vec2(-.32,-.35),p-vec2(-.32,-.35)));float hi2=exp(-45.*dot(p-vec2(.36,.37),p-vec2(.36,.37)));float arc=exp(-pow((r-.86)*15.,2.))*(.35+.65*max(0.,-p.y));float shine=(hi+hi2*.5)*u_style.x;float interior=1.-smoothstep(max(0.,u_coreA.z-u_coreA.w),u_coreA.z,r);tint=mix(tint,outerCol,interior);col=tint*(.38+fres*.8)+vec3(shine)+vec3(.85,.95,1.)*arc*u_style.y*.65;float theta=6.2831853*(v.y-.25);vec2 dir=vec2(cos(theta),sin(theta));float sweep=smoothstep(1.-u_sheen.y,1.,dot(p/max(r,.001),dir));float sheen=sweep*max(0.,1.-abs(r-.88)*18.)*v.z*u_sheen.x;col+=vec3(.95,.98,1.)*sheen;float baseAlpha=edge*clamp(sheen*.55+(.16+fres*.68)*mix(1.,u_coreA.x,interior)+shine*.7+arc*.2,0.,1.)*u_style.z;float lum=dot(u_color,vec3(.299,.587,.114));vec3 core=mix(vec3(lum),u_color,u_coreB.y);core=max(vec3(0.),(core-.5)*u_coreContrast+.5)*u_coreB.x;vec2 lightDir=vec2(cos(u_coreB.w),sin(u_coreB.w));core*=1.-u_coreB.z*.5*(1.+dot(p,lightDir));core*=mix(1.,.35+.65*z,u_coreC.x);float glint=exp(-dot(p-vec2(-.32,-.35),p-vec2(-.32,-.35))/max(.002,u_coreC.z*u_coreC.z));core+=vec3(glint*u_coreC.y+u_coreC.w*smoothstep(.35,.9,r));float fill=interior*u_coreA.y;float styled=interior*max(fill,max(abs(u_coreB.x-1.),max(abs(u_coreB.y-1.),max(u_coreB.z,max(u_coreC.x,max(u_coreC.y,max(u_coreC.w,abs(u_coreContrast-1.))))))));col=mix(col,clamp(core,0.,1.)+vec3(shine)+vec3(sheen),clamp(styled,0.,1.));a=mix(baseAlpha,edge*u_coreA.x,fill);}else if(v.x<1.5){float core=1.-smoothstep(.15,.85,r);col=mix(u_color,vec3(1.),core);a=core*v.w;}else{float line=exp(-pow((r-.83)*18.,2.));col=mix(outerCol,vec3(1.),.55);a=line*v.w*u_style.w;}gl_FragColor=vec4(col*a,a);}`;
 
 export function bubbleGroupForColor(color: string): 1 | 2 | 3 | 4 {
   return BUBBLE_COLOR_TO_GROUP[color] ?? 1;
@@ -105,7 +105,7 @@ export function createBubblePop(
     radius: 0.095,
     gloss: 0.7,
     rim: 0.6,
-    opacity: 0.95,
+    opacity: 1,
     particles: BUBBLE_POP_PARTICLES,
     size: 0.018,
     speed: 0.54,
@@ -114,13 +114,14 @@ export function createBubblePop(
     ring: 1.55,
     resolution: BUBBLE_POP_RESOLUTION,
     fps: BUBBLE_POP_ACTIVE_FPS,
-    innerOpacity: 0.69,
+    innerOpacity: 0.56,
     innerMix: 1,
-    coreFill: 0.43,
+    coreFill: 0.78,
     coreRadius: 1,
     coreFeather: 0.37,
     coreBrightness: 1,
-    coreSaturation: 1,
+    coreSaturation: 1.46,
+    outerSaturation: 2,
     coreGradient: 0,
     coreAngle: 45,
     coreDepth: 0,
@@ -249,6 +250,7 @@ export function createBubblePop(
       "u_coreC",
       "u_coreContrast",
       "u_sheen",
+      "u_outerSat",
     ].map((n) => gl!.getUniformLocation(prog!, n));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -419,6 +421,7 @@ export function createBubblePop(
     );
     gl.uniform1f(un[6], cfg.coreContrast);
     gl.uniform2f(un[7], cfg.sheen, cfg.sheenWidth);
+    gl.uniform1f(un[8], cfg.outerSaturation);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, used * 8));
     if (used) gl.drawArrays(gl.POINTS, 0, used);
     draws++;
