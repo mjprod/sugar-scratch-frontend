@@ -32,8 +32,6 @@ import { GamePauseButton } from "../GamePauseButton";
 import { StageCoinCount } from "../StageCoinCount";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import { formatBalance } from "@/lib/formatBalance";
-import { DotLottieReact } from "@lottiefiles/dotlottie-react";
-import type { DotLottie } from "@lottiefiles/dotlottie-web";
 import { GameSymbolIcon } from "../modules/GameSymbolIcon";
 import {
   finaleHaptics,
@@ -80,6 +78,12 @@ import {
   PHOTO_POP_SLOT_SIZE_PX,
   PhotoFireRush,
 } from "../modules/PhotoFireRush";
+import {
+  bubbleGroupForColor,
+  createBubblePop,
+  type BubblePopApi,
+  type BubblePopItem,
+} from "../modules/bubblePop";
 import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import {
@@ -174,11 +178,7 @@ import {
   wrongTapSound,
   type BubbleSoundBank,
 } from "../shared/bubbleSounds";
-import {
-  fetchThemeCatalog,
-  THEME_INTROS_ENABLED,
-  type BubbleSlotInfo,
-} from "../shared/themes";
+import { THEME_INTROS_ENABLED } from "../shared/themes";
 import { useMotion } from "@/features/collection/hooks/useMotion";
 import { useDeviceParallax, type ParallaxState } from "../useDeviceParallax";
 import { COIN_LOTTIE_SRC } from "@/components/ui/CoinLottie";
@@ -306,16 +306,9 @@ const SYMBOL_SCRATCH_REVEAL_THRESHOLD = 0.55;
 /** Lottie backing store matches the CSS marker so the find-bounce doesn't
  * upscale a soft canvas. */
 const BODY_SYMBOL_ICON_PX = 44;
-/** Played on a successful tap once that file is in the bubble set. */
-const AFTER_CLICK_SLOT = "after_click";
-/** Played on a tap that is not the color in play. */
-const POP_ERROR_SLOT = "pop_error";
-const POP_ERROR_MS = 900;
 /** Bubbles bounce in one after another: delay per bubble, and how many steps before it stops growing. */
 const BUBBLE_POP_STAGGER_MS = 45;
 const BUBBLE_POP_STAGGER_MAX_STEPS = 8;
-/** Square drawing buffer a bubble lottie uses when it cannot be measured (mid-bounce). */
-const BUBBLE_CANVAS_FALLBACK_PX = 128;
 
 // Ring one unfound mark at a time once the player is idle and either only a few
 // remain or the garment already reads as finished. The garment threshold is the
@@ -333,14 +326,6 @@ function prefersReducedMotion(): boolean {
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
-}
-
-function bubbleSlotSrc(
-  slots: readonly BubbleSlotInfo[],
-  slot: string,
-): string | null {
-  const found = slots.find((entry) => entry.slot === slot && entry.ready && entry.src);
-  return found?.src ?? null;
 }
 
 function clamp(value: number, lo: number, hi: number) {
@@ -1089,10 +1074,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   );
   const poppedBubblesRef = useRef(poppedBubbles);
   poppedBubblesRef.current = poppedBubbles;
-  const [popError, setPopError] = useState<{ index: number; token: number } | null>(
-    null,
-  );
-  const popErrorTimerRef = useRef<number | null>(null);
   const [comboBurst, setComboBurst] = useState<{ src: string; token: number } | null>(
     null,
   );
@@ -1102,10 +1083,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const comboStreakRef = useRef(0);
   const lastRightSoundRef = useRef<string | null>(null);
   const lastWrongSoundRef = useRef<string | null>(null);
-  const bubblePlayersRef = useRef(new Map<number, DotLottie>());
-  const [themeBubbles, setThemeBubbles] = useState<
-    ReadonlyMap<string, BubbleSlotInfo[]>
-  >(() => new Map());
+  const bubblePopRef = useRef<BubblePopApi | null>(null);
+  const bubblePopCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const autoFinishStartedRef = useRef(false);
   const [introGateActive, setIntroGateActive] = useState(false);
   const introGateActiveRef = useRef(introGateActive);
@@ -1449,6 +1428,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     let popped = poppedBubblesRef.current.slice();
     for (const typeId of colors.keys()) {
       if (sequence.done.includes(typeId) || lost.has(typeId)) continue;
+      // Same as before the WebGL swap: forfeit removes the set with no pop FX.
       popped = popEntireColorSet(body, popped, typeId);
     }
     poppedBubblesRef.current = popped;
@@ -1618,7 +1598,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       () => false,
     );
     setPoppedBubbles(poppedBubblesRef.current.slice());
-    setPopError(null);
+    try {
+      bubblePopRef.current?.setBubbles([]);
+    } catch {
+      /* ignore */
+    }
     setComboBurst(null);
     tapStepRef.current = 0;
     comboStreakRef.current = 0;
@@ -2231,6 +2215,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           }
           marker.classList.toggle("is-revealed", revealed);
         }
+        syncBubblePopLayout();
 
         // Nudge toward one still-unfound mark once the player has run out of
         // obvious surface to scratch, or is down to the last few.
@@ -3029,9 +3014,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   useEffect(() => () => {
     clearGameResultTimer();
-    if (popErrorTimerRef.current !== null) {
-      window.clearTimeout(popErrorTimerRef.current);
-    }
     if (introFadeTimerRef.current !== null) {
       window.clearTimeout(introFadeTimerRef.current);
       introFadeTimerRef.current = null;
@@ -3055,23 +3037,42 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     };
   }, []);
 
+  // One shared Bubble Pop WebGL context for the whole photo stage.
   useEffect(() => {
-    let cancelled = false;
-    void fetchThemeCatalog()
-      .then((catalog) => {
-        if (cancelled) return;
-        const next = new Map<string, BubbleSlotInfo[]>();
-        for (const theme of catalog.themes) {
-          if (theme.id && theme.bubbles?.length) next.set(theme.id, theme.bubbles);
-        }
-        setThemeBubbles(next);
-      })
-      .catch(() => {
-        // A missing catalog still lets the round play; finds fall back to the icon.
+    const canvas = bubblePopCanvasRef.current;
+    if (!canvas) return;
+    let api: BubblePopApi | null = null;
+    try {
+      api = createBubblePop(canvas, {
+        bubbles: [],
+        interactive: false,
+        // Full-stage overlay: CSS × capped DPR (not the HTML's 256–512 preview cap).
+        matchStage: true,
       });
+      bubblePopRef.current = api;
+      // Layout may not have clientWidth yet on the same tick.
+      requestAnimationFrame(() => api?.resize());
+    } catch {
+      bubblePopRef.current = null;
+    }
     return () => {
-      cancelled = true;
+      api?.destroy();
+      bubblePopRef.current = null;
     };
+  }, []);
+
+  // Pause bubble idle/pop animation while the pause sheet is open.
+  useEffect(() => {
+    const api = bubblePopRef.current;
+    if (!api) return;
+    const sync = () => {
+      if (document.querySelector(".game-pause")) api.pause();
+      else api.resume();
+    };
+    sync();
+    const mo = new MutationObserver(sync);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
   }, []);
 
   useEffect(() => {
@@ -3221,15 +3222,59 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     coinBadge.scheduleIdleHide();
   }
 
-  function showPopError(index: number) {
-    if (popErrorTimerRef.current !== null) {
-      window.clearTimeout(popErrorTimerRef.current);
+  /** Push marker positions into the shared Bubble Pop renderer (0..1 stage space). */
+  function syncBubblePopLayout() {
+    const api = bubblePopRef.current;
+    const stage = stageRef.current;
+    if (!api || !stage) return;
+    if (!claimedRef.current) {
+      try {
+        api.setBubbles([]);
+      } catch {
+        /* ignore */
+      }
+      return;
     }
-    setPopError((current) => ({ index, token: (current?.token ?? 0) + 1 }));
-    popErrorTimerRef.current = window.setTimeout(() => {
-      popErrorTimerRef.current = null;
-      setPopError((current) => (current?.index === index ? null : current));
-    }, POP_ERROR_MS);
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w < 1 || h < 1) return;
+    const body = sessionSymbolsRef.current;
+    const colors = matchBubbleColorsRef.current;
+    const clicked = clickedBubblesRef.current;
+    const popped = poppedBubblesRef.current;
+    const items: BubblePopItem[] = [];
+    for (let index = 0; index < body.length; index += 1) {
+      // Idle faces only — clicked/popped are gone (mid-pop lingers inside the renderer).
+      if (clicked[index] || popped[index]) continue;
+      if (!revealedPointsRef.current[index]) continue;
+      const typeId = body[index];
+      if (typeId === undefined) continue;
+      const color = colors.get(typeId);
+      if (!color) continue;
+      const marker = bodyMarkerRefs.current[index];
+      if (!marker || marker.style.display === "none") continue;
+      const stageBox = stage.getBoundingClientRect();
+      const box = marker.getBoundingClientRect();
+      const x = (box.left + box.width / 2 - stageBox.left) / w;
+      const y = (box.top + box.height / 2 - stageBox.top) / h;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      items.push({
+        id: index,
+        x: Math.min(1, Math.max(0, x)),
+        y: Math.min(1, Math.max(0, y)),
+        group: bubbleGroupForColor(color),
+      });
+      if (items.length >= 16) break;
+    }
+    try {
+      api.setBubbles(items);
+    } catch {
+      /* invalid layout — skip frame */
+    }
+  }
+
+  function popBubbleVisual(index: number) {
+    bubblePopRef.current?.pop(index);
   }
 
   function playWrongTapSound() {
@@ -3293,7 +3338,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       return;
     }
 
-    // Fresh wrong color: one error on this bubble; the whole mistyped set is gone.
+    // Fresh wrong color: one error pop on the mistapped bubble; rest of the set clears.
+    popBubbleVisual(index);
     const popped = popEntireColorSet(body, poppedBubblesRef.current, typeId);
     poppedBubblesRef.current = popped;
     setPoppedBubbles(popped);
@@ -3317,7 +3363,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     colorSequenceRef.current = cleared;
     setColorSequence(cleared);
 
-    showPopError(index);
     playWrongTapSound();
     comboStreakRef.current = 0;
     tryResolveGameRef.current();
@@ -3356,6 +3401,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       penalizeWrongTap(index, typeId);
       return;
     }
+    // Visual only — game state below is unchanged from the Lottie era.
+    popBubbleVisual(index);
     const clicked = clickedBubblesRef.current.slice();
     clicked[index] = true;
     clickedBubblesRef.current = clicked;
@@ -3519,10 +3566,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   );
   const activePlaylistLabel =
     playlist.find((entry) => entry.id === selectedCardId)?.label ?? uploadLabel;
-  const activeThemeId =
-    playlist.find((entry) => entry.id === selectedCardId)?.theme_id?.trim() ?? "";
-  const activeBubbles = themeBubbles.get(activeThemeId) ?? [];
-  const reducedMotion = prefersReducedMotion();
   const immersive =
     isGameModeUrl() || Boolean(readCardIdFromLocation());
 
@@ -4168,14 +4211,20 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               }}
               onPointerCancel={onPointerUp}
             />
+            <canvas
+              ref={bubblePopCanvasRef}
+              className="bubble-pop-canvas"
+              aria-hidden="true"
+            />
             {hasBodySymbols
               ? sessionSymbols.map((typeId, index) => {
                   const revealed = Boolean(bodyRevealed[index]);
                   const color = revealed ? matchBubbleColors.get(typeId) : undefined;
-                  const bubbleSrc = color ? bubbleSlotSrc(activeBubbles, color) : null;
                   const picked = Boolean(color && clickedBubbles[index]);
                   const finished =
                     color !== undefined && colorSequence.done.includes(typeId);
+                  const bubbleGone =
+                    Boolean(poppedBubbles[index]) || Boolean(clickedBubbles[index]);
                   const markerClass = [
                     "body-symbol-marker",
                     revealed ? "is-revealed" : "",
@@ -4186,49 +4235,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                   ]
                     .filter(Boolean)
                     .join(" ");
-                  const afterSrc = bubbleSlotSrc(activeBubbles, AFTER_CLICK_SLOT);
-                  const popSrc = bubbleSlotSrc(activeBubbles, POP_ERROR_SLOT);
-                  const showPop =
-                    popError?.index === index && Boolean(popSrc) && !reducedMotion;
-                  const bubbleGone = Boolean(poppedBubbles[index]) && !showPop;
-                  const showAfter = Boolean(
-                    clickedBubbles[index] && afterSrc && !reducedMotion && !showPop,
-                  );
-                  const overlaySrc = showPop
-                    ? popSrc
-                    : showAfter
-                      ? afterSrc
-                      : bubbleSrc;
-                  const bubbleFace = overlaySrc ? (
-                    <span className="body-symbol-bubble" aria-hidden="true">
-                      <DotLottieReact
-                        key={
-                          showPop
-                            ? `pop-${index}-${popError?.token}`
-                            : showAfter
-                              ? `after-${index}`
-                              : `bubble-${index}`
-                        }
-                        src={overlaySrc}
-                        autoplay={!reducedMotion}
-                        loop={!showPop && !showAfter && !reducedMotion}
-                        useFrameInterpolation={false}
-                        width={BUBBLE_CANVAS_FALLBACK_PX}
-                        height={BUBBLE_CANVAS_FALLBACK_PX}
-                        dotLottieRefCallback={(player) => {
-                          if (player) bubblePlayersRef.current.set(index, player);
-                          else bubblePlayersRef.current.delete(index);
-                        }}
-                        style={{ width: "100%", height: "100%" }}
-                      />
-                    </span>
-                  ) : (
-                    <span
-                      className="bubble-ring"
-                      data-color={showPop ? "pop" : color}
-                      aria-hidden="true"
-                    />
-                  );
                   return (
                     <div
                       key={`body-symbol-${index}`}
@@ -4255,21 +4261,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                           style={{
                             animationDelay: `${Math.min(index, BUBBLE_POP_STAGGER_MAX_STEPS) * BUBBLE_POP_STAGGER_MS}ms`,
                           }}
-                          disabled={clickedBubbles[index] || poppedBubbles[index]}
-                          aria-disabled={
-                            clickedBubbles[index] || poppedBubbles[index] || undefined
-                          }
                           aria-label={`${color.charAt(0).toUpperCase()}${color.slice(1)} bubble`}
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={() => onBubbleClick(index)}
-                          onAnimationEnd={(event) => {
-                            if (event.target === event.currentTarget) {
-                              bubblePlayersRef.current.get(index)?.resize();
-                            }
-                          }}
-                        >
-                          {bubbleFace}
-                        </button>
+                        />
                       ) : null}
                     </div>
                   );
@@ -4287,7 +4282,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               </div>
             ) : null}
           </div>
-          {/* HUD after the WebGL garment canvas so DotLottie isn't covered by it. */}
+          {/* HUD after the garment / bubble canvases. */}
           {entryReady && introGateActive ? (
             <PhotoReadyGo
               key={readyGoToken}
