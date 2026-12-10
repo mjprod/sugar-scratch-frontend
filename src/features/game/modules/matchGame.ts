@@ -519,6 +519,15 @@ export function unclickColorSet(
   return next;
 }
 
+/** Hide a body symbol once its own bubble is cleared (flight owns the last pop). */
+export function shouldKeepBodySymbolIcon(
+  body: readonly number[],
+  index: number,
+  cleared: readonly boolean[],
+): boolean {
+  return body[index] !== undefined && !cleared[index];
+}
+
 /**
  * Triple sets that can no longer finish because one of their copies popped
  * after a wrong tap. Finished sets are never lost.

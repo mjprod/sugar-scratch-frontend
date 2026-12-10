@@ -314,10 +314,13 @@ export function createPopCoins(
   }
 
   function renderReels(f: number) {
-    const value = popCoinsReelValue(f);
     const current = popCoinsDigits(f);
+    // While running, phase slides between ceil digits; when stopped, sit on a whole.
+    const value = playing ? popCoinsReelValue(f) : current;
     const phase =
-      current <= 100 ? 0 : Math.max(0, Math.min(1, current - value));
+      current <= 100 || !playing
+        ? 0
+        : Math.max(0, Math.min(1, current - value));
     const next = Math.max(100, current - 1);
     countEl.setAttribute("aria-label", String(current));
     reelScale.setAttribute(
@@ -466,6 +469,11 @@ export function createPopCoins(
   function pause() {
     if (destroyed) return;
     stop();
+    // Round up to a whole reel number so pause never sits mid-digit.
+    const whole = popCoinsDigits(settings.progress / 100);
+    const snappedF = whole <= 100 ? 0 : (whole - 100) / 899;
+    settings.progress = snappedF * 100;
+    elapsed = settings.duration * (1 - snappedF);
     draw();
   }
 

@@ -36,6 +36,8 @@ type MatchFlightProps = {
   toY: number;
   /** Stagger when several matches resolve at once. */
   delayMs: number;
+  /** In-place pop/shake before travel. Off for bubble-set complete flights. */
+  anticipate?: boolean;
   onArrive: () => void;
 };
 
@@ -53,6 +55,7 @@ export function MatchFlight({
   toX,
   toY,
   delayMs,
+  anticipate = true,
   onArrive,
 }: MatchFlightProps) {
   const coinRef = useRef<HTMLDivElement>(null);
@@ -124,12 +127,12 @@ export function MatchFlight({
       onArriveRef.current();
     };
 
-    // Sit out the anticipation rather than spinning rAF through it.
+    // Sit out anticipation when enabled; bubble-set flights launch immediately.
     const timer = window.setTimeout(
       () => {
         raf = requestAnimationFrame(frame);
       },
-      delayMs + MATCH_ANTICIPATION_MS,
+      delayMs + (anticipate ? MATCH_ANTICIPATION_MS : 0),
     );
 
     return () => {
@@ -138,20 +141,28 @@ export function MatchFlight({
       // Nothing outlives the flight, however early it was torn down.
       trail?.replaceChildren();
     };
-  }, [fromX, fromY, toX, toY, delayMs]);
+  }, [fromX, fromY, toX, toY, delayMs, anticipate]);
 
   return (
     <>
       <div ref={trailRef} className="match-trail" aria-hidden="true" />
       <div
         ref={coinRef}
-        className="flying-coin is-match-fly"
+        className={[
+          "flying-coin",
+          "is-match-fly",
+          anticipate ? "" : "is-set-fly",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         style={
           {
             "--coin-from-x": `${fromX}px`,
             "--coin-from-y": `${fromY}px`,
             "--match-anticipate-ms": `${MATCH_ANTICIPATION_MS}ms`,
-            "--match-sequence-ms": `${MATCH_SEQUENCE_MS}ms`,
+            "--match-sequence-ms": `${
+              anticipate ? MATCH_SEQUENCE_MS : MATCH_TRAVEL_MS
+            }ms`,
             "--match-delay-ms": `${delayMs}ms`,
             "--match-shake-start-ms": `${MATCH_SHAKE_START_MS}ms`,
             "--match-shake-cycle-ms": `${MATCH_SHAKE_CYCLE_MS}ms`,

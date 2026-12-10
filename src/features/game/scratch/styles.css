@@ -2577,6 +2577,32 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   text-shadow: 0 2px 0 rgb(0 0 0 / 0.45);
 }
 
+/* Lab `?debug=1`: Restart without the win/lose overlay. */
+.photo-scratch-debug-restart {
+  position: absolute;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  width: min(280px, calc(100% - 48px));
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+/* Completed color-set symbols parked under the pause control. */
+.photo-set-parked {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 37;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+}
+
 /* Fever wisps — bottom 50%; stack: bg (0) → wisps (1) → woman (2). */
 .photo-scratch-stage .fever-wisps-canvas {
   position: absolute !important;
@@ -2642,6 +2668,21 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   .photo-bubble-collect-timer.is-hue-animating {
     /* 8 × 0.15s steps of +50deg → full loop */
     animation: fever-hue-shift 1.2s linear infinite;
+  }
+
+  /* Fever bubbles: pulse filter saturation 100% → 200% → 100%. */
+  .photo-scratch-stage .bubble-pop-canvas.is-fever-sat {
+    animation: fever-bubble-sat 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes fever-bubble-sat {
+  0%,
+  100% {
+    filter: saturate(1);
+  }
+  50% {
+    filter: saturate(2);
   }
 }
 
@@ -2783,6 +2824,22 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   animation-duration: var(--match-anticipate-ms);
   animation-delay: var(--match-delay-ms);
   animation-timing-function: cubic-bezier(0.22, 0.9, 0.28, 1);
+}
+
+/* Bubble-set complete: skip anticipation, sit on the mesh until travel takes over. */
+.flying-coin.is-match-fly.is-set-fly {
+  animation: none;
+  transform: translate(var(--coin-from-x), var(--coin-from-y))
+    translate(-50%, -50%);
+  opacity: 1;
+}
+
+.flying-coin.is-match-fly.is-set-fly .flying-coin-spin {
+  animation: none;
+}
+
+.flying-coin.is-match-fly.is-set-fly .flying-coin-face {
+  animation: none;
 }
 
 /* Virtual camera / rig — orbits so layered planes parallax. Spans both phases,
@@ -4028,6 +4085,103 @@ dd {
   width: 44px;
   height: 44px;
   pointer-events: none;
+}
+
+/* Scratch hunt: white dot lands first, then the icon bounces in. */
+@keyframes photo-symbol-dot-in {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes photo-symbol-dot-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes photo-symbol-bounce-in {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  75% {
+    transform: scale(0.88);
+  }
+  90% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.photo-scratch-stage .body-symbol-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.45);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.12),
+    0 1px 3px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-dot {
+    animation:
+      photo-symbol-dot-in 180ms cubic-bezier(0.34, 1.2, 0.5, 1) both,
+      photo-symbol-dot-out 140ms ease-in 160ms forwards;
+  }
+
+  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-icon {
+    animation: photo-symbol-bounce-in 420ms cubic-bezier(0.34, 1.2, 0.5, 1)
+      both;
+  }
+
+  .photo-scratch-stage
+    .body-symbol-marker.is-revealed
+    .body-symbol-icon.is-delayed {
+    animation: photo-symbol-bounce-in 420ms cubic-bezier(0.34, 1.2, 0.5, 1)
+      160ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-dot {
+    animation: none;
+    opacity: 0;
+  }
+
+  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-icon,
+  .photo-scratch-stage
+    .body-symbol-marker.is-revealed
+    .body-symbol-icon.is-delayed {
+    animation: none;
+  }
 }
 
 /* On-stage coaching — body-symbol hunt, then color-set taps. */

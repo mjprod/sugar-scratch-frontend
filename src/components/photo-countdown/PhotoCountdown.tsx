@@ -4,6 +4,7 @@ import {
   POP_COINS_DURATION_S,
   POP_COINS_FROM,
   POP_COINS_TO,
+  type PopCoinsApi,
 } from "./popCoins";
 import "./PhotoCountdown.css";
 
@@ -18,6 +19,8 @@ export type PhotoCountdownProps = {
   duration?: number;
   /** When false, mounts idle until remount. Default true. */
   autoplay?: boolean;
+  /** Freeze the reel on the current frame (e.g. all color sets cleared). */
+  paused?: boolean;
   /** Unused — PopCoins runs at authored pace. Kept for call-site compat. */
   speed?: number;
   onComplete?: () => void;
@@ -33,13 +36,17 @@ export function PhotoCountdown({
   size = 230,
   duration = POP_COINS_DURATION_S,
   autoplay = true,
+  paused = false,
   onComplete,
   className,
   style,
 }: PhotoCountdownProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const apiRef = useRef<PopCoinsApi | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const finishedRef = useRef(false);
   const [label, setLabel] = useState(`Countdown ${POP_COINS_FROM}`);
 
@@ -52,7 +59,7 @@ export function PhotoCountdown({
     let fallbackTimer = 0;
 
     const finish = () => {
-      if (finishedRef.current) return;
+      if (finishedRef.current || pausedRef.current) return;
       finishedRef.current = true;
       setLabel(`Countdown ${POP_COINS_TO}`);
       onCompleteRef.current?.();
@@ -76,11 +83,13 @@ export function PhotoCountdown({
     window.addEventListener("popcoins:error", finishFromError);
 
     const api = createPopCoins(host, { duration });
+    apiRef.current = api;
 
     if (finishedRef.current) {
       // Setup already emitted error.
     } else if (autoplay) {
       api.start();
+      if (pausedRef.current) api.pause();
     }
 
     return () => {
@@ -89,8 +98,16 @@ export function PhotoCountdown({
       window.removeEventListener("popcoins:error", finishFromError);
       window.clearTimeout(fallbackTimer);
       api.destroy();
+      apiRef.current = null;
     };
   }, [autoplay, duration]);
+
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api || api.destroyed) return;
+    if (paused) api.pause();
+    else api.resume();
+  }, [paused]);
 
   return (
     <div

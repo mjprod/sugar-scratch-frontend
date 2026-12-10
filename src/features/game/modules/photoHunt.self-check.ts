@@ -15,6 +15,7 @@ import {
   photoHuntSymbolCount,
   popEntireColorSet,
   prizeForMatches,
+  shouldKeepBodySymbolIcon,
   tripleBubbleColors,
   unclickColorSet,
 } from "./matchGame";
@@ -124,6 +125,17 @@ for (let i = 0; i < 40; i += 1) {
   assert(!clicked[0] && !clicked[1], "interrupted color taps clear");
   const cleared = clearInProgressSequence(sequence);
   assert(cleared.typeId === null && cleared.step === 0, "sequence restarts after a miss");
+}
+
+{
+  const body = [7, 1, 7, 1, 7, 1];
+  const none = [false, false, false, false, false, false];
+  assert(shouldKeepBodySymbolIcon(body, 0, none), "untouched keeps icon");
+  const afterFirst = [true, false, false, false, false, false];
+  assert(!shouldKeepBodySymbolIcon(body, 0, afterFirst), "popped copy hides");
+  assert(shouldKeepBodySymbolIcon(body, 2, afterFirst), "uncleared sibling stays");
+  const allCleared = [true, false, true, false, true, false];
+  assert(!shouldKeepBodySymbolIcon(body, 4, allCleared), "final pop hides in place too");
 }
 
 assert(prizeForMatches(0) === 0, "0 sets pay 0");

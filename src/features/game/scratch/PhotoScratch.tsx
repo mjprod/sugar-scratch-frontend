@@ -88,6 +88,7 @@ import {
   createFeverWisps,
   type FeverWispsApi,
 } from "../modules/feverWisps";
+import { MatchFlight } from "../modules/MatchFlight";
 import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import {
@@ -102,6 +103,7 @@ import {
   photoHuntSymbolCount,
   popEntireColorSet,
   resolveScratchOutcome,
+  shouldKeepBodySymbolIcon,
   SYMBOL_TYPE_COUNT,
   tripleBubbleColors,
   unclickColorSet,
@@ -1124,6 +1126,22 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     new URLSearchParams(window.location.search).has("debug");
   const [debugTimerFrozen, setDebugTimerFrozen] = useState(false);
   const debugTimerFrozenRef = useRef(false);
+  const [setFlights, setSetFlights] = useState<
+    {
+      id: number;
+      typeId: number;
+      fromX: number;
+      fromY: number;
+      toX: number;
+      toY: number;
+    }[]
+  >([]);
+  /** Completed-set symbols parked under the pause control after flight. */
+  const [parkedSetSymbols, setParkedSetSymbols] = useState<
+    { id: number; typeId: number; x: number; y: number }[]
+  >([]);
+  const setFlightIdRef = useRef(0);
+  const parkedCountRef = useRef(0);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
   );
@@ -1438,6 +1456,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       poppedBubblesRef.current,
       sequence.done,
     );
+    // All sets already resolved — don't forfeit / re-resolve on a late tick.
+    if (colors.size > 0 && sequence.done.length + lost.size >= colors.size) {
+      return;
+    }
     let popped = poppedBubblesRef.current.slice();
     for (const typeId of colors.keys()) {
       if (sequence.done.includes(typeId) || lost.has(typeId)) continue;
@@ -1626,6 +1648,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
     debugTimerFrozenRef.current = false;
     setDebugTimerFrozen(false);
+    setSetFlights([]);
+    setParkedSetSymbols([]);
+    parkedCountRef.current = 0;
     setBubbleCollectTimer(null);
     setScorePops([]);
     clearFireModeState();
@@ -2782,6 +2807,17 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   tryResolveGameRef.current = tryResolveGame;
 
   function enterCardResult() {
+    // Lab `?debug=1`: no win/lose overlay, but still offer Restart game.
+    if (photoDebugEnabled) {
+      clearGameResultTimer();
+      gameResultPendingRef.current = null;
+      clearFireRushHideTimer();
+      setFireRushToken(null);
+      setCardFlowState("showing-result");
+      cardFlowStateRef.current = "showing-result";
+      return;
+    }
+
     const finishedId = selectedCardId;
     if (!finishedId) {
       resetScratches();
@@ -3454,10 +3490,58 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     playRightTapSound();
     spawnBubbleScorePop(index);
     if (completed) {
+      spawnSetCompleteFlight(index, typeId);
       comboStreakRef.current += 1;
       playComboSoundForSet(comboStreakRef.current);
       tryResolveGameRef.current();
     }
+  }
+
+  /** Under the pause control; each next set parks to the right with a clear gap. */
+  function pauseParkPoint(parkIndex: number): { x: number; y: number } {
+    const parkIconPx = 34;
+    const parkGapPx = 12;
+    const step = parkIconPx + parkGapPx;
+    const stage = stageRef.current;
+    if (!stage) return { x: 40 + parkIndex * step, y: 64 };
+    const stageBox = stage.getBoundingClientRect();
+    const pauseBtn = stage.querySelector(".stage-game__pause");
+    let x = 40;
+    let y = 64;
+    if (pauseBtn) {
+      const pauseBox = pauseBtn.getBoundingClientRect();
+      x = pauseBox.left + pauseBox.width / 2 - stageBox.left;
+      y = pauseBox.bottom - stageBox.top + 10;
+    }
+    return { x: x + parkIndex * step, y };
+  }
+
+  /** Last bubble of a color set → arc the symbol up under the pause control. */
+  function spawnSetCompleteFlight(bodyIndex: number, typeId: number) {
+    const stage = stageRef.current;
+    const marker = bodyMarkerRefs.current[bodyIndex];
+    if (!stage || !marker) return;
+    const id = ++setFlightIdRef.current;
+    const park = pauseParkPoint(parkedCountRef.current);
+    parkedCountRef.current += 1;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setParkedSetSymbols((current) => [
+        ...current,
+        { id, typeId, x: park.x, y: park.y },
+      ]);
+      return;
+    }
+    const stageBox = stage.getBoundingClientRect();
+    const fromBox = marker.getBoundingClientRect();
+    const fromX = fromBox.left + fromBox.width / 2 - stageBox.left;
+    const fromY = fromBox.top + fromBox.height / 2 - stageBox.top;
+    setSetFlights((current) => [
+      ...current,
+      { id, typeId, fromX, fromY, toX: park.x, toY: park.y },
+    ]);
   }
 
   /** Combo multiplier for the streak already earned (cap ×4). Streak 0/1 → ×1. */
@@ -3516,31 +3600,27 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   ).size;
   const setsLeft =
     matchBubbleColors.size - colorSequence.done.length - lostSetCount;
-  // Keep mounted after countdown ends (parked at 100); drop on result / unclaim.
+  /** All color sets done or lost — freeze POP COINS where it is. */
+  const allBubbleSetsResolved =
+    matchBubbleColors.size > 0 && setsLeft <= 0;
+  const clearedBubbles = sessionSymbols.map(
+    (_, i) => Boolean(poppedBubbles[i]) || Boolean(clickedBubbles[i]),
+  );
+  // Keep mounted after countdown / sets finish (parked frame). Hide only
+  // during garment scratch (pre-claim) and when leaving the card entirely.
   const showBubbleCollectTimer =
     claimed &&
     matchBubbleColors.size > 0 &&
-    !gameResult &&
-    !matchOutcome &&
-    photoResult == null &&
     handSummaryDiamonds == null &&
     bubbleCollectTimer != null;
 
   // Arm the bubble-collect timer once when bubbles first become tappable.
   useEffect(() => {
-    if (
-      !claimed ||
-      matchBubbleColors.size === 0 ||
-      gameResult ||
-      matchOutcome ||
-      photoResult != null
-    ) {
-      if (!claimed || gameResult || matchOutcome || photoResult != null) {
-        bubbleCollectStartedAtRef.current = 0;
-        lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
-        setBubbleCollectTimer(null);
-        setScorePops([]);
-      }
+    if (!claimed || matchBubbleColors.size === 0) {
+      bubbleCollectStartedAtRef.current = 0;
+      lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
+      setBubbleCollectTimer(null);
+      setScorePops([]);
       if (!claimed) bubbleCollectArmedRef.current = false;
       return;
     }
@@ -3554,14 +3634,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setBubbleCollectTimer((current) => ({
       token: (current?.token ?? 0) + 1,
     }));
-  }, [
-    claimed,
-    matchBubbleColors.size,
-    setsLeft,
-    gameResult,
-    matchOutcome,
-    photoResult,
-  ]);
+  }, [claimed, matchBubbleColors.size, setsLeft]);
 
   const stageCoachPhase = resolveStageCoachPhase({
     active:
@@ -4175,7 +4248,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           {/* Fever ↔ POP COINS share one slot: just above bg, under mid/clothes. */}
           {entryReady &&
           fireRushToken != null &&
-          photoResult == null &&
           !showBubbleCollectTimer ? (
             <PhotoFireRush
               key={fireRushToken}
@@ -4210,6 +4282,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                   from={PHOTO_COUNTDOWN_FROM}
                   to={PHOTO_COUNTDOWN_TO}
                   duration={BUBBLE_COLLECT_TIMER_S}
+                  paused={
+                    allBubbleSetsResolved ||
+                    matchOutcome != null ||
+                    cardFlowState === "showing-result"
+                  }
                   onComplete={expireBubbleCollectTimer}
                 />
               )}
@@ -4266,7 +4343,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             />
             <canvas
               ref={bubblePopCanvasRef}
-              className="bubble-pop-canvas"
+              className={[
+                "bubble-pop-canvas",
+                fireModeEarned ? "is-fever-sat" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               aria-hidden="true"
             />
             {hasBodySymbols
@@ -4278,6 +4360,13 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     color !== undefined && colorSequence.done.includes(typeId);
                   const bubbleGone =
                     Boolean(poppedBubbles[index]) || Boolean(clickedBubbles[index]);
+                  const keepSymbolIcon =
+                    !color ||
+                    shouldKeepBodySymbolIcon(
+                      sessionSymbols,
+                      index,
+                      clearedBubbles,
+                    );
                   const markerClass = [
                     "body-symbol-marker",
                     revealed ? "is-revealed" : "",
@@ -4297,8 +4386,18 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                       className={markerClass}
                       style={{ display: "none" }}
                     >
-                      {revealed ? (
-                        <span className="body-symbol-icon">
+                      {revealed && !claimed ? (
+                        <span className="body-symbol-dot" aria-hidden="true" />
+                      ) : null}
+                      {revealed && keepSymbolIcon ? (
+                        <span
+                          className={[
+                            "body-symbol-icon",
+                            !claimed ? "is-delayed" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                        >
                           <GameSymbolIcon
                             typeId={typeId}
                             size={BODY_SYMBOL_ICON_PX}
@@ -4335,6 +4434,49 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               </div>
             ) : null}
           </div>
+          {setFlights.map((flight) => (
+            <MatchFlight
+              key={flight.id}
+              typeId={flight.typeId}
+              fromX={flight.fromX}
+              fromY={flight.fromY}
+              toX={flight.toX}
+              toY={flight.toY}
+              delayMs={0}
+              anticipate={false}
+              onArrive={() => {
+                setSetFlights((current) =>
+                  current.filter((entry) => entry.id !== flight.id),
+                );
+                setParkedSetSymbols((current) => [
+                  ...current,
+                  {
+                    id: flight.id,
+                    typeId: flight.typeId,
+                    x: flight.toX,
+                    y: flight.toY,
+                  },
+                ]);
+              }}
+            />
+          ))}
+          {parkedSetSymbols.map((parked) => (
+            <div
+              key={`parked-set-${parked.id}`}
+              className="photo-set-parked"
+              style={{
+                transform: `translate(${parked.x}px, ${parked.y}px) translate(-50%, -50%)`,
+              }}
+              aria-hidden="true"
+            >
+              <GameSymbolIcon
+                typeId={parked.typeId}
+                size={34}
+                pixelScale={1.2}
+                paused
+              />
+            </div>
+          ))}
           {/* HUD after the garment / bubble canvases. */}
           {entryReady && introGateActive ? (
             <PhotoReadyGo
@@ -4371,9 +4513,33 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               >
                 Stop timer
               </button>
+              <button
+                type="button"
+                className="photo-scratch-debug__btn"
+                disabled={
+                  !entryReady ||
+                  introGateActive ||
+                  photoResult != null ||
+                  autoScratch.enabled
+                }
+                onClick={() => beginFinishAutoScratch()}
+              >
+                Auto scratch
+              </button>
             </div>
           ) : null}
-          {photoResult && photoOutcome === "diamond" ? (
+          {photoDebugEnabled && cardFlowState === "showing-result" ? (
+            <div className="photo-scratch-debug-restart" role="group">
+              <button
+                type="button"
+                className="no-match__skip no-match__restart"
+                onClick={() => advanceAfterResult()}
+              >
+                Restart game
+              </button>
+            </div>
+          ) : null}
+          {!photoDebugEnabled && photoResult && photoOutcome === "diamond" ? (
             <PhotoDiamondReveal
               key={photoResult.resultId}
               diamonds={photoResult.diamonds}
@@ -4382,14 +4548,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               onComplete={advanceAfterResult}
             />
           ) : null}
-          {photoResult && photoOutcome === "no-match" ? (
+          {!photoDebugEnabled && photoResult && photoOutcome === "no-match" ? (
             <NoMatchOutcome
               key={photoResult.resultId}
               awaitRestart={loopFromIntro}
               onComplete={advanceAfterResult}
             />
           ) : null}
-          {handSummaryDiamonds != null ? (
+          {!photoDebugEnabled && handSummaryDiamonds != null ? (
             <PhotoHandSummary
               diamondTotal={handSummaryDiamonds}
               onCollect={leavePhotoScratchAfterHand}
