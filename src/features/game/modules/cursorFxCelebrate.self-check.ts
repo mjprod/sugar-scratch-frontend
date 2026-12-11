@@ -15,6 +15,8 @@ import {
   CURSOR_FX_MOBILE_BURST_SIZE_MUL,
   CURSOR_FX_FALL_GRAVITY,
   CURSOR_FX_FALL_VELOCITY,
+  CURSOR_FX_RISE_GRAVITY,
+  CURSOR_FX_RISE_VELOCITY,
   CURSOR_FX_MILESTONE,
   cursorFxSpawnVelocity,
   progressMilestoneIndex,
@@ -109,16 +111,22 @@ assert(celebrateParticleBoost(5) >= 5, "boost does not shrink");
 assert(celebrateParticleBoost(5) <= 12, "desktop boost hard-capped");
 assert(celebrateParticleBoost(1, true) <= 2, "coarse boost stays minimal");
 
-assert(CURSOR_FX_EMIT_MODE === "fall", "product emit is fall (not fireworks)");
+assert(CURSOR_FX_EMIT_MODE === "rise", "product emit floats to the coin dock");
 assert(CURSOR_FX_FALL_GRAVITY > 0.1, "fall gravity stronger than old fountain");
+assert(CURSOR_FX_RISE_GRAVITY < -0.1, "rise gravity pulls toward the top dock");
 assert(CURSOR_FX_FALL_VELOCITY.min > 0, "fall speed positive");
 assert(
   CURSOR_FX_FALL_VELOCITY.max >= CURSOR_FX_FALL_VELOCITY.min,
   "fall velocity range ordered",
 );
+assert(
+  CURSOR_FX_RISE_VELOCITY.min === CURSOR_FX_FALL_VELOCITY.min,
+  "rise shares fall speed envelope",
+);
 
 {
   let fallDown = 0;
+  let riseUp = 0;
   let fountainUp = 0;
   for (let i = 0; i < 40; i += 1) {
     const fall = cursorFxSpawnVelocity("fall", CURSOR_FX_FALL_VELOCITY, () =>
@@ -126,6 +134,11 @@ assert(
     );
     assert(fall.vy > 0, `fall spawn #${i} must go down`);
     fallDown += fall.vy;
+    const rise = cursorFxSpawnVelocity("rise", CURSOR_FX_RISE_VELOCITY, () =>
+      (i % 10) / 10,
+    );
+    assert(rise.vy < 0, `rise spawn #${i} must go up`);
+    riseUp += rise.vy;
     const fountain = cursorFxSpawnVelocity(
       "fountain",
       { min: 0.5, max: 1.5 },
@@ -135,6 +148,7 @@ assert(
     fountainUp += fountain.vy;
   }
   assert(fallDown > 0, "fall sample accumulates downward speed");
+  assert(riseUp < 0, "rise sample accumulates upward speed");
   assert(fountainUp <= 0, "fountain sample never goes down initially");
 }
 
@@ -170,7 +184,7 @@ console.log(
     {
       ok: true,
       policy:
-        "celebrate ~1.1s desktop / ~2.4s coarse each 10% with an upward pop that grows per milestone; trail coins fall like foil flakes; reduced-motion off",
+        "celebrate ~1.1s desktop / ~2.4s coarse each 10% with an upward pop that grows per milestone; trail coins rise to the top coin dock; reduced-motion off",
     },
     null,
     2,

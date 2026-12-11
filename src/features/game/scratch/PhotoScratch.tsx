@@ -185,9 +185,9 @@ import {
   celebrateDurationMs,
   celebrateParticleBoost,
   CURSOR_FX_EMIT_MODE,
-  CURSOR_FX_FALL_GRAVITY,
-  CURSOR_FX_FALL_VELOCITY,
   CURSOR_FX_MOBILE_BURST_SIZE_MUL,
+  CURSOR_FX_RISE_GRAVITY,
+  CURSOR_FX_RISE_VELOCITY,
   resolveCursorFxDeviceProfile,
 } from "../modules/cursorFxCelebrate";
 import {
@@ -4070,8 +4070,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     )
                   : PHOTO_CURSOR_FX.particleCount
               }
-              gravity={CURSOR_FX_FALL_GRAVITY}
-              initialVelocity={CURSOR_FX_FALL_VELOCITY}
+              gravity={CURSOR_FX_RISE_GRAVITY}
+              initialVelocity={CURSOR_FX_RISE_VELOCITY}
               emitMode={CURSOR_FX_EMIT_MODE}
               spawnEnabled={shouldSpawnFairyDust({
                 playWindow: cursorFxPlayWindow,

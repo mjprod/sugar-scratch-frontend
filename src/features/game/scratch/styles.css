@@ -337,27 +337,6 @@ html[data-bar-plate-outline="1"] .symbol-bar::after {
   backdrop-filter: none !important;
 }
 
-/* Docked bar inside top-chrome center cell: flow layout, not absolute.
-   Center cell is already sized to exactly 6 slots — fill it, don't grow. */
-.stage-game__top-chrome-center .symbol-bar:not(.is-phase-center):not(.is-phase-showcase),
-.stage-game__top-chrome-center .top-symbol-bar.is-phase-docked {
-  --bar-icon-gap: var(--game-top-bar-gap, 3px);
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  right: auto !important;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  margin-inline: 0;
-  transform: none !important;
-  animation: none !important;
-  gap: var(--bar-icon-gap);
-  padding: var(--game-top-bar-pad-y, 7px) var(--game-top-bar-pad-x, 8px);
-  overflow: hidden;
-}
-
 /* Fallback if a docked bar is still stage-absolute (non-chrome hosts). */
 .symbol-bar:not(.is-phase-center):not(.is-phase-showcase) {
   --bar-side-clear: calc(12px + 40px + clamp(3px, 1.1cqw, 6px));

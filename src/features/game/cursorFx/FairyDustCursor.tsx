@@ -36,8 +36,9 @@ interface FairyDustCursorProps {
     max: number;
   };
   /**
-   * `fall` = coins drop like symbols-foil flakes (product default).
-   * `fountain` = legacy upward fireworks burst.
+   * `rise` = float toward the top coin dock (product default).
+   * `fall` = drop like foil flakes.
+   * `fountain` = legacy left/right spray.
    */
   emitMode?: CursorFxEmitMode;
   /** When false, pointer-move spawning is disabled; bursts can still emit particles. */
@@ -418,6 +419,10 @@ function FairyDustCursorImpl({
         particle.x += particle.vx;
         particle.y += particle.vy;
         particle.vy += g;
+        // Rise mode: soft home toward the top-center coin dock.
+        if (g < 0) {
+          particle.vx += (width * 0.5 - particle.x) * 0.002;
+        }
 
         if (
           particle.x < -cullPad ||

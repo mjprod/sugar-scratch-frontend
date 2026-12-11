@@ -4,8 +4,8 @@
  * coin trail follows fresh scratching for the celebrate window. Rubbing over
  * already-scratched fabric never spawns coins.
  *
- * Trail emit mode: coins fall down (like TopSymbolBar foil flakes before the
- * hunt). Milestone bursts pop up and out first, then gravity drops them.
+ * Trail emit mode: coins float up toward the top coin dock. Milestone bursts
+ * still pop upward; negative gravity keeps everything rising into the HUD.
  */
 
 export const CURSOR_FX_MILESTONE = 0.1;
@@ -14,14 +14,19 @@ export const CURSOR_FX_CELEBRATE_MS = 1100;
 /** Longer arm on phones — finger often stays down past the 10% beat. */
 export const CURSOR_FX_CELEBRATE_MS_COARSE = 2400;
 
-/** Product default — match symbols-foil flake fall, not a fountain. */
-export type CursorFxEmitMode = "fountain" | "fall";
-export const CURSOR_FX_EMIT_MODE: CursorFxEmitMode = "fall";
+/** Product default — float toward the top coin dock. */
+export type CursorFxEmitMode = "fountain" | "fall" | "rise";
+export const CURSOR_FX_EMIT_MODE: CursorFxEmitMode = "rise";
 
 /** Per-frame velocity range for fall-mode coin trail (FairyDust units). */
 export const CURSOR_FX_FALL_VELOCITY = { min: 1.1, max: 2.6 };
 /** Stronger pull so fall reads like foil flakes, not a soft drift. */
 export const CURSOR_FX_FALL_GRAVITY = 0.22;
+
+/** Rise trail — same speed envelope as fall, aimed at the top coin dock. */
+export const CURSOR_FX_RISE_VELOCITY = CURSOR_FX_FALL_VELOCITY;
+/** Negative gravity: accelerate upward into the HUD coin bar. */
+export const CURSOR_FX_RISE_GRAVITY = -0.18;
 
 /**
  * Desktop draws coins at this fraction of the saved particle size. The desktop
@@ -193,8 +198,10 @@ export function cursorFxBurstVelocity(
 }
 
 /**
- * Initial particle velocity. `fall` mirrors TopSymbolBar foil flakes:
- * small side scatter + always-positive (downward) vy; gravity finishes the arc.
+ * Initial particle velocity.
+ * - `fall`: foil flakes — side scatter + downward vy.
+ * - `rise`: toward the top coin dock — side scatter + upward vy.
+ * - `fountain`: left/right spray with upward bias.
  */
 export function cursorFxSpawnVelocity(
   mode: CursorFxEmitMode,
@@ -203,11 +210,12 @@ export function cursorFxSpawnVelocity(
 ): { vx: number; vy: number } {
   const span = Math.max(0, velocity.max - velocity.min);
   const speed = velocity.min + random() * span;
-  if (mode === "fall") {
+  if (mode === "fall" || mode === "rise") {
     const angle = (random() - 0.5) * Math.PI * 0.9;
+    const down = speed * (0.85 + random() * 0.55);
     return {
       vx: Math.sin(angle) * speed * 0.45,
-      vy: speed * (0.85 + random() * 0.55),
+      vy: mode === "rise" ? -down : down,
     };
   }
   return {

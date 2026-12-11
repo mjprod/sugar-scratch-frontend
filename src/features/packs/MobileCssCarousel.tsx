@@ -1854,46 +1854,20 @@ export function MobileCssCarousel({
           <div className="mobile-css-carousel__glass-dock swiper-no-swiping">
             <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
               <div className="mobile-css-carousel__glass-plate-cta">
-                <span
-                  className={[
-                    "mobile-css-carousel__unlock-callout",
-                    viewCssTone === "purple"
-                      ? "is-purple"
-                      : viewCssTone === "gold"
-                        ? "is-gold"
-                        : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  aria-hidden="true"
-                >
-                  Unlocks Theme
-                  <br />
-                  Free Play
-                </span>
                 <CtaButton
                   forceCss
                   cssTone={viewCssTone}
                   fillParent
                   type="button"
-                  label={
-                    <>
-                      <span className="mobile-css-carousel__glass-plate-play-mult">
-                        PLAY 6x
-                      </span>
-                      <span className="mobile-css-carousel__glass-plate-price">
-                        <span className="mobile-css-carousel__glass-plate-price-coin">
-                          {viewCssTone === "purple" ? (
-                            <DiamondLottie size={10} animated aria-hidden />
-                          ) : (
-                            <CoinLottie size={16} aria-hidden />
-                          )}
-                        </span>
-                        <span className="mobile-css-carousel__glass-plate-price-digits">
-                          {viewCssTone === "purple" ? "25" : "60K"}
-                        </span>
-                      </span>
-                    </>
+                  label="Play Now"
+                  leadingIcon={
+                    viewCssTone === "purple" ? (
+                      <DiamondLottie size={13} animated eager aria-hidden />
+                    ) : (
+                      /* eager: skip still WebP — it fills the box and reads huge
+                         vs the padded Diamond Coin Lottie. */
+                      <CoinLottie size={18} eager aria-hidden />
+                    )
                   }
                   costAmount={null}
                   labelColor={
@@ -1910,9 +1884,7 @@ export function MobileCssCarousel({
                   strokeWidth={1}
                   cornerRadius={16}
                   className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
-                  aria-label={
-                    viewCssTone === "purple" ? "Play 6x, 25" : "Play 6x, 60K"
-                  }
+                  aria-label="Play Now"
                   onClick={(event) => {
                     event.stopPropagation();
                     const active = items[activeIndex];
@@ -1922,56 +1894,6 @@ export function MobileCssCarousel({
                   }}
                 />
               </div>
-              <CtaButton
-                forceCss
-                cssTone={viewCssTone}
-                fillParent
-                type="button"
-                label={
-                  <>
-                    <span className="mobile-css-carousel__glass-plate-play-mult">
-                      PLAY 1x
-                    </span>
-                    <span className="mobile-css-carousel__glass-plate-price">
-                      <span className="mobile-css-carousel__glass-plate-price-coin">
-                        {viewCssTone === "purple" ? (
-                          <DiamondLottie size={10} animated aria-hidden />
-                        ) : (
-                          <CoinLottie size={16} aria-hidden />
-                        )}
-                      </span>
-                      <span className="mobile-css-carousel__glass-plate-price-digits">
-                        {viewCssTone === "purple" ? "5" : "10K"}
-                      </span>
-                    </span>
-                  </>
-                }
-                costAmount={null}
-                labelColor={
-                  viewCssTone === "purple"
-                    ? "#f0e4ff"
-                    : viewCssTone === "gold"
-                      ? "#fff4d6"
-                      : viewCssTone === "red"
-                        ? "#ffe8e4"
-                        : viewCssTone === "default"
-                          ? "#ffe0e8"
-                          : "#f0f0f0"
-                }
-                strokeWidth={1}
-                cornerRadius={16}
-                className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
-                aria-label={
-                  viewCssTone === "purple" ? "Play 1x, 5" : "Play 1x, 10K"
-                }
-                onClick={(event) => {
-                  event.stopPropagation();
-                  const active = items[activeIndex];
-                  if (!active) return;
-                  if (slideCta === "view") onViewRef.current?.(active);
-                  else onSelect?.(active);
-                }}
-              />
             </div>
           </div>
         ) : null}

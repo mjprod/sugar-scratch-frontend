@@ -63,8 +63,8 @@ import {
   crossedProgressMilestones,
   CURSOR_FX_EMIT_MODE,
   CURSOR_FX_MOBILE_BURST_SIZE_MUL,
-  CURSOR_FX_FALL_GRAVITY,
-  CURSOR_FX_FALL_VELOCITY,
+  CURSOR_FX_RISE_GRAVITY,
+  CURSOR_FX_RISE_VELOCITY,
   resolveCursorFxDeviceProfile,
 } from "../modules/cursorFxCelebrate";
 import {
@@ -1114,13 +1114,13 @@ const CURSOR_FX_DEFAULTS: CursorFxSettings = {
   fairyDust: CURSOR_FX_DEVICE.fairyDust,
   particleSize: CURSOR_FX_DEVICE.particleSize,
   particleCount: CURSOR_FX_DEVICE.particleCount,
-  // Fall like symbols-foil flakes (not a fireworks fountain).
-  gravity: CURSOR_FX_FALL_GRAVITY,
+  // Float up toward the top coin dock (negative gravity).
+  gravity: CURSOR_FX_RISE_GRAVITY,
   // Kept for the settings slider; coins no longer fade with this value.
   fadeSpeed: 0.96,
 };
 
-const CURSOR_FX_INITIAL_VELOCITY = CURSOR_FX_FALL_VELOCITY;
+const CURSOR_FX_INITIAL_VELOCITY = CURSOR_FX_RISE_VELOCITY;
 /** Skip diamond-coin spawn on keyed-out / empty pixels. */
 const CURSOR_FX_MESH_ALPHA_MIN = 0.12;
 
@@ -1149,11 +1149,17 @@ function loadCursorFxSettings(): CursorFxSettings {
         1,
         12,
       ),
-      gravity: clampValue(
-        Number(parsed.gravity) || CURSOR_FX_DEFAULTS.gravity,
-        0,
-        0.4,
-      ),
+      gravity: (() => {
+        const rawG = Number(parsed.gravity);
+        // Old builds stored positive fall gravity. Any downward setting
+        // becomes rise so coins float to the top dock.
+        const g = !Number.isFinite(rawG)
+          ? CURSOR_FX_DEFAULTS.gravity
+          : rawG > 0
+            ? CURSOR_FX_RISE_GRAVITY
+            : rawG;
+        return clampValue(g, -0.4, 0.4);
+      })(),
       fadeSpeed: clampValue(
         Number(parsed.fadeSpeed) || CURSOR_FX_DEFAULTS.fadeSpeed,
         0.9,
@@ -5989,7 +5995,7 @@ export function ScratchPrototype({
         <input
           disabled={!cursorFx.fairyDust}
           max={0.4}
-          min={0}
+          min={-0.4}
           onChange={(event) =>
             updateCursorFx({ gravity: Number(event.currentTarget.value) })
           }
@@ -6161,7 +6167,7 @@ export function ScratchPrototype({
                   : undefined
               }
               particleCount={cursorFxSpawnCount}
-              gravity={cursorFx.gravity}
+              gravity={CURSOR_FX_RISE_GRAVITY}
               fadeSpeed={cursorFx.fadeSpeed}
               initialVelocity={CURSOR_FX_INITIAL_VELOCITY}
               emitMode={CURSOR_FX_EMIT_MODE}
@@ -6290,7 +6296,7 @@ export function ScratchPrototype({
                 ) : null}
               </div>
               <div className="stage-game__top-chrome-center">
-                {/* Same WebGL coin bar as photo — fills the pause ↔ AutoScratch gap. */}
+                {/* Coin bar only — match dock lives on TopSymbolBar (left rail). */}
                 <div className="stage-game__top-coin-badge">
                   <StageCoinCount
                     popNonce={coinPopNonce}
@@ -6298,43 +6304,6 @@ export function ScratchPrototype({
                     awardFloat="below"
                   />
                 </div>
-                {!useBodySymbols &&
-                !skipToPlay &&
-                matchStartUnlocked &&
-                !(motionStageDebug && debugStageArmed) ? (
-                  /* Legacy foil path: always 6 top slots (never body 12). */
-                  <div
-                    className={`symbol-bar${
-                      revealedSymbols >= TOP_SYMBOL_COUNT
-                        ? " is-symbols-complete"
-                        : ""
-                    }${claimed ? " is-fully-revealed" : ""}`}
-                    aria-label="Game symbols"
-                  >
-                    {topSymbols
-                      .slice(0, TOP_SYMBOL_COUNT)
-                      .map((typeId, index) => (
-                        <div
-                          key={index}
-                          ref={(el) => {
-                            symbolSlotRefs.current[index] = el;
-                          }}
-                          className={`symbol-slot${
-                            litSymbolSlots[index] ? " is-revealed" : ""
-                          }`}
-                          title={
-                            litSymbolSlots[index]
-                              ? SYMBOL_TYPES[typeId]?.label
-                              : undefined
-                          }
-                        >
-                          {litSymbolSlots[index] ? (
-                            <GameSymbolIcon typeId={typeId} pixelScale={1.2} />
-                          ) : null}
-                        </div>
-                      ))}
-                  </div>
-                ) : null}
               </div>
               <div className="stage-game__top-chrome-side is-end">
                 <button

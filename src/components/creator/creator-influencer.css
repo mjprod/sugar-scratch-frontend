@@ -606,21 +606,19 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__poster-art {
   pointer-events: none;
 }
 
-/* Glass plate above sticker — dual CTA row (1.4fr · 2fr). */
+/* Glass plate above sticker — single Play Now CTA. */
 body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate {
   position: absolute;
   bottom: 0;
   z-index: 2;
   display: grid;
-  /* Wide slot first — Play 6x, then Play 1x. */
-  grid-template-columns: 1.3fr 1fr;
+  grid-template-columns: 1fr;
   width: 96%;
   height: 4.5625rem;
   margin: 0% 0% 2% 2%;
   padding: var(--space-2);
   box-sizing: border-box;
   align-items: stretch;
-  column-gap: var(--space-2);
   overflow: visible;
   border-radius: 1rem; /* squircle plate */
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -740,29 +738,19 @@ body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
   .mcp-photo-play-cta-css {
-  font-size: 0.8125rem;
+  /* One step above caption (was 0.75–0.8125rem). */
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
-/* Compact dual gold CTAs. */
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__glass-plate
   > .mobile-css-carousel__glass-plate-cta:first-child
   .mcp-photo-play-cta-css {
-  font-size: 0.75rem;
+  font-size: var(--text-body);
   gap: var(--space-1);
   padding-inline: 0.35rem;
-}
-
-body[data-theme="v8"]
-  .cpv2-profile-coverflow
-  .mobile-css-carousel__glass-plate
-  > .mcp-photo-play-cta-css-wrap:last-child
-  .mcp-photo-play-cta-css {
-  font-size: 0.75rem;
-  gap: var(--space-1);
-  padding-inline: 0.45rem;
 }
 
 body[data-theme="v8"]

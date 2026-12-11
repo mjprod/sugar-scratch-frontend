@@ -1,0 +1,11 @@
+/* Host for createMeshGlow — clips the layer to the parent's radius. */
+.mesh-glow-host {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.mesh-glow-host > :not(.mesh-glow__layer):not(.mesh-glow__fallback) {
+  position: relative;
+  z-index: 1;
+}

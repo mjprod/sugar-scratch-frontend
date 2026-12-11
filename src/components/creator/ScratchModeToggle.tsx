@@ -6,6 +6,7 @@ import {
 } from "react";
 import { ChevronLeft } from "lucide-react";
 import "@/components/creator/mcp-photo-play-cta-css.css";
+import { MeshGlowHost } from "@/components/mesh-glow";
 import {
   clampScratchMarbleX,
   scratchModeFromMarbleX,
@@ -243,6 +244,10 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           onClick={() => selectMode("video")}
           onKeyDown={onRadioKeyDown}
         >
+          {/* One WebGL context — only under the active option. */}
+          {value === "video" ? (
+            <MeshGlowHost className="scratch-mode-toggle__mesh" />
+          ) : null}
           <img
             className="scratch-mode-toggle__logo"
             src="/svg/logoVideoScratch.svg"
@@ -291,6 +296,9 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           onClick={() => selectMode("turbo")}
           onKeyDown={onRadioKeyDown}
         >
+          {value === "turbo" ? (
+            <MeshGlowHost className="scratch-mode-toggle__mesh" />
+          ) : null}
           <img
             className="scratch-mode-toggle__logo"
             src="/svg/logoPhotoScratch.svg"
