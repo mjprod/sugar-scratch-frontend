@@ -772,7 +772,7 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   }
 }
 
-/* Match-6 top bar: starts mid-screen (scratchable), docks to top after reveal. */
+/* Match-6 top bar: starts mid-screen (scratchable), docks left under pause. */
 .top-symbol-bar {
   gap: 8px;
   padding: 10px 14px;
@@ -970,28 +970,29 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
 }
 
 .top-symbol-bar.is-phase-docked {
-  /* Stage-absolute dock: same 6-slot width as the chrome center spacer so
-     pause/mute gutters stay put while this bar flies mid → top.
-     Override .symbol-bar left/right/margin so centering is left:50% only. */
-  --top-bar-dock-top: var(
-    --game-top-hud,
-    calc(max(12px, env(safe-area-inset-top, 0px)) + 1.5dvh)
+  /* Left rail under pause: column stack (icons stay upright after the fly tip). */
+  --top-bar-dock-top: calc(
+    var(--game-top-hud, calc(max(12px, env(safe-area-inset-top, 0px)) + 1.5dvh)) +
+      var(--game-hud-btn, 48px) + 8px
   );
+  --top-bar-dock-left: var(--game-hud-edge, 24px);
   position: absolute !important;
   top: var(--top-bar-dock-top) !important;
-  left: 50% !important;
+  left: var(--top-bar-dock-left) !important;
   right: auto !important;
   box-sizing: border-box;
-  width: var(--game-top-bar-width, fit-content) !important;
-  max-width: min(
-    var(--game-top-bar-width, 100%),
-    calc(
-      100% - (2 * var(--game-hud-edge, 24px)) - (2 * var(--game-hud-btn, 48px)) -
-        (2 * var(--game-dock-clear, 4px))
-    )
-  ) !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: fit-content !important;
+  max-width: none !important;
+  height: auto !important;
   margin: 0 !important;
-  transform: translateX(-50%) translateY(0) scale(1);
+  /* Identity transforms so later animations don't create a stacking jump. */
+  translate: 0;
+  rotate: 0deg;
+  scale: 1;
+  transform: none;
   gap: var(--game-top-bar-gap, 3px);
   padding: var(--game-top-bar-pad-y, 7px) var(--game-top-bar-pad-x, 8px);
   pointer-events: none;
@@ -1034,6 +1035,97 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   syntax: "<time>";
   inherits: true;
   initial-value: 0s;
+}
+
+@property --dock-spin-stagger {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 0s;
+}
+
+/* Pre-tip: icons spin to −90° (world-upright after the bar tips CW). */
+@keyframes top-bar-dock-symbol-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-90deg);
+  }
+}
+
+/* Showcase reverse: icons unspin −90° → 0° after the bar untips. */
+@keyframes top-bar-dock-symbol-unspin {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.top-symbol-bar.is-dock-symbol-spin .top-symbol-slot,
+.top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  animation-fill-mode: both;
+  animation-delay: var(--dock-spin-stagger);
+}
+
+.top-symbol-bar.is-dock-symbol-spin .top-symbol-slot {
+  animation-name: top-bar-dock-symbol-spin;
+}
+
+.top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot {
+  animation-name: top-bar-dock-symbol-unspin;
+}
+
+@supports (animation-delay: calc(sibling-index() * 0.1s)) {
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot {
+    --dock-spin-stagger: calc((sibling-index() - 1) * 40ms);
+  }
+  /* Reverse stagger: right → left (true reverse of dock pre-spin). */
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot {
+    --dock-spin-stagger: calc((sibling-count() - sibling-index()) * 40ms);
+  }
+}
+
+@supports not (animation-delay: calc(sibling-index() * 0.1s)) {
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(1) {
+    --dock-spin-stagger: 0ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(2) {
+    --dock-spin-stagger: 40ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(3) {
+    --dock-spin-stagger: 80ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(4) {
+    --dock-spin-stagger: 120ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(5) {
+    --dock-spin-stagger: 160ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(6) {
+    --dock-spin-stagger: 200ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(6) {
+    --dock-spin-stagger: 0ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(5) {
+    --dock-spin-stagger: 40ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(4) {
+    --dock-spin-stagger: 80ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(3) {
+    --dock-spin-stagger: 120ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(2) {
+    --dock-spin-stagger: 160ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(1) {
+    --dock-spin-stagger: 200ms;
+  }
 }
 
 /* Dormant cascade starts when is-dormant lands (after FLIP), so short stagger.
@@ -1185,44 +1277,30 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   }
 }
 
-/* End-of-card: fly dock → center and pulse the finds. */
+/* End-of-card: settled after reverse-dock rAF (untip → unspin → scale in). */
 .top-symbol-bar.is-phase-showcase {
   top: 50%;
-  transform: translateY(-50%) scale(1.04);
+  left: 50%;
+  right: auto;
+  flex-direction: row;
+  translate: -50% -50%;
+  rotate: 0deg;
+  scale: 1.04;
+  transform: none;
   pointer-events: none;
   cursor: default;
   transition: none;
   z-index: 9;
   /* Beat game-over / stage filters — symbols must stay crisp. */
   filter: none !important;
-  animation: top-bar-showcase-fly 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
   box-shadow:
     0 18px 48px oklch(0 0 0 / 0.55),
+    0 0 0 1px oklch(0.898 0.124 88.45 / 0.55),
     0 0 52px oklch(0.865 0.116 75.55 / 0.35);
   border: 0 !important;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-
-@keyframes top-bar-showcase-fly {
-  0% {
-    top: max(12px, env(safe-area-inset-top));
-    transform: translateY(0) scale(0.94);
-    box-shadow:
-      0 8px 24px oklch(0 0 0 / 0.35),
-      0 0 0 1px oklch(1 0 0 / 0.12);
-  }
-  55% {
-    transform: translateY(-54%) scale(1.08);
-  }
-  100% {
-    top: 50%;
-    transform: translateY(-50%) scale(1.04);
-    box-shadow:
-      0 18px 48px oklch(0 0 0 / 0.55),
-      0 0 0 1px oklch(0.898 0.124 88.45 / 0.55),
-      0 0 52px oklch(0.865 0.116 75.55 / 0.35);
-  }
 }
 
 .top-symbol-bar.is-phase-showcase .top-symbol-slot.is-dormant {
@@ -1246,15 +1324,17 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   animation: none;
 }
 
+/* Pulse after reverse-dock entrance (~1200ms — keep in sync with
+   SHOWCASE_REVERSE_ENTRANCE_MS in TopSymbolBar.tsx). */
 .top-symbol-bar.is-phase-showcase
   .top-symbol-slot.is-matched.is-pulsing
   .game-symbol-lottie {
-  animation: top-bar-slot-found-pulse 700ms ease-in-out 720ms infinite;
+  animation: top-bar-slot-found-pulse 700ms ease-in-out 1200ms infinite;
 }
 
 @supports (animation-delay: calc(sibling-index() * 0.1s)) {
   .top-symbol-bar.is-phase-showcase .top-symbol-slot.is-matched.is-pulsing {
-    --pulse-stagger: calc(720ms + (sibling-index() - 1) * 60ms);
+    --pulse-stagger: calc(1200ms + (sibling-index() - 1) * 60ms);
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing
@@ -1267,32 +1347,32 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(1)
     .game-symbol-lottie {
-    animation-delay: 720ms;
+    animation-delay: 1200ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(2)
     .game-symbol-lottie {
-    animation-delay: 780ms;
+    animation-delay: 1260ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(3)
     .game-symbol-lottie {
-    animation-delay: 840ms;
+    animation-delay: 1320ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(4)
     .game-symbol-lottie {
-    animation-delay: 900ms;
+    animation-delay: 1380ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(5)
     .game-symbol-lottie {
-    animation-delay: 960ms;
+    animation-delay: 1440ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(6)
     .game-symbol-lottie {
-    animation-delay: 1020ms;
+    animation-delay: 1500ms;
   }
 }
 
@@ -2605,7 +2685,7 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
 }
 
-/* `?debug=1` — force fever / freeze POP COINS for bubble testing. */
+/* `?debug=1` / video-card-lab — photo fever tools + motion stage stepper. */
 .photo-scratch-debug {
   position: absolute;
   right: max(10px, env(safe-area-inset-right, 0px));
@@ -2629,6 +2709,15 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  text-align: left;
+}
+
+.photo-scratch-debug__btn[aria-pressed="true"] {
+  border-color: rgb(255 255 255 / 0.85);
+  background: rgb(255 255 255 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
 }
 
 .photo-scratch-debug__btn:disabled {
@@ -2638,6 +2727,11 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 
 .photo-scratch-debug__btn:not(:disabled):active {
   transform: scale(0.97);
+}
+
+.photo-scratch-debug__btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .photo-debug-timer-stopped {

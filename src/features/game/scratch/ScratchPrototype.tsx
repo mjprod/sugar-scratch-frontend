@@ -346,8 +346,10 @@ function VideoTimelineSlider({
 // can't be driven from the dev tooling here.
 function DebugHud() {
   const [lines, setLines] = useState<string[]>(["debug: starting…"]);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
+    if (dismissed) return;
     let frames = 0;
     let rafId = 0;
     // Per-video: how many distinct currentTime values we saw (= delivered video
@@ -511,10 +513,16 @@ function DebugHud() {
       window.clearInterval(intervalId);
       delete (window as Window & { __scratchPerf?: unknown }).__scratchPerf;
     };
-  }, []);
+  }, [dismissed]);
+
+  if (dismissed) return null;
 
   return (
-    <div
+    <button
+      type="button"
+      aria-label="Hide performance debug"
+      title="Click to hide"
+      onClick={() => setDismissed(true)}
       style={{
         position: "absolute",
         top: 6,
@@ -526,12 +534,14 @@ function DebugHud() {
         font: "11px/1.35 ui-monospace, Menlo, monospace",
         whiteSpace: "pre",
         borderRadius: 6,
-        pointerEvents: "none",
+        border: 0,
+        textAlign: "left",
+        cursor: "pointer",
         maxWidth: "92%",
       }}
     >
       {lines.join("\n")}
-    </div>
+    </button>
   );
 }
 
@@ -1422,16 +1432,24 @@ function buildAutoScratchPath(mesh: TrackedMesh | null): Vec2[] {
   return sparse;
 }
 
+/** `?debug=1` / video-card-lab: jump the top-bar beat sequence. */
+const MOTION_STAGE_DEBUG: { phase: TopBarPhase; label: string }[] = [
+  { phase: "center", label: "1 · Reveal symbols" },
+  { phase: "docked", label: "2 · Dock left" },
+  { phase: "showcase", label: "3 · Showcase" },
+];
+
 export function ScratchPrototype({
   skipToPlay = false,
   loopFromIntro = false,
   requireEntryTap = false,
+  stageDebug = false,
   onLeave,
   onFinish,
 }: {
   /**
    * Lab/sandbox: skip intro video + foil bar scratch + countdown.
-   * Open already in hunt play with the symbol bar docked at the top.
+   * Open already in hunt play with the symbol bar docked on the left rail.
    */
   skipToPlay?: boolean;
   /** Audio lab: after a card finishes, replay it from the theme intro. */
@@ -1442,6 +1460,8 @@ export function ScratchPrototype({
    * black until the first scratch.
    */
   requireEntryTap?: boolean;
+  /** Show Prev/Next-style stage buttons (video-card-lab / `?debug=1`). */
+  stageDebug?: boolean;
   /** When set, pause control is rendered in the top chrome left gutter. */
   onLeave?: () => void;
   /** Single-card play: called instead of returning to collection. */
@@ -1794,11 +1814,22 @@ export function ScratchPrototype({
   );
   const matchOutcomeRef = useRef<MatchGameOutcome | null>(null);
   const [topSymbols, setTopSymbols] = useState(buildTopSymbols);
-  const [dockHidden, setDockHidden] = useState(false);
+  // Kept for TopSymbolBar onDockHiddenChange; dock no longer drives chrome.
+  const [, setDockHidden] = useState(false);
   const [topBarPhase, setTopBarPhase] = useState<TopBarPhase>(() =>
     skipToPlay ? "docked" : "center",
   );
   const [topBarRound, setTopBarRound] = useState(0);
+  const motionStageDebug =
+    stageDebug ||
+    (typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("debug"));
+  /** Stage debug: force foil cleared so dock/showcase can be jumped to. */
+  const [debugForceRevealed, setDebugForceRevealed] = useState(
+    () => skipToPlay,
+  );
+  /** Stage debug: pad stays mounted after the first stage jump. */
+  const [debugStageArmed, setDebugStageArmed] = useState(false);
   /** Locks body scratch / video from dock through countdown end. */
   const [introGateActive, setIntroGateActive] = useState(false);
   const [showIntroCountdown, setShowIntroCountdown] = useState(false);
@@ -2735,6 +2766,7 @@ export function ScratchPrototype({
       // Lab stays in docked hunt UI across card resets.
       setTopBarPhase("docked");
       topBarPhaseRef.current = "docked";
+      setDebugForceRevealed(true);
       setIntroGateActive(false);
       introGateActiveRef.current = false;
       setShowIntroCountdown(false);
@@ -2744,6 +2776,7 @@ export function ScratchPrototype({
     } else {
       setTopBarPhase("center");
       topBarPhaseRef.current = "center";
+      setDebugForceRevealed(false);
       // Card-load effect runs after armHandStartIntro in the same commit. Don't
       // wipe a hand-start 3-2-1 that was just armed (or the over-intro flag stays
       // set and the post-dock countdown is skipped forever).
@@ -2773,9 +2806,70 @@ export function ScratchPrototype({
     }, dockMs);
   }
 
+  /** Lab/`?debug=1`: snap (or replay) center → docked → showcase without hunting. */
+  function goMotionDebugStage(target: TopBarPhase) {
+    clearIntroDockTimer();
+    clearGameResultTimer();
+    if (gameResultLeaveTimerRef.current !== null) {
+      window.clearTimeout(gameResultLeaveTimerRef.current);
+      gameResultLeaveTimerRef.current = null;
+    }
+    resetGameOutcome();
+    setMotionResult(null);
+    clearPendingMotionResult();
+    setPackRevealFailed(false);
+    packRevealBlockedRef.current = false;
+
+    // Unlock the pad the way a finished intro would — bar won't mount otherwise.
+    setDebugStageArmed(true);
+    setEntryReady(true);
+    entryReadyRef.current = true;
+    handStartIntroDoneRef.current = true;
+    handCountdownDoneRef.current = true;
+    handStartCountdownOverIntroRef.current = false;
+    setHandStartIntroResolved(true);
+    setHandStartCountdownPending(false);
+    setIntroGateActive(false);
+    introGateActiveRef.current = false;
+    setShowIntroCountdown(false);
+    showIntroCountdownRef.current = false;
+    setGameVideosReady(true);
+    dismissThemeIntro({ immediate: true });
+    requestAnimationFrame(() => kickGameVideos());
+
+    if (target === "center") {
+      setDebugForceRevealed(false);
+      setTopBarPhase("center");
+      topBarPhaseRef.current = "center";
+      setTopBarRound((n) => n + 1);
+      return;
+    }
+
+    setDebugForceRevealed(true);
+    if (target === "docked") {
+      // Replay the climb: land on center for a frame, then dock.
+      if (topBarPhaseRef.current !== "center") {
+        setTopBarPhase("center");
+        topBarPhaseRef.current = "center";
+        requestAnimationFrame(() => {
+          setTopBarPhase("docked");
+          topBarPhaseRef.current = "docked";
+        });
+        return;
+      }
+      setTopBarPhase("docked");
+      topBarPhaseRef.current = "docked";
+      return;
+    }
+
+    setTopBarPhase("showcase");
+    topBarPhaseRef.current = "showcase";
+  }
+
   function onTopBarAllRevealed() {
     setTopBarPhase("docked");
     topBarPhaseRef.current = "docked";
+    setDebugForceRevealed(true);
     // Lab: land docked with icons locked in; no countdown gate.
     if (skipToPlay) {
       setIntroGateActive(false);
@@ -4482,11 +4576,15 @@ export function ScratchPrototype({
     topBarPhase === "docked" && (skipToPlay || matchStartUnlocked);
   // Center foil / docked icon revealer — same window as TopSymbolBar. Cards-left
   // must not paint over theme intro video; it enters with this pad.
+  // Stage debug mounts the pad even when the card mesh has no body symbol
+  // points (juliana_1 currently has none → useBodySymbols stays false).
   const iconRevealerShown =
-    (useBodySymbols || skipToPlay) &&
-    (topChromeBarReady ||
-      (matchStartUnlocked && topBarPhase !== "docked") ||
-      (skipToPlay && topBarPhase === "center"));
+    motionStageDebug && debugStageArmed
+      ? true
+      : (useBodySymbols || skipToPlay) &&
+        (topChromeBarReady ||
+          (matchStartUnlocked && topBarPhase !== "docked") ||
+          (skipToPlay && topBarPhase === "center"));
   const symbolsHuntComplete =
     useBodySymbols && revealedSymbols >= SYMBOL_SLOT_COUNT;
   const huntPhase = resolveHuntPhase({
@@ -6029,13 +6127,18 @@ export function ScratchPrototype({
           className={`stage${gameResult ? " is-game-over" : ""}${
             clearStageForResult ? " is-result-clear" : ""
           }${topBarPhase === "showcase" ? " is-showcase-phase" : ""}${
-            useBodySymbols &&
+            (useBodySymbols || (motionStageDebug && debugStageArmed)) &&
             matchStartUnlocked &&
             topBarPhase === "center" &&
             !introGateActive
               ? " is-bar-phase"
               : ""
-          }${useBodySymbols && introGateActive ? " is-countdown-phase" : ""}${
+          }${
+            (useBodySymbols || (motionStageDebug && debugStageArmed)) &&
+            introGateActive
+              ? " is-countdown-phase"
+              : ""
+          }${
             introCover ? " is-intro-video-phase" : ""
           }${introLeaving ? " is-intro-revealing" : ""}${
             finalePhase === "charge" ? " is-finale-charge" : ""
@@ -6095,6 +6198,26 @@ export function ScratchPrototype({
           {typeof window !== "undefined" &&
           new URLSearchParams(window.location.search).has("debug") ? (
             <DebugHud />
+          ) : null}
+          {motionStageDebug ? (
+            <div
+              className="photo-scratch-debug"
+              role="toolbar"
+              aria-label="Motion card stages"
+              aria-orientation="vertical"
+            >
+              {MOTION_STAGE_DEBUG.map(({ phase, label }) => (
+                <button
+                  key={phase}
+                  type="button"
+                  className="photo-scratch-debug__btn"
+                  aria-pressed={topBarPhase === phase}
+                  onClick={() => goMotionDebugStage(phase)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           ) : null}
           {!entryReady ? (
             <div
@@ -6167,51 +6290,18 @@ export function ScratchPrototype({
                 ) : null}
               </div>
               <div className="stage-game__top-chrome-center">
-                {iconRevealerShown &&
-                dockHidden &&
-                (skipToPlay || hasPlayableCard) &&
-                !motionResult ? (
-                  <button
-                    type="button"
-                    className={[
-                      "stage-game__auto-scratch",
-                      autoScratch.enabled ? "is-active" : "",
-                      symbolsHuntComplete ? "is-symbols-complete" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    disabled={autoScratchLocked}
-                    aria-label={
-                      autoScratchLocked
-                        ? "Auto scratch unlocks when play starts"
-                        : autoScratch.enabled
-                          ? "Auto scratch running"
-                          : "Enable auto scratch"
-                    }
-                    aria-pressed={autoScratch.enabled}
-                    onClick={() =>
-                      updateAutoScratch({ enabled: !autoScratch.enabled })
-                    }
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 18.45 16.95"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M9.28,9.47c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5ZM7.57,8.19c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0s.2.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM12.27,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM7.14,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM8.08,5.29c-.13,0-.26-.05-.35-.15l-.51-.51c-.2-.19-.2-.51,0-.71s.51-.2.71,0l.51.51c.2.19.2.51,0,.71-.1.1-.23.15-.35.15ZM10.47,5.29c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0,.19.2.19.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM9.28,4.35c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5Z" />
-                      <rect x="13.27" y="5.83" width="1.5" height="9.79" transform="translate(-3.48 13.06) rotate(-45)" />
-                      <path d="M9.21,13.38c-.19,0-.38-.07-.53-.22L3.1,7.59c-.29-.29-.29-.77,0-1.06s.77-.29,1.06,0l5.57,5.57c.29.29.29.77,0,1.06-.15.15-.34.22-.53.22Z" />
-                      <rect x="8.53" y="5.48" width="2.09" height="1.5" transform="translate(7.21 -4.95) rotate(45)" />
-                      <path d="M6.26,13.51c-.16,0-.32-.06-.44-.18l-2.78-2.78c-.24-.24-.24-.64,0-.88s.64-.24.88,0l2.78,2.78c.24.24.24.64,0,.88-.12.12-.28.18-.44.18Z" />
-                      <path d="M4.25,13.75c-.1,0-.19-.04-.27-.11l-.91-.91c-.15-.15-.15-.38,0-.53s.38-.15.53,0l.91.91c.15.15.15.38,0,.53-.07.07-.17.11-.27.11Z" />
-                      <path d="M13.3,12.13v1.17c0,.61-.49,1.1-1.1,1.1H3.2c-.61,0-1.1-.49-1.1-1.1V3.3c0-.61.49-1.1,1.1-1.1h9c.61,0,1.1.49,1.1,1.1v4.58l1.8,1.8V3.3c0-1.6-1.3-2.9-2.9-2.9H3.2C1.6.4.3,1.7.3,3.3v10c0,1.6,1.3,2.9,2.9,2.9h9c1.4,0,2.58-1,2.84-2.33l-1.74-1.74Z" />
-                    </svg>
-                    <span className="stage-game__auto-scratch-label">AutoScratch</span>
-                  </button>
-                ) : null}
-                {!useBodySymbols && !skipToPlay && matchStartUnlocked ? (
+                {/* Same WebGL coin bar as photo — fills the pause ↔ AutoScratch gap. */}
+                <div className="stage-game__top-coin-badge">
+                  <StageCoinCount
+                    popNonce={coinPopNonce}
+                    awardAmount={coinAwardFlash}
+                    awardFloat="below"
+                  />
+                </div>
+                {!useBodySymbols &&
+                !skipToPlay &&
+                matchStartUnlocked &&
+                !(motionStageDebug && debugStageArmed) ? (
                   /* Legacy foil path: always 6 top slots (never body 12). */
                   <div
                     className={`symbol-bar${
@@ -6323,7 +6413,7 @@ export function ScratchPrototype({
             </div>
           </div>
           {/* One TopSymbolBar for the whole match sequence:
-              center (scratch foil) → docked (fly to top) → showcase. */}
+              center (scratch foil) → docked (left rail) → showcase. */}
           {iconRevealerShown ? (
             <TopSymbolBar
               symbols={topSymbols}
@@ -6334,7 +6424,7 @@ export function ScratchPrototype({
               matchInFlight={flyingCoins.length > 0}
               shakeDelayMs={shakeDelayMs}
               slotElsOutRef={topBarSlotElsRef}
-              forceRevealed={skipToPlay}
+              forceRevealed={skipToPlay || debugForceRevealed}
               onAllRevealed={onTopBarAllRevealed}
               onScratchStart={() => {
                 // First foil stroke: reverse-animate cards-left away for this card.
@@ -6377,7 +6467,7 @@ export function ScratchPrototype({
                     Free play · no rewards
                   </span>
                 ) : null}
-                {topBarPhase === "docked" ? (
+                {topBarPhase === "docked" && handCurrency === "diamonds" ? (
                   <div
                     key={coinBadgeEnterKey}
                     className={[
@@ -6390,20 +6480,13 @@ export function ScratchPrototype({
                       .join(" ")}
                     onAnimationEnd={onCoinBadgeLeaveEnd}
                   >
-                    {handCurrency === "diamonds" ? (
-                      <div
-                        className="stage-game__coin-count"
-                        aria-label={`${formatBalance(diamonds)} diamonds`}
-                      >
-                        <DiamondLottie size={22} aria-hidden />
-                        <span className="tabular-nums">{formatBalance(diamonds)}</span>
-                      </div>
-                    ) : (
-                      <StageCoinCount
-                        popNonce={coinPopNonce}
-                        awardAmount={coinAwardFlash}
-                      />
-                    )}
+                    <div
+                      className="stage-game__coin-count"
+                      aria-label={`${formatBalance(diamonds)} diamonds`}
+                    >
+                      <DiamondLottie size={22} aria-hidden />
+                      <span className="tabular-nums">{formatBalance(diamonds)}</span>
+                    </div>
                   </div>
                 ) : null}
               </div>

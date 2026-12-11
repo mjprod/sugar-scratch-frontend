@@ -54,6 +54,7 @@ export function VideoCardLabPage() {
         <ScratchPrototype
           key={`${model}-${card}`}
           loopFromIntro
+          stageDebug
           onLeave={() => navigate(Paths.home)}
         />
         <StageSoundsDebug />

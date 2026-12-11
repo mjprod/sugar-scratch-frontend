@@ -15,6 +15,7 @@ import { lottieRenderConfig } from "@/utils/lottieRender";
 import { GameSymbolIcon } from "./GameSymbolIcon";
 import { resolveFoilCanvasPixelRatio } from "./foilCanvasPixelRatio";
 import {
+  easeOutCubic,
   MATCH_SHAKE_CYCLE_MS,
   MATCH_SHAKE_CYCLES,
   MATCH_SHAKE_START_MS,
@@ -43,12 +44,30 @@ const PEEL_LOTTIE_CYCLE_MS = PEEL_LOTTIE_DURATION_MS + PEEL_LOTTIE_PAUSE_MS;
 const CLEAR_CELEBRATE_MS = 420;
 /** Start the "Scratch" text this far before the dock climb so it leads the bar. */
 const SCRATCH_TEXT_LEAD_MS = 180;
-/** Center → top climb duration (rAF pixel tween, includes anticipation). */
-const DOCK_FLY_MS = 280;
-/** Peak CSS blur during dock climb (px) — light motion-blur read. */
+/** Center → left-rail dock: horizontal move (rAF, anticipation + smoothstep). */
+const DOCK_FLY_MS = 320;
+/** Hold horizontal under pause before the tip — lets the land read. */
+const DOCK_SETTLE_HOLD_MS = 220;
+/** Icons spin to their post-tip upright angle before the bar tips. */
+const DOCK_SYMBOL_PRE_ROTATE_MS = 180;
+/** Per-slot delay via sibling-index() (left → right). */
+const DOCK_SYMBOL_PRE_ROTATE_STAGGER_MS = 40;
+/** Wind-up opposite the tip before rotating (anticipation). */
+const DOCK_SETTLE_ANTICIPATE_MS = 140;
+/** Opposite-tip lean during anticipation (CCW). */
+const DOCK_SETTLE_ANTICIPATE_DEG = -10;
+/** After land: tip into vertical (ease-out cubic, same family as match flights). */
+const DOCK_SETTLE_ROTATE_MS = 280;
+/** Peak CSS blur during the move (px) — light motion-blur read. */
 const DOCK_FLY_BLUR_PX = 14;
+/** Peak CSS blur during the tip rotate (px). */
+const DOCK_SETTLE_BLUR_PX = 7;
 /** Fallback shrink if --game-top-bar-width cannot be measured. */
 const DOCK_FLY_SCALE_END = 0.84;
+/** Settle tip onto the left rail (CW around top-left). */
+const DOCK_SETTLE_ROTATE_DEG = 90;
+/** Gap between pause button bottom and the horizontal land / vertical dock top. */
+const DOCK_BELOW_PAUSE_GAP_PX = 8;
 
 function dockedBarWidth(from: HTMLElement): number {
   const host = from.closest(".stage");
@@ -59,6 +78,37 @@ function dockedBarWidth(from: HTMLElement): number {
   const width = probe.getBoundingClientRect().width;
   probe.remove();
   return width;
+}
+
+/**
+ * Stage-local dock anchor: left edge of the pause control, just under it.
+ * Falls back to --game-hud-* when pause isn't mounted (lab / no onLeave).
+ */
+function dockTargetStagePoint(el: HTMLElement): { x: number; y: number } {
+  const stage = el.closest(".stage");
+  if (!(stage instanceof HTMLElement)) return { x: 24, y: 72 };
+  const stageRect = stage.getBoundingClientRect();
+  const pause =
+    stage.querySelector(".stage-game__pause") ??
+    stage.querySelector(".stage-game__top-chrome-side.is-start");
+  if (pause instanceof HTMLElement) {
+    const r = pause.getBoundingClientRect();
+    if (r.width > 4 && r.height > 4) {
+      return {
+        x: r.left - stageRect.left,
+        y: r.bottom - stageRect.top + DOCK_BELOW_PAUSE_GAP_PX,
+      };
+    }
+  }
+  const host = el.closest(".stage-game") ?? document.documentElement;
+  const cs = getComputedStyle(host as Element);
+  const edge = parseFloat(cs.getPropertyValue("--game-hud-edge")) || 24;
+  const btn = parseFloat(cs.getPropertyValue("--game-hud-btn")) || 48;
+  const topHud = parseFloat(cs.getPropertyValue("--game-top-hud")) || 20;
+  return {
+    x: edge,
+    y: topHud + btn + DOCK_BELOW_PAUSE_GAP_PX,
+  };
 }
 /** Last dormant cascade delay (200ms) + 520ms fade, then a beat before hide. */
 
@@ -125,8 +175,15 @@ function rgbBytesToOklch(r: number, g: number, b: number) {
 
 export type TopBarPhase = "center" | "docked" | "showcase";
 
-/** Fly back to center + pulse matched finds before advancing. */
+/** Reverse-dock entrance + pulse matched finds before advancing. */
 export const TOP_BAR_SHOWCASE_MS = 4000;
+/** Untip + unspin + hold + fly — pulse CSS must wait for this. */
+export const SHOWCASE_REVERSE_ENTRANCE_MS =
+  DOCK_SETTLE_ROTATE_MS +
+  DOCK_SYMBOL_PRE_ROTATE_MS +
+  DOCK_SYMBOL_PRE_ROTATE_STAGGER_MS * (TOP_SYMBOL_COUNT - 1) +
+  DOCK_SETTLE_HOLD_MS +
+  DOCK_FLY_MS;
 
 type TopSymbolBarProps = {
   symbols: number[];
@@ -451,8 +508,8 @@ export function TopSymbolBar({
   /** Only mount the flake canvas once scratching starts — never during idle/load. */
   const [flakesActive, setFlakesActive] = useState(false);
   /**
-   * Dock fly: keep center layout; WAAPI pure-px translateY+scale (opacity 1);
-   * settle docked only after WAAPI finishes.
+   * Dock fly: keep center/horizontal layout through move + settle rotate;
+   * column docked CSS applies only after both beats finish.
    */
   const [dockExiting, setDockExiting] = useState(false);
   /** One-shot "Scratch" text, started just before the dock climb. */
@@ -465,6 +522,7 @@ export function TopSymbolBar({
   /** Bumps so a cancelled/stale rAF fly can't clear a newer one. */
   const dockFlyGenRef = useRef(0);
   const dockRafRef = useRef<number | null>(null);
+  const dockHoldTimerRef = useRef<number | null>(null);
 
   function clearDockInlineStyles(el: HTMLElement | null) {
     if (!el) return;
@@ -474,9 +532,20 @@ export function TopSymbolBar({
     el.style.marginLeft = "";
     el.style.marginRight = "";
     el.style.transform = "";
+    el.style.transformOrigin = "";
     el.style.opacity = "";
     el.style.filter = "";
     el.style.willChange = "";
+    clearDockSlotRotates(el);
+  }
+
+  function clearDockSlotRotates(bar: HTMLElement | null) {
+    if (!bar) return;
+    bar.classList.remove("is-dock-symbol-spin", "is-dock-symbol-unspin");
+    for (const slot of bar.querySelectorAll<HTMLElement>(".top-symbol-slot")) {
+      slot.style.transform = "";
+      slot.style.animation = "";
+    }
   }
 
   function cancelDockAnim() {
@@ -485,29 +554,11 @@ export function TopSymbolBar({
       cancelAnimationFrame(dockRafRef.current);
       dockRafRef.current = null;
     }
-    clearDockInlineStyles(barRef.current);
-  }
-
-  /** Docked chrome top Y in viewport coordinates. */
-  function dockTargetViewportY(el: HTMLElement): number {
-    const stage = el.closest(".stage");
-    const stageTop =
-      stage instanceof HTMLElement ? stage.getBoundingClientRect().top : 0;
-    const approx =
-      Math.max(12, 0) +
-      (typeof window !== "undefined" ? window.innerHeight * 0.015 : 8);
-    try {
-      const host = el.closest(".stage-game") ?? document.documentElement;
-      const raw = getComputedStyle(host as Element)
-        .getPropertyValue("--game-top-hud")
-        .trim();
-      if (raw.endsWith("px")) {
-        return stageTop + (parseFloat(raw) || approx);
-      }
-    } catch {
-      /* use approx */
+    if (dockHoldTimerRef.current != null) {
+      window.clearTimeout(dockHoldTimerRef.current);
+      dockHoldTimerRef.current = null;
     }
-    return stageTop + approx;
+    clearDockInlineStyles(barRef.current);
   }
 
   const slots = symbols.slice(0, TOP_SYMBOL_COUNT);
@@ -738,10 +789,17 @@ export function TopSymbolBar({
           : DOCK_FLY_SCALE_END;
 
       const stage = el.closest(".stage");
-      const stageTop =
-        stage instanceof HTMLElement ? stage.getBoundingClientRect().top : 0;
-      const startTopPx = origin.top - stageTop;
-      const dy = dockTargetViewportY(el) - origin.top;
+      const stageRect =
+        stage instanceof HTMLElement ? stage.getBoundingClientRect() : null;
+      const stageLeft = stageRect?.left ?? 0;
+      const stageTop = stageRect?.top ?? 0;
+      // Fly from foil centre; land with the bar's left edge on the pause column.
+      const startX = origin.left - stageLeft + origin.width / 2;
+      const startY = origin.top - stageTop;
+      const target = dockTargetStagePoint(el);
+      const landCenterX = target.x + (origin.width * scaleEnd) / 2;
+      const dx = landCenterX - startX;
+      const dy = target.y - startY;
       // Hold prevPhaseRef at "center" for visualPhase until finish.
       const gen = ++dockFlyGenRef.current;
       const durationMs = DOCK_FLY_MS;
@@ -752,53 +810,48 @@ export function TopSymbolBar({
 
       setDockExiting(true);
       if (!quietDecorativeLottie) {
-        const stage = node.closest(".stage");
-        if (stage instanceof HTMLElement) setStageEl(stage);
+        const stageHost = node.closest(".stage");
+        if (stageHost instanceof HTMLElement) setStageEl(stageHost);
         setScratchTextPlay(true);
       }
 
-      node.style.top = `${startTopPx}px`;
-      node.style.left = "50%";
+      // Beat 1 — stay horizontal: move up/left into place under pause.
+      node.style.top = `${startY}px`;
+      node.style.left = `${startX}px`;
       node.style.right = "auto";
       node.style.marginLeft = "0";
       node.style.marginRight = "0";
       node.style.willChange = "transform, filter";
       node.style.opacity = "1";
       node.style.filter = "blur(0px)";
-      node.style.transform = "translateX(-50%) translateY(0px) scale(1)";
+      node.style.transformOrigin = "50% 50%";
+      node.style.transform = "translate(-50%, 0) rotate(0deg) scale(1)";
       node.dataset.dockFly = "1";
+      node.dataset.dockFlyDx = String(Math.round(dx));
       node.dataset.dockFlyDy = String(Math.round(dy));
       node.dataset.dockFlyDur = String(durationMs);
 
-      const finishFly = () => {
+      const finishSettle = () => {
         if (dockFlyGenRef.current !== gen) return;
         if (dockRafRef.current != null) {
           cancelAnimationFrame(dockRafRef.current);
           dockRafRef.current = null;
         }
         delete node.dataset.dockFly;
+        delete node.dataset.dockFlyDx;
         delete node.dataset.dockFlyDy;
         delete node.dataset.dockFlyDur;
         delete node.dataset.dockFlyT;
         delete node.dataset.dockFlyElapsed;
 
-        // Handoff without flash:
-        // 1) Pin the bar at the docked rest pose with inline styles still on.
-        // 2) flip visualPhase → docked (is-phase-docked) in the same turn.
-        // 3) ONLY THEN drop fly styles. Clearing while still is-phase-center
-        //    painted the bar back at mid-screen for one frame (the flash).
-        const stage = node.closest(".stage");
-        const stageTop =
-          stage instanceof HTMLElement
-            ? stage.getBoundingClientRect().top
-            : 0;
-        const dockTopPx = Math.max(0, dockTargetViewportY(node) - stageTop);
-        node.style.top = `${dockTopPx}px`;
-        node.style.left = "50%";
+        // Pin left-edge under pause; column CSS owns the vertical layout.
+        node.style.top = `${Math.max(0, target.y)}px`;
+        node.style.left = `${target.x}px`;
         node.style.right = "auto";
         node.style.marginLeft = "0";
         node.style.marginRight = "0";
-        node.style.transform = "translateX(-50%) translateY(0) scale(1)";
+        node.style.transformOrigin = "";
+        node.style.transform = "translate(0, 0) scale(1)";
         node.style.opacity = "1";
         node.style.filter = "blur(0px)";
         node.style.willChange = "auto";
@@ -807,57 +860,312 @@ export function TopSymbolBar({
         flushSync(() => {
           setDockExiting(false);
         });
-        // DOM now has is-phase-docked; safe to release fly overrides.
         clearDockInlineStyles(node);
       };
 
-      const tick = (now: number) => {
+      /**
+       * Beat 2 — landed horizontal.
+       * 1) Icons pre-rotate to −90° (CSS sibling-index stagger, left → right).
+       * 2) Bar anticipation lean, then ease-out tip to +90°.
+       * Pivot stays planted (left drift cancelled with translateX(H·sinθ)).
+       */
+      const startSettleRotate = () => {
+        if (dockFlyGenRef.current !== gen) return;
+        node.style.top = `${Math.max(0, target.y)}px`;
+        node.style.left = `${target.x}px`;
+        const barH = Math.max(1, origin.height * scaleEnd);
+        node.style.transformOrigin = "left top";
+        node.style.filter = "blur(0px)";
+
+        const applyRot = (rotDeg: number, scale: number, blurPx: number) => {
+          const shiftX = barH * Math.sin((rotDeg * Math.PI) / 180);
+          node.style.transform = `translate(${shiftX}px, 0) rotate(${rotDeg}deg) scale(${scale})`;
+          node.style.filter = `blur(${blurPx.toFixed(2)}px)`;
+        };
+        applyRot(0, scaleEnd, 0);
+
+        const tipFrom = DOCK_SETTLE_ANTICIPATE_DEG;
+        const tipTo = DOCK_SETTLE_ROTATE_DEG;
+
+        const runTip = () => {
+          const tipT0 = performance.now();
+          const tipTick = (now: number) => {
+            if (dockFlyGenRef.current !== gen) return;
+            const u = Math.min(1, (now - tipT0) / DOCK_SETTLE_ROTATE_MS);
+            const e = easeOutCubic(u);
+            // Peak mid-tip, clear on land — same envelope as the fly climb.
+            const blur = DOCK_SETTLE_BLUR_PX * Math.sin(Math.PI * u);
+            applyRot(tipFrom + (tipTo - tipFrom) * e, scaleEnd, blur);
+            if (u < 1) {
+              dockRafRef.current = requestAnimationFrame(tipTick);
+              return;
+            }
+            finishSettle();
+          };
+          dockRafRef.current = requestAnimationFrame(tipTick);
+        };
+
+        const runDockAnticipate = () => {
+          const antT0 = performance.now();
+          const antTick = (now: number) => {
+            if (dockFlyGenRef.current !== gen) return;
+            const u = Math.min(1, (now - antT0) / DOCK_SETTLE_ANTICIPATE_MS);
+            const e = easeOutCubic(u);
+            const antScale = scaleEnd * (1 - 0.04 * e);
+            // Soft blur into the lean so the tip bloom doesn't hard-cut on.
+            const blur = DOCK_SETTLE_BLUR_PX * 0.28 * e;
+            applyRot(DOCK_SETTLE_ANTICIPATE_DEG * e, antScale, blur);
+            if (u < 1) {
+              dockRafRef.current = requestAnimationFrame(antTick);
+              return;
+            }
+            runTip();
+          };
+          dockRafRef.current = requestAnimationFrame(antTick);
+        };
+
+        // Icons first — CSS stagger via sibling-index(); hold end pose through tip.
+        node.classList.add("is-dock-symbol-spin");
+        const spinTotalMs =
+          DOCK_SYMBOL_PRE_ROTATE_MS +
+          DOCK_SYMBOL_PRE_ROTATE_STAGGER_MS * (TOP_SYMBOL_COUNT - 1);
+        if (dockHoldTimerRef.current != null) {
+          window.clearTimeout(dockHoldTimerRef.current);
+        }
+        dockHoldTimerRef.current = window.setTimeout(() => {
+          dockHoldTimerRef.current = null;
+          if (dockFlyGenRef.current !== gen) return;
+          runDockAnticipate();
+        }, spinTotalMs);
+      };
+
+      const moveTick = (now: number) => {
         if (dockFlyGenRef.current !== gen) return;
 
         const elapsed = now - t0;
         const t = Math.min(1, elapsed / durationMs);
         // 0–22%: anticipation opposite travel (dip + grow).
-        // 22–100%: climb full measured dy with soft ease-in-out.
+        // 22–100%: smoothstep climb/slide — still horizontal, no rotate.
+        let tx: number;
         let ty: number;
         let scale: number;
         let blur: number;
         if (t < 0.22) {
           const u = t / 0.22;
-          // ease-out into the dip
           const e = 1 - (1 - u) * (1 - u);
+          tx = 0;
           ty = 14 * e;
           scale = 1 + 0.08 * e;
           blur = DOCK_FLY_BLUR_PX * 0.25 * u;
         } else {
           const u = (t - 0.22) / 0.78;
-          // smoothstep climb
           const e = u * u * (3 - 2 * u);
+          tx = dx * e;
           ty = 14 + (dy - 14) * e;
           scale = 1.08 + (scaleEnd - 1.08) * e;
-          // blur peaks mid-climb then clears for land
           blur = DOCK_FLY_BLUR_PX * Math.sin(Math.PI * u);
         }
-        node.style.transform = `translateX(-50%) translateY(${ty}px) scale(${scale})`;
+        node.style.transform = `translate(-50%, 0) translate(${tx}px, ${ty}px) rotate(0deg) scale(${scale})`;
         node.style.filter = `blur(${blur.toFixed(2)}px)`;
         node.style.opacity = "1";
 
         if (t < 1) {
-          dockRafRef.current = requestAnimationFrame(tick);
+          dockRafRef.current = requestAnimationFrame(moveTick);
           return;
         }
-        finishFly();
+        // Pin the horizontal land, then hold before tipping.
+        node.style.top = `${Math.max(0, target.y)}px`;
+        node.style.left = `${target.x}px`;
+        node.style.transformOrigin = "left top";
+        node.style.filter = "blur(0px)";
+        node.style.transform = `translate(0px, 0) rotate(0deg) scale(${scaleEnd})`;
+        if (dockHoldTimerRef.current != null) {
+          window.clearTimeout(dockHoldTimerRef.current);
+        }
+        dockHoldTimerRef.current = window.setTimeout(() => {
+          dockHoldTimerRef.current = null;
+          startSettleRotate();
+        }, DOCK_SETTLE_HOLD_MS);
       };
-      dockRafRef.current = requestAnimationFrame(tick);
+      dockRafRef.current = requestAnimationFrame(moveTick);
+      return;
+    }
+
+    // Docked → showcase: play the left-rail dock sequence backwards.
+    // Untip → symbol unspin → hold → scale/fly into center.
+    if (phase === "showcase" && prev === "docked") {
+      let reduced = false;
+      try {
+        reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      } catch {
+        reduced = false;
+      }
+      if (reduced) {
+        cancelDockAnim();
+        setDockExiting(false);
+        prevPhaseRef.current = "showcase";
+        return;
+      }
+      if (dockRafRef.current != null) return;
+
+      const el = barRef.current;
+      if (!el) {
+        prevPhaseRef.current = "showcase";
+        return;
+      }
+
+      const stage = el.closest(".stage");
+      const stageRect =
+        stage instanceof HTMLElement ? stage.getBoundingClientRect() : null;
+      const stageLeft = stageRect?.left ?? 0;
+      const stageTop = stageRect?.top ?? 0;
+      const stageW = stageRect?.width ?? window.innerWidth;
+      const stageH = stageRect?.height ?? window.innerHeight;
+      const target = dockTargetStagePoint(el);
+      const dockW = dockedBarWidth(el);
+      const gen = ++dockFlyGenRef.current;
+      const node = el;
+
+      // Reconstitute the post-tip horizontal pose: center-row layout + rotate(90).
+      setDockExiting(true);
+      node.style.top = `${Math.max(0, target.y)}px`;
+      node.style.left = `${target.x}px`;
+      node.style.right = "auto";
+      node.style.marginLeft = "0";
+      node.style.marginRight = "0";
+      node.style.willChange = "transform, filter";
+      node.style.opacity = "1";
+      node.style.filter = "blur(0px)";
+      node.style.transformOrigin = "left top";
+      // Icons at −90° so they stay world-upright while the bar untips.
+      node.classList.remove("is-dock-symbol-unspin");
+      node.classList.add("is-dock-symbol-spin");
+      for (const slot of node.querySelectorAll<HTMLElement>(".top-symbol-slot")) {
+        slot.style.animation = "none";
+        slot.style.transform = "rotate(-90deg)";
+      }
+
+      const finishShowcase = () => {
+        if (dockFlyGenRef.current !== gen) return;
+        if (dockRafRef.current != null) {
+          cancelAnimationFrame(dockRafRef.current);
+          dockRafRef.current = null;
+        }
+        prevPhaseRef.current = "showcase";
+        flushSync(() => {
+          setDockExiting(false);
+        });
+        clearDockInlineStyles(node);
+      };
+
+      const runFlyToCenter = (scaleStart: number) => {
+        if (dockFlyGenRef.current !== gen) return;
+        clearDockSlotRotates(node);
+        const live = node.getBoundingClientRect();
+        const startCenterX = live.left - stageLeft + live.width / 2;
+        const startTop = live.top - stageTop;
+        const endCenterX = stageW / 2;
+        const endCenterY = stageH / 2;
+        const endScale = 1.04;
+        const dx = endCenterX - startCenterX;
+        const dy = endCenterY - startTop;
+
+        node.style.top = `${startTop}px`;
+        node.style.left = `${startCenterX}px`;
+        node.style.transformOrigin = "50% 50%";
+        node.style.transform = `translate(-50%, 0%) scale(${scaleStart})`;
+
+        const flyT0 = performance.now();
+        const flyTick = (now: number) => {
+          if (dockFlyGenRef.current !== gen) return;
+          const u = Math.min(1, (now - flyT0) / DOCK_FLY_MS);
+          const e = u * u * (3 - 2 * u);
+          const scale = scaleStart + (endScale - scaleStart) * e;
+          const blur = DOCK_FLY_BLUR_PX * Math.sin(Math.PI * u);
+          // Grow from top-aligned dock into true center (-50%, -50%).
+          node.style.transform = `translate(-50%, ${-50 * e}%) translate(${dx * e}px, ${dy * e}px) scale(${scale})`;
+          node.style.filter = `blur(${blur.toFixed(2)}px)`;
+          if (u < 1) {
+            dockRafRef.current = requestAnimationFrame(flyTick);
+            return;
+          }
+          finishShowcase();
+        };
+        dockRafRef.current = requestAnimationFrame(flyTick);
+      };
+
+      const runSymbolUnspin = (scaleStart: number) => {
+        if (dockFlyGenRef.current !== gen) return;
+        for (const slot of node.querySelectorAll<HTMLElement>(".top-symbol-slot")) {
+          slot.style.transform = "";
+          slot.style.animation = "";
+        }
+        node.classList.remove("is-dock-symbol-spin");
+        node.classList.add("is-dock-symbol-unspin");
+        const spinTotalMs =
+          DOCK_SYMBOL_PRE_ROTATE_MS +
+          DOCK_SYMBOL_PRE_ROTATE_STAGGER_MS * (TOP_SYMBOL_COUNT - 1);
+        if (dockHoldTimerRef.current != null) {
+          window.clearTimeout(dockHoldTimerRef.current);
+        }
+        dockHoldTimerRef.current = window.setTimeout(() => {
+          dockHoldTimerRef.current = null;
+          if (dockFlyGenRef.current !== gen) return;
+          // Hold the upright horizontal land, then scale into center.
+          dockHoldTimerRef.current = window.setTimeout(() => {
+            dockHoldTimerRef.current = null;
+            runFlyToCenter(scaleStart);
+          }, DOCK_SETTLE_HOLD_MS);
+        }, spinTotalMs);
+      };
+
+      // Measure after horizontal layout commits, then untip 90° → 0°.
+      requestAnimationFrame(() => {
+        if (dockFlyGenRef.current !== gen) return;
+        const rowW = Math.max(1, node.offsetWidth);
+        const barH = Math.max(1, node.offsetHeight);
+        const scaleEnd =
+          dockW > 8 && rowW > 8 ? dockW / rowW : DOCK_FLY_SCALE_END;
+
+        const applyRot = (rotDeg: number, scale: number, blurPx: number) => {
+          const shiftX = barH * Math.sin((rotDeg * Math.PI) / 180);
+          node.style.transform = `translate(${shiftX}px, 0) rotate(${rotDeg}deg) scale(${scale})`;
+          node.style.filter = `blur(${blurPx.toFixed(2)}px)`;
+        };
+        applyRot(DOCK_SETTLE_ROTATE_DEG, scaleEnd, 0);
+
+        const tipT0 = performance.now();
+        const tipTick = (now: number) => {
+          if (dockFlyGenRef.current !== gen) return;
+          const u = Math.min(1, (now - tipT0) / DOCK_SETTLE_ROTATE_MS);
+          const e = easeOutCubic(u);
+          const rot =
+            DOCK_SETTLE_ROTATE_DEG + (0 - DOCK_SETTLE_ROTATE_DEG) * e;
+          const blur = DOCK_SETTLE_BLUR_PX * Math.sin(Math.PI * u);
+          applyRot(rot, scaleEnd, blur);
+          if (u < 1) {
+            dockRafRef.current = requestAnimationFrame(tipTick);
+            return;
+          }
+          applyRot(0, scaleEnd, 0);
+          runSymbolUnspin(scaleEnd);
+        };
+        dockRafRef.current = requestAnimationFrame(tipTick);
+      });
       return;
     }
 
     // Leaving docked/center fly path — only cancel when going back to a non-dock phase.
-    if (phase === "center" || phase === "showcase") {
+    if (phase === "center") {
       prevPhaseRef.current = phase;
       if (dockRafRef.current != null || dockExiting) {
         cancelDockAnim();
         setDockExiting(false);
       }
+      return;
+    }
+
+    if (phase === "showcase" && prevPhaseRef.current === "showcase") {
       return;
     }
 
@@ -1251,10 +1559,14 @@ export function TopSymbolBar({
   // parent sets phase=docked (dockExiting state hasn't committed yet).
   // prevPhaseRef is only advanced in the dock layout effect, so it still
   // reads "center" on that first docked render.
+  // Showcase reverse: hold docked column for one frame, then dockExiting
+  // reconstitutes the tipped horizontal pose under rAF.
   const visualPhase: TopBarPhase =
     dockExiting || (phase === "docked" && prevPhaseRef.current === "center")
       ? "center"
-      : phase;
+      : phase === "showcase" && prevPhaseRef.current === "docked"
+        ? "docked"
+        : phase;
   const settleDocked = visualPhase === "docked";
 
   return (

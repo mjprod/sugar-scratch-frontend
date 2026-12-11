@@ -382,6 +382,12 @@
   pointer-events: none;
 }
 
+/* Motion: pause | coin bar | AutoScratch — center the bar in the gap
+   (photo keeps dock-clear offset in its 2-col chrome). */
+.stage-game__top-chrome:not(.is-photo-coin-badge) .stage-game__top-coin-badge {
+  margin-inline-start: 0;
+}
+
 .stage-game__top-coin-badge .stage-game__free-play-pill {
   position: absolute;
   left: 50%;
