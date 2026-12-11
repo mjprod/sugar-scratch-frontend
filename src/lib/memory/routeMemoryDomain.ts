@@ -26,6 +26,9 @@ export function routeMemoryDomain(pathname: string): RouteMemoryDomain {
     path === Paths.game ||
     path === Paths.gameUi ||
     path === Paths.photoScratch ||
+    path === Paths.photoCardLab ||
+    path === Paths.videoCardLab ||
+    path === Paths.audioTest ||
     path.startsWith(`${Paths.game}/`) ||
     path.startsWith(`${Paths.photoScratch}/`)
   ) {

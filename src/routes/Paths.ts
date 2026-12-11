@@ -82,6 +82,8 @@ export const Paths = {
   audioTest: "/audio-test",
   /** Photo scratch that replays after each finish, for iterative UI work. */
   photoCardLab: "/photo-card-lab",
+  /** Motion / video scratch lab — twin of photo-card-lab. */
+  videoCardLab: "/video-card-lab",
   /** Isolated Three.js pack tear, for tuning the card-open animation. */
   cardOpenTest: "/card-open-test",
   photoScratch: "/photo-scratch",
