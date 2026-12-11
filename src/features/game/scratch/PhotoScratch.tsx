@@ -36,16 +36,12 @@ import { GameSymbolIcon } from "../modules/GameSymbolIcon";
 import {
   finaleHaptics,
   playFinaleBoomSound,
-  playFinaleChargeSound,
 } from "../modules/finaleFx";
 import {
   chargeAmount,
-  explosionOrigin,
   finaleHidesForeground,
   finalePhaseAt,
-  finaleTimeline,
   garmentRevealSatisfied,
-  shouldExplodeGarment,
   type FinalePhase,
   type FinaleTimeline,
 } from "../modules/garmentExplosion";
@@ -62,8 +58,6 @@ import {
   type GameSession,
 } from "../modules/gameSession";
 import { PhotoHandSummary } from "../modules/PhotoHandSummary";
-import { PhotoDiamondReveal } from "../modules/PhotoDiamondReveal";
-import { NoMatchOutcome } from "../modules/NoMatchOutcome";
 import { gameReturnHrefFromSearch } from "@/shared/navigation/collectionReturn";
 import { PhotoCountdown } from "@/components/photo-countdown/PhotoCountdown";
 import {
@@ -84,7 +78,6 @@ import {
   type BubblePopApi,
   type BubblePopItem,
 } from "../modules/bubblePop";
-import { PhotoFeverPill } from "../modules/PhotoFeverPill";
 import {
   createFeverWisps,
   type FeverWispsApi,
@@ -103,7 +96,6 @@ import {
   outcomeForColorSets,
   photoHuntSymbolCount,
   popEntireColorSet,
-  resolveScratchOutcome,
   shouldKeepBodySymbolIcon,
   SYMBOL_TYPE_COUNT,
   tripleBubbleColors,
@@ -116,10 +108,6 @@ import {
   ComboBurst,
   comboBurstSrc,
 } from "../modules/ComboBurst";
-import {
-  resolveStageCoachPhase,
-  StageCoachHint,
-} from "../modules/StageCoachHint";
 import {
   isCountdownSoundUnlocked,
   unlockCountdownSound,
@@ -267,12 +255,17 @@ const AUTO_SCRATCH_MAX_PER_FRAME = 32;
 const FULL_REVEAL_MANUAL_THRESHOLD = 0.7;
 /** Once this share of the garment is scratched, auto scratch clears the rest. */
 const AUTO_FINISH_REVEAL_FRACTION = 0.9;
+/**
+ * Within the 5s earn window: hit this coverage → Fever Mode + finish auto-scratch.
+ * After the window, only AUTO_FINISH_REVEAL_FRACTION (no fever) applies.
+ */
+const FEVER_EARN_REVEAL_FRACTION = 0.75;
 const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
 /** After scratch: POP COINS window to tap color sets (PopCoins 8s, 999→100). */
 const BUBBLE_COLLECT_TIMER_S = 8;
 const BUBBLE_COLLECT_TIMER_SIZE_PX = PHOTO_POP_SLOT_SIZE_PX;
-/** After Ready→Go: clear the garment within this window → fire mode ×10. */
+/** After Ready→Go: scratch ≥75% within this window → fever ×10 + auto-scratch. */
 const FIRE_MODE_EARN_WINDOW_S = 5;
 /** If garment not cleared by then, auto-scratch. Matches Fever Mode (8s). */
 const GARMENT_AUTO_SCRATCH_S = PHOTO_FIRE_RUSH_S;
@@ -1407,7 +1400,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   }, []);
 
   /**
-   * Garment hit 100% clear. Within 5s of Ready→Go → fire ×10; after → normal.
+   * Full clear / claim still within the 5s window → fever ×10 (fallback if
+   * the 75% early path never fired).
    */
   function tryEarnFireModeOnFullScratch() {
     if (fireModeEarnedRef.current || fireModeMissedRef.current) return;
@@ -1423,7 +1417,53 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
     fireModeEarnedRef.current = true;
     setFireModeEarned(true);
-    // Lottie / auto-scratch deadline still run to GARMENT_AUTO_SCRATCH_S.
+  }
+
+  /**
+   * ≥75% garment clear within 5s of Ready→Go → earn Fever Mode and clear
+   * the rest of the layer instantly. Past the window: no fever; 90% still autos.
+   */
+  function tryFeverEarnAndAutoScratch() {
+    if (fireModeEarnedRef.current || fireModeMissedRef.current) return;
+    if (claimedRef.current || autoFinishStartedRef.current) return;
+    const startedAt = fireRushStartedAtRef.current;
+    if (startedAt <= 0) return;
+    if (performance.now() - startedAt >= FIRE_MODE_EARN_WINDOW_S * 1000) return;
+    const sampleCount = revealSamplesRef.current.length;
+    if (sampleCount === 0) return;
+    if (
+      revealedCountRef.current <
+      Math.ceil(sampleCount * FEVER_EARN_REVEAL_FRACTION)
+    ) {
+      return;
+    }
+    fireModeEarnedRef.current = true;
+    setFireModeEarned(true);
+    finishGarmentInstantly();
+  }
+
+  /** Drop remaining clothes immediately (no auto-scratch brush-out). */
+  function finishGarmentInstantly() {
+    if (claimedRef.current) return;
+    autoFinishStartedRef.current = true;
+    finishAutoActiveRef.current = false;
+    if (autoScratchRef.current.enabled) {
+      autoScratchRef.current = { ...autoScratchRef.current, enabled: false };
+      setAutoScratch((current) =>
+        current.enabled ? { ...current, enabled: false } : current,
+      );
+    }
+    const samples = revealSamplesRef.current;
+    const revealed = revealedRef.current;
+    for (let i = 0; i < samples.length; i += 1) {
+      if (revealed[i]) continue;
+      revealed[i] = true;
+      revealedCountRef.current += 1;
+    }
+    // Satisfy resolve gate without waiting on the brush path.
+    garmentExplodedRef.current = true;
+    markScratchClaimed();
+    tryResolveGameRef.current();
   }
 
   function markScratchClaimed() {
@@ -2468,6 +2508,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       samples.length ? revealedCountRef.current / samples.length : 0,
     );
 
+    // 75% within 5s → fever + auto-scratch; else 90% → auto-scratch only.
+    tryFeverEarnAndAutoScratch();
     if (
       !autoFinishStartedRef.current &&
       hasReachedAutoFinish(revealedCountRef.current, samples.length)
@@ -2516,7 +2558,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           !startGarmentFinale(newlyRevealed) &&
           !isProductPhotoScratch()
         ) {
-          beginFinishAutoScratch();
+          finishGarmentInstantly();
         }
       }
     }
@@ -2614,54 +2656,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     beginFinishAutoScratchRef.current = beginFinishAutoScratch;
   });
 
-  /** Last symbol found: charge up, then shatter the remaining clothes. */
-  function startGarmentFinale(newlyRevealed: readonly number[]): boolean {
-    if (
-      !shouldExplodeGarment({
-        useBodySymbols: hasBodySymbolsRef.current,
-        found: revealedSymbolsRef.current,
-        total: huntTotalRef.current,
-        alreadyStarted:
-          finaleStartRef.current !== null || garmentExplodedRef.current,
-        packRevealBlocked:
-          scratchCompletionHandledRef.current ||
-          cardFlowStateRef.current === "showing-result" ||
-          packFlowStateRef.current === "complete" ||
-          cardTransitionRef.current,
-      })
-    ) {
-      return false;
-    }
-    const sample = trackedSampleRef.current;
-    const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    finaleOriginRef.current = explosionOrigin(
-      newlyRevealed.map((index) => {
-        const point = bodyPoints?.[index];
-        return sample && point
-          ? sampleMeshUvToWorld(sample, point.u, point.v)
-          : null;
-      }),
-      { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 },
-    );
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timeline = finaleTimeline({
-      reducedMotion: reducedMotion || !fgRendererRef.current,
-    });
-    finaleTimelineRef.current = timeline;
-    finalePhaseRef.current = null;
-    finaleStartRef.current = performance.now();
-    finishAutoActiveRef.current = false;
-    onPointerUp();
-    markScratchClaimed();
-    if (!timeline.reducedMotion) {
-      if (soundEnabledRef.current) {
-        playFinaleChargeSound(timeline.burstAtMs / 1000);
-      }
-      finaleHaptics("charge");
-    }
-    return true;
+  /** Shatter disabled — caller finishes the garment via auto-scratch instead. */
+  function startGarmentFinale(_newlyRevealed: readonly number[]): boolean {
+    return false;
   }
 
   /** Runs on the first rAF of each finale phase (phases may be skipped on a slow frame). */
@@ -3643,20 +3640,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }));
   }, [claimed, matchBubbleColors.size, setsLeft]);
 
-  const stageCoachPhase = resolveStageCoachPhase({
-    active:
-      hasBodySymbols &&
-      entryReady &&
-      !introGateActive &&
-      !introActive &&
-      !gameResult &&
-      !matchOutcome &&
-      photoResult == null &&
-      handSummaryDiamonds == null,
-    found: revealedSymbols,
-    total: huntTotal,
-    awaitingSequence: claimed && setsLeft > 0,
-  });
   const cursorFxPlayWindow =
     entryReady &&
     !introActive &&
@@ -3677,11 +3660,16 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     topBarPhase: "docked",
     src: bgmSrc,
   });
-  const photoOutcome = resolveScratchOutcome({
-    scratchCompleted: photoResult != null,
-    photoCardFound: false,
-    diamondFound: (photoResult?.diamonds ?? 0) > 0,
-  });
+  // Result overlays removed — lab waits on Restart; live packs auto-advance.
+  useEffect(() => {
+    if (!photoResult) return;
+    if (loopFromIntro || photoDebugEnabled) return;
+    const timer = window.setTimeout(() => {
+      advanceAfterResultRef.current();
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [photoResult, loopFromIntro, photoDebugEnabled]);
+
   const remainingCards = playlist.filter(
     (entry) => !completedCardIds.includes(entry.id),
   );
@@ -4139,6 +4127,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               </div>
               <div className="stage-game__top-chrome-center">
                 <div className="stage-game__top-coin-badge">
+                  {freePlayLaunch ? (
+                    <span className="stage-game__free-play-pill">
+                      Free play · no rewards
+                    </span>
+                  ) : null}
                   <StageCoinCount
                     key={sessionCoinKey}
                     sessionOnly
@@ -4146,13 +4139,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     sessionDelta={sessionCoinTotal}
                     popNonce={sessionCoinPopNonce}
                     awardAmount={sessionCoinAward}
+                    feverMultiplier={
+                      entryReady && fireModeEarned ? FIRE_MODE_MULTIPLIER : 0
+                    }
                   />
-                  {entryReady && fireModeEarned ? (
-                    <PhotoFeverPill
-                      multiplier={FIRE_MODE_MULTIPLIER}
-                      active={fireModeEarned}
-                    />
-                  ) : null}
                 </div>
               </div>
             </div>
@@ -4191,21 +4181,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               }
             />
           ) : null}
-          <StageCoachHint
-            key={stageCoachPhase}
-            phase={stageCoachPhase}
-            found={revealedSymbols}
-            total={huntTotal}
-          />
           {/* Bottom HUD: [ coin count | Sugar Scratch logo ], same as motion. Badge idle-hides. */}
           <div className="stage-game__bottom-chrome">
             <div className="stage-game__bottom-chrome-row is-status">
               <div className="stage-game__bottom-chrome-status-cards">
-                {freePlayLaunch ? (
-                  <span className="stage-game__free-play-pill">
-                    Free play · no rewards
-                  </span>
-                ) : null}
                 <div
                   key={coinBadge.enterKey}
                   className={[
@@ -4536,7 +4515,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               </button>
             </div>
           ) : null}
-          {photoDebugEnabled && cardFlowState === "showing-result" ? (
+          {(photoDebugEnabled || loopFromIntro) &&
+          cardFlowState === "showing-result" ? (
             <div className="photo-scratch-debug-restart" role="group">
               <button
                 type="button"
@@ -4546,22 +4526,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                 Restart game
               </button>
             </div>
-          ) : null}
-          {!photoDebugEnabled && photoResult && photoOutcome === "diamond" ? (
-            <PhotoDiamondReveal
-              key={photoResult.resultId}
-              diamonds={photoResult.diamonds}
-              resultId={photoResult.resultId}
-              awaitRestart={loopFromIntro}
-              onComplete={advanceAfterResult}
-            />
-          ) : null}
-          {!photoDebugEnabled && photoResult && photoOutcome === "no-match" ? (
-            <NoMatchOutcome
-              key={photoResult.resultId}
-              awaitRestart={loopFromIntro}
-              onComplete={advanceAfterResult}
-            />
           ) : null}
           {!photoDebugEnabled && handSummaryDiamonds != null ? (
             <PhotoHandSummary

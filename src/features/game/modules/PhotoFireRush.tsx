@@ -5,7 +5,7 @@ import { createFeverMode, FEVER_DURATION_S } from "./feverMode";
 export const PHOTO_FIRE_RUSH_S = FEVER_DURATION_S;
 
 /** Shared fever ↔ POP COINS slot size (~10% under authored 256). */
-export const PHOTO_POP_SLOT_SIZE_PX = 230;
+export const PHOTO_POP_SLOT_SIZE_PX = 207;
 
 type PhotoFireRushProps = {
   /** Kept for callers; FeverMode uses its fixed 8s timeline. */

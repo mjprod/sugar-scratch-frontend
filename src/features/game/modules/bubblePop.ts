@@ -102,7 +102,7 @@ export function createBubblePop(
 
   const defs = {
     count: 16,
-    radius: 0.095,
+    radius: 0.0855,
     gloss: 0.7,
     rim: 0.6,
     opacity: 1,

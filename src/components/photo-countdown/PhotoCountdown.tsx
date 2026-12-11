@@ -9,7 +9,7 @@ import {
 import "./PhotoCountdown.css";
 
 export type PhotoCountdownProps = {
-  /** Square edge length in CSS px. Default 230 (fever / POP COINS slot). */
+  /** Square edge length in CSS px. Default 207 (fever / POP COINS slot). */
   size?: number;
   /** Starting countdown number. Fixed at 999 by PopCoins art. */
   from?: number;
@@ -33,7 +33,7 @@ export type PhotoCountdownProps = {
  * Mount → PopCoins.start(); popcoins:complete → onComplete; unmount → destroy().
  */
 export function PhotoCountdown({
-  size = 230,
+  size = 207,
   duration = POP_COINS_DURATION_S,
   autoplay = true,
   paused = false,

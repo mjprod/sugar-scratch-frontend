@@ -1,5 +1,5 @@
 /**
- * Fever Mode energy wisps — bottom-anchored WebGL ribbons.
+ * Fever Mode energy wisps — mid-viewport WebGL ribbons (50dvh @ bottom 25dvh).
  * Ported from fever-wisps-production.html (shader, colours, defaults, timing).
  * One instance per game screen. Callers: start / stop / resize / destroy.
  */
@@ -37,7 +37,7 @@ const VS =
 const FS = `precision mediump float; varying vec2 uv; uniform float flowPhase; uniform float t,opacity,brightness,glow,thickness,amplitude,speed,frequency,secondary,highlight,highlightSpeed,highlightWidth; uniform vec3 color; uniform float rainbow;
 float wave(float x,float phase){return .40+amplitude*(.12*sin(x*6.283*frequency+phase)+.045*sin(x*12.566*frequency-phase*.67));}
 float band(float d,float w){return exp(-abs(d)/max(w,.001));}
-void main(){float x=uv.x,y=uv.y;float phase=flowPhase;float a=wave(x,phase);float b=.39+amplitude*(.115*sin(x*6.283*frequency-phase*.78+2.4)+.035*sin(x*12.566*frequency+phase));float c=a+.045*sin(x*9.+phase*1.2);float da=abs(y-a),db=abs(y-b),dc=abs(y-c);float w=.009*thickness;float packet=pow(.5+.5*cos(x*6.283-t*highlightSpeed*2.2),max(2.,1./highlightWidth));float packet2=pow(.5+.5*cos(x*6.283+t*highlightSpeed*1.65+2.1),max(2.,1./highlightWidth));float thin=band(da,w)*(.42+packet*.58)+secondary*band(db,w*.55)*(.35+.65*packet2)+secondary*.3*band(dc,w*.4);float halo=(band(da,w*6.)*.42+secondary*band(db,w*7.)*.28)*glow;float silk=band(da,w*2.5)*packet*.55+secondary*band(db,w*2.)*packet2*.42;float hot=highlight*(band(da,w*.8)*packet+secondary*band(db,w*.8)*packet2);float fade=smoothstep(0.,.035,y)*(1.-smoothstep(.75,1.,y));float alpha=clamp((thin*.8+halo+silk+hot*.45)*opacity*fade,0.,1.);vec3 rgb=mix(color,mix(vec3(1.,.91,.98),vec3(1.),rainbow),clamp(hot*.85+thin*.12,0.,1.))*brightness;gl_FragColor=vec4(clamp(rgb,0.,1.),alpha);}`;
+void main(){float x=uv.x,y=uv.y;float phase=flowPhase;float a=wave(x,phase);float b=.39+amplitude*(.115*sin(x*6.283*frequency-phase*.78+2.4)+.035*sin(x*12.566*frequency+phase));float c=a+.045*sin(x*9.+phase*1.2);float da=abs(y-a),db=abs(y-b),dc=abs(y-c);float w=.009*thickness;float packet=pow(.5+.5*cos(x*6.283-t*highlightSpeed*2.2),max(2.,1./highlightWidth));float packet2=pow(.5+.5*cos(x*6.283+t*highlightSpeed*1.65+2.1),max(2.,1./highlightWidth));float thin=band(da,w)*(.42+packet*.58)+secondary*band(db,w*.55)*(.35+.65*packet2)+secondary*.3*band(dc,w*.4);float halo=(band(da,w*6.)*.42+secondary*band(db,w*7.)*.28)*glow;float silk=band(da,w*2.5)*packet*.55+secondary*band(db,w*2.)*packet2*.42;float hot=highlight*(band(da,w*.8)*packet+secondary*band(db,w*.8)*packet2);float fade=smoothstep(0.,.035,y)*(1.-smoothstep(.75,1.,y));float alpha=clamp((thin*.8+halo+silk+hot*.45)*opacity*fade,0.,1.);vec3 rgb=mix(color,mix(vec3(1.,.91,.98),vec3(1.),rainbow),clamp(hot*.85+thin*.12,0.,1.))*brightness;rgb=clamp(rgb,0.,1.);gl_FragColor=vec4(rgb*alpha,alpha);}`;
 
 const UNIFORM_KEYS = [
   "opacity",
@@ -91,13 +91,16 @@ export function createFeverWisps(canvas: HTMLCanvasElement): FeverWispsApi {
   }
 
   function init(): void {
+    // iOS Safari page-composites WebGL as premultiplied; straight-alpha
+    // (premultipliedAlpha:false) paints an opaque slab behind the ribbons.
     gl = canvas.getContext("webgl", {
       alpha: true,
-      premultipliedAlpha: false,
+      premultipliedAlpha: true,
       antialias: false,
       depth: false,
       stencil: false,
       preserveDrawingBuffer: false,
+      powerPreference: "low-power",
     });
     if (!gl) throw new Error("WebGL unavailable");
     const a = shader(gl.VERTEX_SHADER, VS);
@@ -126,12 +129,13 @@ export function createFeverWisps(canvas: HTMLCanvasElement): FeverWispsApi {
     for (const k of ["t", "color", "flowPhase", "rainbow", ...UNIFORM_KEYS]) {
       loc[k] = gl.getUniformLocation(program, k);
     }
+    gl.clearColor(0, 0, 0, 0);
     resize();
   }
 
   function resize(): void {
     if (dead) return;
-    canvas.style.height = `${s.height}%`;
+    canvas.style.height = `${s.height}dvh`;
     const w = s.resolution;
     const h = Math.max(
       32,
@@ -143,12 +147,17 @@ export function createFeverWisps(canvas: HTMLCanvasElement): FeverWispsApi {
       canvas.width = w;
       canvas.height = h;
     }
-    if (gl && !lost) gl.viewport(0, 0, w, h);
+    if (gl && !lost) {
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
   }
 
   function draw(): void {
     if (!gl || !program) return;
     gl.useProgram(program);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform1f(loc.t, time);
     for (const k of UNIFORM_KEYS) {
       // HTML quirk: speed uniform is always 1; motion comes from flowPhase.
@@ -301,7 +310,7 @@ export function createFeverWisps(canvas: HTMLCanvasElement): FeverWispsApi {
   }
 
   canvas.style.cssText =
-    "position:absolute;bottom:0;left:0;width:100%;height:50%;pointer-events:none;visibility:hidden;";
+    "position:absolute;bottom:25dvh;left:0;width:100%;height:50dvh;pointer-events:none;visibility:hidden;";
   init();
   observer =
     typeof ResizeObserver !== "undefined"

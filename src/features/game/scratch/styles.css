@@ -2362,8 +2362,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush {
   display: grid;
   place-items: center;
-  width: var(--photo-pop-size, 230px);
-  height: var(--photo-pop-size, 230px);
+  width: var(--photo-pop-size, 207px);
+  height: var(--photo-pop-size, 207px);
   background: transparent;
 }
 
@@ -2569,8 +2569,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-debug-timer-stopped {
   display: grid;
   place-items: center;
-  width: var(--photo-pop-size, 230px);
-  height: var(--photo-pop-size, 230px);
+  width: var(--photo-pop-size, 207px);
+  height: var(--photo-pop-size, 207px);
   font: 900 1rem/1 "Arial Black", system-ui, sans-serif;
   letter-spacing: 0.06em;
   color: #fff4e8;
@@ -2603,122 +2603,26 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   pointer-events: none;
 }
 
-/* Fever wisps — bottom 50%; stack: bg (0) → wisps (1) → woman (2). */
+/* Fever wisps — mid-viewport band; stack: bg (0) → wisps (1) → woman (2). */
 .photo-scratch-stage .fever-wisps-canvas {
   position: absolute !important;
-  bottom: 0 !important;
+  bottom: 25dvh !important;
   left: 0 !important;
   width: 100% !important;
-  height: 50% !important;
+  height: 50dvh !important;
   z-index: 1;
   pointer-events: none !important;
-  background: transparent;
+  background: transparent !important;
+  background-color: transparent !important;
   display: block !important;
 }
 
-/* Fever Mode pill — under coin badge; WebGL neon from fever-pill-integration.html. */
-.fever-pill {
-  position: absolute;
-  top: calc(100% - 3px);
-  right: 0;
-  left: auto;
-  z-index: 36;
-  width: min(100%, 220px);
-  aspect-ratio: 4 / 1;
-  display: grid;
-  place-items: center;
-  container-type: inline-size;
-  isolation: isolate;
-  pointer-events: none;
-  background: transparent;
-  transform-origin: top right;
-  animation: fever-pill-pop 0.35s ease-out;
-}
-
-.fever-pill canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.fever-pill__art {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2cqw;
-  white-space: nowrap;
-  pointer-events: none;
-  font: 900 italic 7.3cqw / 0.96 Arial, sans-serif;
-  letter-spacing: -0.035em;
-  transform: translateY(-0.2cqw);
-  filter: drop-shadow(0 1px 1px #000b);
-}
-
-.fever-pill__silver,
-.fever-pill__gold {
-  color: transparent;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-stroke: 0.08cqw #ffffff99;
-  padding: 0.2em 0.04em;
-}
-
-.fever-pill__silver {
-  background-image: linear-gradient(#fff 12%, #eee 43%, #99919a 92%);
-}
-
-.fever-pill__gold {
-  background-image: linear-gradient(
-    #fffbe4 8%,
-    #fff4aa 33%,
-    #ffca37 55%,
-    #f2840b 96%
-  );
-  -webkit-text-stroke: 0.09cqw #fff0b2;
-  filter: drop-shadow(0 0 3px #ff6d2577);
-}
-
-.fever-pill__bolt {
-  width: 5.2cqw;
-  height: 7cqw;
-  fill: #ffce43;
-  stroke: #fff3b3;
-  stroke-width: 1.5;
-  filter: drop-shadow(0 0 3px #ff431f);
-}
-
-.fever-pill.is-fallback::before {
-  content: "";
-  position: absolute;
-  inset: 20% 6%;
-  border: 3px solid #ff4586;
-  border-radius: 999px;
-  background: #281024;
-}
-
-.fever-pill.is-fallback canvas {
-  visibility: hidden;
-}
-
-@keyframes fever-pill-pop {
-  0% {
-    transform: scale(0.7);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-/* After scratch: POP COINS — same slot as fever, nudged ~5% stage-height lower. */
+/* After scratch: POP COINS — nudged ~5% stage-height lower. */
 .photo-bubble-collect-timer {
   display: grid;
   place-items: center;
-  width: var(--photo-pop-size, 230px);
-  height: var(--photo-pop-size, 230px);
+  width: var(--photo-pop-size, 207px);
+  height: var(--photo-pop-size, 207px);
   background: transparent;
   top: calc((var(--photo-pop-chrome-bottom) + 100%) / 2 - 32%);
 }
@@ -4325,8 +4229,10 @@ dd {
 }
 
 .photo-scratch-stage {
-  --bubble-size: 64px;
-  --bubble-ring-size: 52px;
+  --bubble-size: 58px;
+  /* Hit pad > drawn bubble (~GL radius ≈ stage short-side); misses felt tight at 58. */
+  --bubble-hit-size: 76px;
+  --bubble-ring-size: 47px;
   --bubble-ring-width: 3px;
 }
 
@@ -4353,9 +4259,10 @@ dd {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: var(--bubble-size);
-  height: var(--bubble-size);
-  margin: calc(var(--bubble-size) / -2) 0 0 calc(var(--bubble-size) / -2);
+  width: var(--bubble-hit-size, var(--bubble-size));
+  height: var(--bubble-hit-size, var(--bubble-size));
+  margin: calc(var(--bubble-hit-size, var(--bubble-size)) / -2) 0 0
+    calc(var(--bubble-hit-size, var(--bubble-size)) / -2);
   z-index: 2;
 }
 

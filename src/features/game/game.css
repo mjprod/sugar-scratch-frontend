@@ -360,25 +360,205 @@
 }
 
 /* Photo: pause | coin badge — drop empty AutoScratch gutter so the badge
-   can run to the chrome's right safe margin (--game-hud-edge). */
+   can run to the chrome's right safe margin (--game-hud-edge).
+   Top-align so Fever under the bar doesn't shove the coin bar up. */
 .stage-game__top-chrome.is-photo-coin-badge .stage-game__top-chrome-row.is-controls {
   grid-template-columns: var(--game-hud-btn) minmax(0, 1fr);
+  align-items: start;
+}
+
+.stage-game__top-chrome.is-photo-coin-badge .stage-game__top-chrome-center {
+  align-items: flex-start;
 }
 
 .stage-game__top-coin-badge {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   width: 100%;
   min-width: 0;
   margin-inline-start: var(--game-dock-clear);
   pointer-events: none;
 }
 
-.stage-game__top-coin-badge .stage-game__coin-count {
+.stage-game__top-coin-badge .stage-game__free-play-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--space-1));
+  z-index: 2;
+  margin: 0;
+  order: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count,
+.stage-game__top-coin-badge .stage-game__coin-bar-host {
+  width: 75%;
+  max-width: 75%;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.stage-game__top-coin-badge .game-coin-bar {
   width: 100%;
-  max-width: 100%;
-  height: var(--game-hud-btn) !important;
-  max-height: var(--game-hud-btn) !important;
+  max-width: none;
+  height: calc(var(--game-hud-btn) * 1.21);
+  margin-inline: auto;
+}
+
+/* Gold Coin Bar — from coin-bar-integration.html (no page layout chrome).
+   Authored at 74px; HUD is ~21% taller than pause circle (--game-hud-btn). */
+.stage-game__coin-bar-host {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.game-coin-bar {
+  /* Scale factor vs authored 74px height; bar is 1.21× pause btn. */
+  --coin-bar-h: calc(var(--game-hud-btn, 48px) * 1.21);
+  --coin-bar-scale: calc(var(--coin-bar-h) / 74px);
+  --coin-bar-font: calc(43px * var(--coin-bar-scale));
+  box-sizing: border-box;
+  position: relative;
+  width: 100%;
+  max-width: 620px;
+  height: var(--coin-bar-h);
+  isolation: isolate;
+  background: transparent;
+  overflow: visible;
+  transform-origin: center center;
+}
+
+.game-coin-bar.is-awarding {
+  animation: coin-bar-award-bounce 560ms cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+@keyframes coin-bar-award-bounce {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.09);
+  }
+  55% {
+    transform: scale(0.96);
+  }
+  78% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-coin-bar.is-awarding {
+    animation: none;
+  }
+}
+
+.game-coin-bar canvas {
+  position: absolute;
+  inset: calc(-13px * var(--coin-bar-scale));
+  width: calc(100% + 26px * var(--coin-bar-scale));
+  height: calc(100% + 26px * var(--coin-bar-scale));
+  pointer-events: none;
+  display: block;
+}
+
+.game-coin-bar__coin,
+.game-coin-bar__readout {
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.game-coin-bar__coin {
+  left: calc(18px * var(--coin-bar-scale));
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.game-coin-bar__coin img {
+  display: block;
+  width: calc(32px * var(--coin-bar-scale));
+  height: calc(32px * var(--coin-bar-scale));
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.game-coin-bar__readout {
+  left: 50%;
+  transform: translate(-50%, -50%);
+  /* Base size; JS fitAmount may shrink font-size on this node. */
+  font: bold italic var(--coin-bar-font) Arial, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.game-coin-bar__amount {
+  position: static;
+  transform: none;
+  font: inherit;
+  background: linear-gradient(#fff6c7 8%, #ffe280 44%, #e8a635 55%, #ffcf56 95%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 1px #804900);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Fever ×N — own element, pinned to the bar’s right (away from the value). */
+.game-coin-bar__mult {
+  position: absolute;
+  top: 50%;
+  right: calc(14px * var(--coin-bar-scale));
+  transform: translateY(-50%);
+  z-index: 2;
+  font: bold italic calc(var(--coin-bar-font, 43px) * 0.62) Arial, sans-serif;
+  line-height: 1;
+  padding: 0.12em 0.28em 0.12em 0.04em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-image: linear-gradient(
+    #fffbe4 8%,
+    #fff4aa 33%,
+    #ffca37 55%,
+    #f2840b 96%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 3px #ff6d2577) drop-shadow(0 1px 1px #804900);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.stage-game__bottom-chrome-status-cards .stage-game__coin-bar-host {
+  width: 75%;
+  max-width: min(210px, 54vw);
+  align-self: center;
+}
+
+.stage-game__bottom-chrome-status-cards .game-coin-bar {
+  width: 100%;
+  max-width: none;
+  height: var(--coin-bar-h);
+  margin-inline: auto;
 }
 
 /* Coin mark stays left; points center on the full badge width. */
