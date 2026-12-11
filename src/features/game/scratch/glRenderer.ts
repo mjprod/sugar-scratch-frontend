@@ -1339,6 +1339,16 @@ export class GarmentGLRenderer {
     };
     this.lastFrontPresentCamera = cam;
 
+    // Same fabric-flake clock as motion `render` — photo was spawning flakes
+    // but never ticking/drawing them on this path.
+    const now = performance.now();
+    const dt =
+      this.lastRenderTime > 0
+        ? Math.min(0.05, (now - this.lastRenderTime) / 1000)
+        : 0;
+    this.lastRenderTime = now;
+    this.updateFlakes(dt);
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.setBufferViewport();
     gl.disable(gl.BLEND);
@@ -1356,6 +1366,7 @@ export class GarmentGLRenderer {
       !!frontImage && frontImage.complete && frontImage.naturalWidth > 0;
     if (!frontReady) {
       this.drawShards(cam.x, cam.y, PRESENT_ZOOM);
+      this.drawFlakes(cam.x, cam.y, PRESENT_ZOOM);
       if (showMesh && sample) {
         this.drawMeshLines(sample);
       }
@@ -1398,6 +1409,7 @@ export class GarmentGLRenderer {
     this.bindQuad(this.composite);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.drawShards(cam.x, cam.y, PRESENT_ZOOM);
+    this.drawFlakes(cam.x, cam.y, PRESENT_ZOOM);
 
     if (showMesh && sample) {
       this.drawMeshLines(sample);
