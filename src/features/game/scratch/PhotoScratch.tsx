@@ -3501,13 +3501,13 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }
 
-  /** Under the pause control; each next set parks to the right with a clear gap. */
+  /** Under the pause control; each next set parks downward with a clear gap. */
   function pauseParkPoint(parkIndex: number): { x: number; y: number } {
     const parkIconPx = 34;
     const parkGapPx = 12;
     const step = parkIconPx + parkGapPx;
     const stage = stageRef.current;
-    if (!stage) return { x: 40 + parkIndex * step, y: 64 };
+    if (!stage) return { x: 40, y: 64 + parkIndex * step };
     const stageBox = stage.getBoundingClientRect();
     const pauseBtn = stage.querySelector(".stage-game__pause");
     let x = 40;
@@ -3517,7 +3517,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       x = pauseBox.left + pauseBox.width / 2 - stageBox.left;
       y = pauseBox.bottom - stageBox.top + 10;
     }
-    return { x: x + parkIndex * step, y };
+    return { x, y: y + parkIndex * step };
   }
 
   /** Last bubble of a color set → arc the symbol up under the pause control. */
