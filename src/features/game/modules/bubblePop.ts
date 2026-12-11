@@ -21,6 +21,19 @@ export const BUBBLE_COLOR_TO_GROUP: Readonly<Record<string, 1 | 2 | 3 | 4>> = {
   yellow: 4,
 };
 
+/** Slot name → hex (same order as BUBBLE_POP_COLORS). */
+export const BUBBLE_SLOT_HEX: Readonly<Record<string, string>> = {
+  pink: BUBBLE_POP_COLORS[0],
+  green: BUBBLE_POP_COLORS[1],
+  blue: BUBBLE_POP_COLORS[2],
+  orange: BUBBLE_POP_COLORS[3],
+  yellow: BUBBLE_POP_COLORS[3],
+};
+
+export function bubbleSlotHex(color: string): string {
+  return BUBBLE_SLOT_HEX[color] ?? BUBBLE_POP_COLORS[0];
+}
+
 export const BUBBLE_POP_DURATION_S = 0.5;
 export const BUBBLE_POP_PARTICLES = 25;
 export const BUBBLE_POP_MAX = 16;

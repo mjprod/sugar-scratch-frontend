@@ -74,6 +74,7 @@ import {
 } from "../modules/PhotoFireRush";
 import {
   bubbleGroupForColor,
+  bubbleSlotHex,
   createBubblePop,
   type BubblePopApi,
   type BubblePopItem,
@@ -1109,6 +1110,10 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
    * Slower than 5s → normal. Badge shows once earned (at 100% in time).
    */
   const [fireRushToken, setFireRushToken] = useState<number | null>(null);
+  const fireRushTokenRef = useRef<number | null>(null);
+  fireRushTokenRef.current = fireRushToken;
+  /** Fever stays mounted with CSS leave while POP COINS enters. */
+  const [feverSlotLeaving, setFeverSlotLeaving] = useState(false);
   const fireRushStartedAtRef = useRef(0);
   const fireRushHideTimerRef = useRef<number | null>(null);
   const [fireModeEarned, setFireModeEarned] = useState(false);
@@ -1124,6 +1129,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     {
       id: number;
       typeId: number;
+      color: string;
       fromX: number;
       fromY: number;
       toX: number;
@@ -1132,7 +1138,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   >([]);
   /** Completed-set symbols parked under the pause control after flight. */
   const [parkedSetSymbols, setParkedSetSymbols] = useState<
-    { id: number; typeId: number; x: number; y: number }[]
+    { id: number; typeId: number; color: string; x: number; y: number }[]
   >([]);
   const setFlightIdRef = useRef(0);
   const parkedCountRef = useRef(0);
@@ -1341,6 +1347,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     fireRushStartedAtRef.current = 0;
     fireModeEarnedRef.current = false;
     fireModeMissedRef.current = false;
+    setFeverSlotLeaving(false);
     setFireRushToken(null);
     setFireModeEarned(false);
   }
@@ -1528,6 +1535,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   function onMatchEntryTap() {
     unlockCountdownSound();
     unlockMotionScratchBgm();
+    // Decode bubble one-shots under the gesture so pops aren't waiting on HTMLAudio.
+    preloadBubbleSounds(bubbleSoundBankRef.current);
     setEntryReady(true);
     entryReadyRef.current = true;
     beginReadyGoCountdown();
@@ -2816,6 +2825,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       clearGameResultTimer();
       gameResultPendingRef.current = null;
       clearFireRushHideTimer();
+      setFeverSlotLeaving(false);
       setFireRushToken(null);
       setCardFlowState("showing-result");
       cardFlowStateRef.current = "showing-result";
@@ -2859,6 +2869,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     cardFlowStateRef.current = "showing-result";
     // Drop the fever countdown — result / Restart game owns the HUD now.
     clearFireRushHideTimer();
+    setFeverSlotLeaving(false);
     setFireRushToken(null);
     setPhotoResult({
       win: diamonds > 0,
@@ -3220,6 +3231,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           ensureSymbolAudio(symbolAudioRef.current);
           unlockCountdownSound();
           unlockMotionScratchBgm();
+          preloadBubbleSounds(bubbleSoundBankRef.current);
           preloadSparkleCoinSounds();
           preloadScratchSounds();
           resumeCountdownAudioIfActive();
@@ -3419,6 +3431,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       return;
     }
 
+    // Sound first — HTML/React work after made pops feel late.
+    playWrongTapSound();
     // Fresh wrong color: one error pop on the mistapped bubble; rest of the set clears.
     popBubbleVisual(index);
     const popped = popEntireColorSet(body, poppedBubblesRef.current, typeId);
@@ -3444,7 +3458,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     colorSequenceRef.current = cleared;
     setColorSequence(cleared);
 
-    playWrongTapSound();
     comboStreakRef.current = 0;
     tryResolveGameRef.current();
   }
@@ -3482,21 +3495,24 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       penalizeWrongTap(index, typeId);
       return;
     }
+    // Sound first so it lands with the pop, not after React state.
+    playRightTapSound();
+    const completed = next.done.length > sequence.done.length;
+    if (completed) {
+      comboStreakRef.current += 1;
+      playComboSoundForSet(comboStreakRef.current);
+    }
     // Visual only — game state below is unchanged from the Lottie era.
     popBubbleVisual(index);
     const clicked = clickedBubblesRef.current.slice();
     clicked[index] = true;
     clickedBubblesRef.current = clicked;
     setClickedBubbles(clicked);
-    const completed = next.done.length > sequence.done.length;
     colorSequenceRef.current = next;
     setColorSequence(next);
-    playRightTapSound();
     spawnBubbleScorePop(index);
     if (completed) {
       spawnSetCompleteFlight(index, typeId);
-      comboStreakRef.current += 1;
-      playComboSoundForSet(comboStreakRef.current);
       tryResolveGameRef.current();
     }
   }
@@ -3506,16 +3522,18 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     const parkIconPx = 34;
     const parkGapPx = 12;
     const step = parkIconPx + parkGapPx;
+    const oneDvh =
+      typeof window !== "undefined" ? window.innerHeight * 0.01 : 8;
     const stage = stageRef.current;
-    if (!stage) return { x: 40, y: 64 + parkIndex * step };
+    if (!stage) return { x: 40, y: 74 + oneDvh + parkIndex * step };
     const stageBox = stage.getBoundingClientRect();
     const pauseBtn = stage.querySelector(".stage-game__pause");
     let x = 40;
-    let y = 64;
+    let y = 74 + oneDvh;
     if (pauseBtn) {
       const pauseBox = pauseBtn.getBoundingClientRect();
       x = pauseBox.left + pauseBox.width / 2 - stageBox.left;
-      y = pauseBox.bottom - stageBox.top + 10;
+      y = pauseBox.bottom - stageBox.top + 20 + oneDvh;
     }
     return { x, y: y + parkIndex * step };
   }
@@ -3528,13 +3546,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     const id = ++setFlightIdRef.current;
     const park = pauseParkPoint(parkedCountRef.current);
     parkedCountRef.current += 1;
+    const color = matchBubbleColorsRef.current.get(typeId) ?? "pink";
     if (
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       setParkedSetSymbols((current) => [
         ...current,
-        { id, typeId, x: park.x, y: park.y },
+        { id, typeId, color, x: park.x, y: park.y },
       ]);
       return;
     }
@@ -3544,7 +3563,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     const fromY = fromBox.top + fromBox.height / 2 - stageBox.top;
     setSetFlights((current) => [
       ...current,
-      { id, typeId, fromX, fromY, toX: park.x, toY: park.y },
+      { id, typeId, color, fromX, fromY, toX: park.x, toY: park.y },
     ]);
   }
 
@@ -3625,6 +3644,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
       setBubbleCollectTimer(null);
       setScorePops([]);
+      setFeverSlotLeaving(false);
       if (!claimed) bubbleCollectArmedRef.current = false;
       return;
     }
@@ -3632,9 +3652,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     bubbleCollectArmedRef.current = true;
     bubbleCollectStartedAtRef.current = performance.now();
     lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
-    // Bubble-collect POP COINS takes the top HUD — drop fever countdown.
+    // Hand fever → POP COINS with CSS anticipate leave/enter (keep fever mounted).
     clearFireRushHideTimer();
-    setFireRushToken(null);
+    if (fireRushTokenRef.current != null) {
+      setFeverSlotLeaving(true);
+    } else {
+      setFeverSlotLeaving(false);
+      setFireRushToken(null);
+    }
     setBubbleCollectTimer((current) => ({
       token: (current?.token ?? 0) + 1,
     }));
@@ -4238,19 +4263,23 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             aria-hidden="true"
           />
           {/* Fever ↔ POP COINS share one slot: just above bg, under mid/clothes. */}
-          {entryReady &&
-          fireRushToken != null &&
-          !showBubbleCollectTimer ? (
+          {entryReady && fireRushToken != null ? (
             <PhotoFireRush
               key={fireRushToken}
               seconds={GARMENT_AUTO_SCRATCH_S}
               onExpire={expireFireRush}
+              leaving={feverSlotLeaving}
+              onLeaveEnd={() => {
+                setFeverSlotLeaving(false);
+                setFireRushToken(null);
+              }}
             />
           ) : null}
           {showBubbleCollectTimer && bubbleCollectTimer ? (
             <div
               className={[
                 "photo-bubble-collect-timer",
+                "is-entering",
                 /* Hue only after fire mode — miss the fever window → plain POP COINS. */
                 fireModeEarned ? "is-hue-animating" : "",
               ]
@@ -4445,6 +4474,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                   {
                     id: flight.id,
                     typeId: flight.typeId,
+                    color: flight.color,
                     x: flight.toX,
                     y: flight.toY,
                   },
@@ -4452,23 +4482,35 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               }}
             />
           ))}
-          {parkedSetSymbols.map((parked) => (
-            <div
-              key={`parked-set-${parked.id}`}
-              className="photo-set-parked"
-              style={{
-                transform: `translate(${parked.x}px, ${parked.y}px) translate(-50%, -50%)`,
-              }}
-              aria-hidden="true"
-            >
-              <GameSymbolIcon
-                typeId={parked.typeId}
-                size={34}
-                pixelScale={1.2}
-                paused
-              />
-            </div>
-          ))}
+          {parkedSetSymbols.map((parked, parkIndex) => {
+            const rank = parkIndex + 1;
+            const multLabel = rank > 1 ? `${rank}x` : null;
+            return (
+              <div
+                key={`parked-set-${parked.id}`}
+                className="photo-set-parked"
+                style={
+                  {
+                    transform: `translate(${parked.x}px, ${parked.y}px) translate(-50%, -50%)`,
+                    ["--park-stroke" as string]: bubbleSlotHex(parked.color),
+                  } as CSSProperties
+                }
+                aria-hidden="true"
+              >
+                <span className="photo-set-parked__icon">
+                  <GameSymbolIcon
+                    typeId={parked.typeId}
+                    size={22}
+                    pixelScale={1.2}
+                    paused
+                  />
+                </span>
+                {multLabel ? (
+                  <span className="photo-set-parked__label">{multLabel}</span>
+                ) : null}
+              </div>
+            );
+          })}
           {/* HUD after the garment / bubble canvases. */}
           {entryReady && introGateActive ? (
             <PhotoReadyGo

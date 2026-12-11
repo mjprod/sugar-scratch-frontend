@@ -1,4 +1,8 @@
 import { api } from "../scratch/api";
+import {
+  getGameAudioContext,
+  getGameAudioOutput,
+} from "./gameAudioContext";
 
 export type BubbleSoundGroup = "scale" | "wrong" | "moan" | "combo";
 
@@ -115,33 +119,78 @@ export function wrongTapSound(
 }
 
 const preloaded = new Map<string, HTMLAudioElement>();
+const buffers = new Map<string, AudioBuffer>();
+const decoding = new Map<string, Promise<void>>();
 
-/** Warm the cache so the first tap does not wait on the network. */
-export function preloadBubbleSounds(bank: BubbleSoundBank): void {
-  if (typeof Audio === "undefined") return;
-  const urls = [
+function bankUrls(bank: BubbleSoundBank): string[] {
+  return [
     ...bank.scale,
     ...bank.wrong,
     ...[...bank.moans.values()].flat(),
     ...bank.combos.values(),
-  ];
-  for (const url of urls) {
-    if (!url || preloaded.has(url)) continue;
-    const audio = new Audio(url);
-    audio.preload = "auto";
-    preloaded.set(url, audio);
+  ].filter((url): url is string => Boolean(url));
+}
+
+function warmWebAudioBuffer(url: string): void {
+  if (buffers.has(url) || decoding.has(url)) return;
+  const ctx = getGameAudioContext();
+  if (!ctx) return;
+  const job = (async () => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const data = await res.arrayBuffer();
+      const buffer = await ctx.decodeAudioData(data.slice(0));
+      buffers.set(url, buffer);
+    } catch {
+      /* keep HTMLAudio fallback */
+    } finally {
+      decoding.delete(url);
+    }
+  })();
+  decoding.set(url, job);
+}
+
+/** Warm HTMLAudio + Web Audio buffers so the first tap is not waiting on decode. */
+export function preloadBubbleSounds(bank: BubbleSoundBank): void {
+  if (typeof Audio === "undefined") return;
+  for (const url of bankUrls(bank)) {
+    if (!preloaded.has(url)) {
+      const audio = new Audio(url);
+      audio.preload = "auto";
+      preloaded.set(url, audio);
+    }
+    warmWebAudioBuffer(url);
   }
 }
 
-/** Default level for tap / wrong / moan / combo one-shots (HTMLAudio, outside the WebAudio mix). */
+/** Default level for tap / wrong / moan / combo one-shots. */
 const BUBBLE_SOUND_VOLUME = 0.18;
 
-/** Fire-and-forget playback. Each call gets its own element so quick taps overlap. */
+function playViaWebAudio(src: string, volume: number): boolean {
+  const ctx = getGameAudioContext();
+  const buffer = buffers.get(src);
+  if (!ctx || !buffer) return false;
+  if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
+  const source = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  gain.gain.value = volume;
+  source.buffer = buffer;
+  source.connect(gain);
+  gain.connect(getGameAudioOutput(ctx));
+  // start(now) — no GAME_AUDIO_LOOKAHEAD; taps should feel immediate.
+  source.start(ctx.currentTime);
+  return true;
+}
+
+/** Fire-and-forget playback. Prefers decoded Web Audio; HTMLAudio is fallback. */
 export function playBubbleSound(
   src: string | null,
   volume = BUBBLE_SOUND_VOLUME,
 ): void {
   if (!src || typeof Audio === "undefined") return;
+  if (playViaWebAudio(src, volume)) return;
+  warmWebAudioBuffer(src);
   const base = preloaded.get(src);
   const audio = base ? (base.cloneNode(true) as HTMLAudioElement) : new Audio(src);
   audio.volume = volume;

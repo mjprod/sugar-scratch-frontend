@@ -14,6 +14,7 @@ import {
   BUBBLE_POP_RESOLUTION,
   BUBBLE_POP_RESOLUTION_MAX,
   bubbleGroupForColor,
+  bubbleSlotHex,
 } from "./bubblePop";
 import { COLOR_BUBBLE_SLOTS } from "./matchGame";
 
@@ -46,6 +47,12 @@ for (const slot of COLOR_BUBBLE_SLOTS) {
     slot in BUBBLE_COLOR_TO_GROUP,
     `match-game slot ${slot} has a group mapping`,
   );
+  assert(
+    bubbleSlotHex(slot).startsWith("#"),
+    `match-game slot ${slot} has a hex stroke`,
+  );
 }
+assert(bubbleSlotHex("pink") === "#FF0068", "pink hex");
+assert(bubbleSlotHex("unknown") === "#FF0068", "unknown hex falls back to pink");
 
 console.log("bubblePop.self-check: ok");
