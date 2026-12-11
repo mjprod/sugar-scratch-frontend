@@ -2616,33 +2616,93 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   display: block !important;
 }
 
-.photo-fire-mode-badge {
+/* Fever Mode pill — under coin badge; WebGL neon from fever-pill-integration.html. */
+.fever-pill {
   position: absolute;
-  left: max(10px, env(safe-area-inset-left, 0px));
-  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 10px);
+  top: calc(100% - 3px);
+  right: 0;
+  left: auto;
   z-index: 36;
-  padding: 0.4rem 0.7rem;
-  border-radius: 999px;
+  width: min(100%, 220px);
+  aspect-ratio: 4 / 1;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  isolation: isolate;
   pointer-events: none;
-  background: linear-gradient(
-    135deg,
-    oklch(0.72 0.19 45),
-    oklch(0.58 0.22 30)
-  );
-  color: oklch(0.99 0.01 80);
-  font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
-  font-size: 0.78rem;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 2px oklch(0.2 0.05 40 / 0.55);
-  box-shadow:
-    0 0 16px oklch(0.65 0.2 40 / 0.45),
-    0 2px 0 oklch(0.35 0.1 35 / 0.35);
-  animation: photo-fire-mode-pop 0.35s ease-out;
+  background: transparent;
+  transform-origin: top right;
+  animation: fever-pill-pop 0.35s ease-out;
 }
 
-@keyframes photo-fire-mode-pop {
+.fever-pill canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fever-pill__art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  white-space: nowrap;
+  pointer-events: none;
+  font: 900 italic 7.3cqw / 0.96 Arial, sans-serif;
+  letter-spacing: -0.035em;
+  transform: translateY(-0.2cqw);
+  filter: drop-shadow(0 1px 1px #000b);
+}
+
+.fever-pill__silver,
+.fever-pill__gold {
+  color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-stroke: 0.08cqw #ffffff99;
+  padding: 0.2em 0.04em;
+}
+
+.fever-pill__silver {
+  background-image: linear-gradient(#fff 12%, #eee 43%, #99919a 92%);
+}
+
+.fever-pill__gold {
+  background-image: linear-gradient(
+    #fffbe4 8%,
+    #fff4aa 33%,
+    #ffca37 55%,
+    #f2840b 96%
+  );
+  -webkit-text-stroke: 0.09cqw #fff0b2;
+  filter: drop-shadow(0 0 3px #ff6d2577);
+}
+
+.fever-pill__bolt {
+  width: 5.2cqw;
+  height: 7cqw;
+  fill: #ffce43;
+  stroke: #fff3b3;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 3px #ff431f);
+}
+
+.fever-pill.is-fallback::before {
+  content: "";
+  position: absolute;
+  inset: 20% 6%;
+  border: 3px solid #ff4586;
+  border-radius: 999px;
+  background: #281024;
+}
+
+.fever-pill.is-fallback canvas {
+  visibility: hidden;
+}
+
+@keyframes fever-pill-pop {
   0% {
     transform: scale(0.7);
     opacity: 0;

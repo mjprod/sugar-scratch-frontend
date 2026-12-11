@@ -84,6 +84,7 @@ import {
   type BubblePopApi,
   type BubblePopItem,
 } from "../modules/bubblePop";
+import { PhotoFeverPill } from "../modules/PhotoFeverPill";
 import {
   createFeverWisps,
   type FeverWispsApi,
@@ -2442,6 +2443,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       v,
       radius,
     );
+    // Same fabric flakes as motion / ScratchPrototype — peel off on fresh stamps.
+    if (freshCells > 0) {
+      const sample = trackedSampleRef.current;
+      const world = sample ? sampleMeshUvToWorld(sample, u, v) : null;
+      if (world) fgRendererRef.current?.spawnFlakes(world.x, world.y);
+    }
     setScratchCount(marksRef.current.length);
 
     const samples = revealSamplesRef.current;
@@ -4140,6 +4147,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     popNonce={sessionCoinPopNonce}
                     awardAmount={sessionCoinAward}
                   />
+                  {entryReady && fireModeEarned ? (
+                    <PhotoFeverPill
+                      multiplier={FIRE_MODE_MULTIPLIER}
+                      active={fireModeEarned}
+                    />
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -4483,11 +4496,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               key={readyGoToken}
               onComplete={finishReadyGoCountdown}
             />
-          ) : null}
-          {entryReady && fireModeEarned ? (
-            <div className="photo-fire-mode-badge" aria-live="polite">
-              FIRE ×{FIRE_MODE_MULTIPLIER}
-            </div>
           ) : null}
           {photoDebugEnabled ? (
             <div className="photo-scratch-debug" role="group" aria-label="Photo debug">
