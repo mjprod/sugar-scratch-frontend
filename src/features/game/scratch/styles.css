@@ -2431,6 +2431,10 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .photo-bubble-collect-timer.is-sets-cleared .pop-coins-count {
+    animation: none;
+  }
+
   .photo-fire-rush.is-leaving,
   .photo-bubble-collect-timer.is-entering {
     animation: none;
@@ -2807,10 +2811,34 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
       fever-hue-shift 1.2s linear 520ms infinite;
   }
 
+  /* All groups popped — pulse digits only (lettering/arc stay put; no clip). */
+  .photo-bubble-collect-timer.is-sets-cleared .pop-coins-count {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: photo-pop-digits-pulse 1.1s ease-in-out infinite;
+  }
+
   /* Fever bubbles: pulse filter saturation 100% → 200% → 100%. */
   .photo-scratch-stage .bubble-pop-canvas.is-fever-sat {
     animation: fever-bubble-sat 1.2s ease-in-out infinite;
   }
+}
+
+@keyframes photo-pop-digits-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+/* Digit pulse can grow past the stage box — don't clip the reels. */
+.photo-bubble-collect-timer.is-sets-cleared .photo-countdown,
+.photo-bubble-collect-timer.is-sets-cleared .pop-coins-stage {
+  overflow: visible;
 }
 
 @keyframes fever-bubble-sat {

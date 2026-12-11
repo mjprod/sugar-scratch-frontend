@@ -4282,6 +4282,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                 "is-entering",
                 /* Hue only after fire mode — miss the fever window → plain POP COINS. */
                 fireModeEarned ? "is-hue-animating" : "",
+                /* All sets cleared — pulse scale; digits/arc held, energy still runs. */
+                allBubbleSetsResolved ? "is-sets-cleared" : "",
               ]
                 .filter(Boolean)
                 .join(" ")}

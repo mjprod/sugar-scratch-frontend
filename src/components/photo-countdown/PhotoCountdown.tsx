@@ -19,7 +19,7 @@ export type PhotoCountdownProps = {
   duration?: number;
   /** When false, mounts idle until remount. Default true. */
   autoplay?: boolean;
-  /** Freeze the reel on the current frame (e.g. all color sets cleared). */
+  /** Freeze digits + arc; energy keeps running (e.g. all color sets cleared). */
   paused?: boolean;
   /** Unused — PopCoins runs at authored pace. Kept for call-site compat. */
   speed?: number;
@@ -89,7 +89,7 @@ export function PhotoCountdown({
       // Setup already emitted error.
     } else if (autoplay) {
       api.start();
-      if (pausedRef.current) api.pause();
+      if (pausedRef.current) api.hold();
     }
 
     return () => {
@@ -105,7 +105,7 @@ export function PhotoCountdown({
   useEffect(() => {
     const api = apiRef.current;
     if (!api || api.destroyed) return;
-    if (paused) api.pause();
+    if (paused) api.hold();
     else api.resume();
   }, [paused]);
 

@@ -1,7 +1,7 @@
 /**
  * Pop Coins countdown — WebGL ring + SVG lettering/reels.
  * Ported from pop-coins-integration.html (shader, typography, defaults).
- * No click-to-replay; callers use start / reset / pause / resume / destroy.
+ * No click-to-replay; callers use start / reset / hold / pause / resume / destroy.
  */
 
 export const POP_COINS_DURATION_S = 8;
@@ -34,6 +34,9 @@ export const POP_COINS_DEFAULTS = {
 export type PopCoinsApi = {
   start: () => void;
   reset: () => void;
+  /** Freeze digits + arc; keep energy shader time running. */
+  hold: () => void;
+  /** Hard stop (digits, arc, energy). */
   pause: () => void;
   resume: () => void;
   destroy: () => void;
@@ -249,6 +252,8 @@ export function createPopCoins(
   let ready = false;
   let destroyed = false;
   let pauseAnchor = 0;
+  /** Digits/arc frozen; RAF still advances `t` for energy. */
+  let holdProgress = false;
 
   function shader(type: number, source: string): WebGLShader {
     if (!gl) throw new Error("WebGL not supported in this browser.");
@@ -315,10 +320,11 @@ export function createPopCoins(
 
   function renderReels(f: number) {
     const current = popCoinsDigits(f);
-    // While running, phase slides between ceil digits; when stopped, sit on a whole.
-    const value = playing ? popCoinsReelValue(f) : current;
+    const counting = playing && !holdProgress;
+    // While counting, phase slides between ceil digits; when held/stopped, sit whole.
+    const value = counting ? popCoinsReelValue(f) : current;
     const phase =
-      current <= 100 || !playing
+      current <= 100 || !counting
         ? 0
         : Math.max(0, Math.min(1, current - value));
     const next = Math.max(100, current - 1);
@@ -339,7 +345,7 @@ export function createPopCoins(
         `translate(0 ${a === b ? 0 : phase * 92})`,
       );
       const moving =
-        playing &&
+        counting &&
         current > 100 &&
         a !== b &&
         settings.motionBlur > 0 &&
@@ -415,9 +421,17 @@ export function createPopCoins(
 
   function stop() {
     playing = false;
+    holdProgress = false;
     cancelAnimationFrame(raf);
     raf = 0;
     pauseAnchor = 0;
+  }
+
+  function snapProgressToWholeDigit() {
+    const whole = popCoinsDigits(settings.progress / 100);
+    const snappedF = whole <= 100 ? 0 : (whole - 100) / 899;
+    settings.progress = snappedF * 100;
+    elapsed = settings.duration * (1 - snappedF);
   }
 
   function loop(now: number) {
@@ -431,6 +445,19 @@ export function createPopCoins(
       origin += now - pauseAnchor;
       pauseAnchor = 0;
     }
+
+    // Sets cleared / early hold — freeze digits + arc; keep energy `t` alive.
+    if (holdProgress) {
+      if (now - last >= 1000 / 60 - 1) {
+        const dt = last > 0 ? Math.min(0.05, (now - last) / 1000) : 0;
+        last = now;
+        t += dt;
+        draw();
+      }
+      raf = requestAnimationFrame(loop);
+      return;
+    }
+
     elapsed = Math.min(settings.duration, (now - origin) / 1000);
     if (now - last >= 1000 / 60 - 1 || elapsed >= settings.duration) {
       last = now;
@@ -466,23 +493,36 @@ export function createPopCoins(
     raf = requestAnimationFrame(loop);
   }
 
+  /** Freeze digits + arc; keep the energy ring animating. */
+  function hold() {
+    if (destroyed) return;
+    snapProgressToWholeDigit();
+    holdProgress = true;
+    if (!playing) {
+      last = 0;
+      playing = true;
+      raf = requestAnimationFrame(loop);
+    } else {
+      draw();
+    }
+  }
+
   function pause() {
     if (destroyed) return;
     stop();
     // Round up to a whole reel number so pause never sits mid-digit.
-    const whole = popCoinsDigits(settings.progress / 100);
-    const snappedF = whole <= 100 ? 0 : (whole - 100) / 899;
-    settings.progress = snappedF * 100;
-    elapsed = settings.duration * (1 - snappedF);
+    snapProgressToWholeDigit();
     draw();
   }
 
   function resume() {
-    if (destroyed || playing || settings.progress <= 0) return;
+    if (destroyed || settings.progress <= 0) return;
+    if (playing && !holdProgress) return;
+    holdProgress = false;
     origin = performance.now() - elapsed * 1000;
     last = 0;
     playing = true;
-    raf = requestAnimationFrame(loop);
+    if (!raf) raf = requestAnimationFrame(loop);
   }
 
   function onVisibility() {
@@ -548,6 +588,7 @@ export function createPopCoins(
   return {
     start,
     reset,
+    hold,
     pause,
     resume,
     destroy,
