@@ -27,6 +27,8 @@ export const CURSOR_FX_FALL_GRAVITY = 0.22;
 export const CURSOR_FX_RISE_VELOCITY = CURSOR_FX_FALL_VELOCITY;
 /** Negative gravity: accelerate upward into the HUD coin bar. */
 export const CURSOR_FX_RISE_GRAVITY = -2;
+/** Video card: physics steps per frame — coins reach the coin bar 2× faster. */
+export const CURSOR_FX_VIDEO_RISE_SPEED_MUL = 2;
 
 /**
  * Desktop draws coins at this fraction of the saved particle size. The desktop

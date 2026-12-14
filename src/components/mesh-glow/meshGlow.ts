@@ -62,8 +62,8 @@ float coreY=1.-smoothstep(0.,max(.015,coreHeight),y);
 float hot=clamp(coreX*coreX*coreY*coreY*coreIntensity,0.,1.);
 float hotAlpha=hot*opacity*ends;
 float outAlpha=hotAlpha+al*(1.-hotAlpha);
-vec3 outColor=(vec3(1.)*hotAlpha+c*al*(1.-hotAlpha))/max(.0001,outAlpha);
-gl_FragColor=vec4(outColor,outAlpha);}`;
+vec3 premul=vec3(1.)*hotAlpha+c*al*(1.-hotAlpha);
+gl_FragColor=vec4(premul,outAlpha);}`;
 
 /**
  * Mount on a positioned, isolated, overflow-hidden parent. Keeps the layer
@@ -93,9 +93,11 @@ export function createMeshGlow(
   });
   parent.prepend(canvas);
 
+  // WebKit/Safari page-composites WebGL as premultiplied; straight-alpha
+  // (premultipliedAlpha:false) paints an almost-solid slab over the pill.
   const gl = canvas.getContext("webgl", {
     alpha: true,
-    premultipliedAlpha: false,
+    premultipliedAlpha: true,
     antialias: false,
     depth: false,
     stencil: false,

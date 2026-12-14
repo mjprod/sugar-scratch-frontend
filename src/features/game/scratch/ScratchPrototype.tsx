@@ -65,6 +65,7 @@ import {
   CURSOR_FX_MOBILE_BURST_SIZE_MUL,
   CURSOR_FX_RISE_GRAVITY,
   CURSOR_FX_RISE_VELOCITY,
+  CURSOR_FX_VIDEO_RISE_SPEED_MUL,
   resolveCursorFxDeviceProfile,
 } from "../modules/cursorFxCelebrate";
 import {
@@ -6174,6 +6175,7 @@ export function ScratchPrototype({
               }
               particleCount={cursorFxSpawnCount}
               gravity={CURSOR_FX_RISE_GRAVITY}
+              riseSpeedMul={CURSOR_FX_VIDEO_RISE_SPEED_MUL}
               fadeSpeed={cursorFx.fadeSpeed}
               initialVelocity={CURSOR_FX_INITIAL_VELOCITY}
               emitMode={CURSOR_FX_EMIT_MODE}

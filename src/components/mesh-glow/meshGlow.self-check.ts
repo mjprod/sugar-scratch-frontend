@@ -2,6 +2,7 @@
  * Guardrail: mesh-glow-integration.html approved defaults stay locked.
  * Run: npx tsx src/components/mesh-glow/meshGlow.self-check.ts
  */
+import { readFileSync } from "node:fs";
 import { MESH_GLOW_DEFAULTS } from "./meshGlow.ts";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -32,5 +33,15 @@ assert(MESH_GLOW_DEFAULTS.coreHeight === 0.1, "coreHeight");
 assert(MESH_GLOW_DEFAULTS.coreWidth === 0.475, "coreWidth");
 assert(MESH_GLOW_DEFAULTS.coreOffset === 0.02, "coreOffset");
 assert(MESH_GLOW_DEFAULTS.angle === 0, "angle");
+
+const src = readFileSync("src/components/mesh-glow/meshGlow.ts", "utf8");
+assert(
+  /premultipliedAlpha:\s*true/.test(src),
+  "WebKit composites WebGL as premultiplied — keep premultipliedAlpha: true",
+);
+assert(
+  !/\/\s*max\(\s*\.0001\s*,\s*outAlpha\s*\)/.test(src),
+  "shader must output premultiplied RGB (no un-premultiplying divide by outAlpha)",
+);
 
 console.log("meshGlow.self-check: ok");

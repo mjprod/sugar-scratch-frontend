@@ -17,6 +17,7 @@ import {
   CURSOR_FX_FALL_VELOCITY,
   CURSOR_FX_RISE_GRAVITY,
   CURSOR_FX_RISE_VELOCITY,
+  CURSOR_FX_VIDEO_RISE_SPEED_MUL,
   CURSOR_FX_MILESTONE,
   cursorFxRiseSteer,
   cursorFxSpawnVelocity,
@@ -211,6 +212,28 @@ for (let i = 0; i < 40; i += 1) {
   assert(
     cursorFxRiseSteer({ x: 200, y: 40, vx: 0, vy: -3 }, target, accel) === null,
     "coin above the bar is culled",
+  );
+
+  // Mirrors FairyDustCursor: riseSpeedMul physics steps per drawn frame.
+  const framesToBar = (stepsPerFrame: number) => {
+    const c = { x: 60, y: 600, vx: 3, vy: -1 };
+    for (let f = 1; f < 400; f += 1) {
+      for (let s = 0; s < stepsPerFrame; s += 1) {
+        c.x += c.vx;
+        c.y += c.vy;
+        const v = cursorFxRiseSteer(c, target, accel);
+        if (!v) return f;
+        c.vx = v.vx;
+        c.vy = v.vy;
+      }
+    }
+    return 400;
+  };
+  const base = framesToBar(1);
+  const video = framesToBar(CURSOR_FX_VIDEO_RISE_SPEED_MUL);
+  assert(
+    Math.abs(video - base / CURSOR_FX_VIDEO_RISE_SPEED_MUL) <= 1,
+    `video coins reach the bar ${CURSOR_FX_VIDEO_RISE_SPEED_MUL}× faster (${base} → ${video} frames)`,
   );
 }
 
