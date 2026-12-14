@@ -11,6 +11,12 @@ export type MeshGlowApi = {
   destroy: () => void;
 };
 
+export type MeshGlowColors = {
+  pink?: string;
+  orange?: string;
+  teal?: string;
+};
+
 /** Approved defaults — do not drift from mesh-glow-integration.html. */
 export const MESH_GLOW_DEFAULTS = Object.freeze({
   pink: "#ff2868",
@@ -63,12 +69,15 @@ gl_FragColor=vec4(outColor,outAlpha);}`;
  * Mount on a positioned, isolated, overflow-hidden parent. Keeps the layer
  * below content (z-index -1). Pauses offscreen; destroy() releases GPU.
  */
-export function createMeshGlow(parent: HTMLElement): MeshGlowApi {
+export function createMeshGlow(
+  parent: HTMLElement,
+  colors?: MeshGlowColors,
+): MeshGlowApi {
   if (!parent || typeof document === "undefined") {
     throw new TypeError("A mesh-glow parent is required");
   }
 
-  const s = MESH_GLOW_DEFAULTS;
+  const s = { ...MESH_GLOW_DEFAULTS, ...colors };
   const canvas = document.createElement("canvas");
   canvas.className = "mesh-glow__layer";
   canvas.width = s.resolution;
@@ -111,8 +120,7 @@ export function createMeshGlow(parent: HTMLElement): MeshGlowApi {
     inset: "0",
     pointerEvents: "none",
     zIndex: "-1",
-    background:
-      "radial-gradient(ellipse 65% 161% at 34% 100%,#ff2868,transparent 100%),radial-gradient(ellipse 65% 165% at 67% 100%,#ff7024,transparent 100%),radial-gradient(ellipse 55% 48% at 12% 100%,#ff00d0,transparent 100%)",
+    background: `radial-gradient(ellipse 65% 161% at 34% 100%,${s.pink},transparent 100%),radial-gradient(ellipse 65% 165% at 67% 100%,${s.orange},transparent 100%),radial-gradient(ellipse 55% 48% at 12% 100%,${s.teal},transparent 100%)`,
     opacity: ".35",
     display: "none",
   });

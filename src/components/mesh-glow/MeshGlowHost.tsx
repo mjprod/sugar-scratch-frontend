@@ -4,15 +4,21 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
-import { createMeshGlow, type MeshGlowApi } from "./meshGlow";
+import {
+  createMeshGlow,
+  type MeshGlowApi,
+  type MeshGlowColors,
+} from "./meshGlow";
 import "./mesh-glow.css";
 
 type MeshGlowHostProps = {
   className?: string;
   /** When false, pause the 60 FPS loop (still mounted). */
   active?: boolean;
+  /** Read once on mount. Remount the host to change the palette. */
+  colors?: MeshGlowColors;
   children?: ReactNode;
-} & Omit<HTMLAttributes<HTMLDivElement>, "className" | "children">;
+} & Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "colors">;
 
 /**
  * Positioned host for createMeshGlow — clips to border-radius, keeps content
@@ -21,6 +27,7 @@ type MeshGlowHostProps = {
 export function MeshGlowHost({
   className,
   active = true,
+  colors,
   children,
   ...rest
 }: MeshGlowHostProps) {
@@ -32,7 +39,7 @@ export function MeshGlowHost({
     if (!root) return;
     let api: MeshGlowApi | null = null;
     try {
-      api = createMeshGlow(root);
+      api = createMeshGlow(root, colors);
       apiRef.current = api;
       if (!active) api.pause();
     } catch (err) {

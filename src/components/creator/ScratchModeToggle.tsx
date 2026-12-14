@@ -25,6 +25,11 @@ type Props = {
 
 const DRAG_THRESHOLD_PX = 4;
 const MODES: ScratchMode[] = ["video", "turbo"];
+const PHOTO_GLOW = {
+  pink: "#7ec8ff",
+  orange: "#ff3d9b",
+  teal: "#ff3d9b",
+} as const;
 
 function travelPxForTrack(
   track: HTMLElement,
@@ -297,7 +302,10 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
           onKeyDown={onRadioKeyDown}
         >
           {value === "turbo" ? (
-            <MeshGlowHost className="scratch-mode-toggle__mesh" />
+            <MeshGlowHost
+              className="scratch-mode-toggle__mesh"
+              colors={PHOTO_GLOW}
+            />
           ) : null}
           <img
             className="scratch-mode-toggle__logo"

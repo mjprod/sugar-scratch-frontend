@@ -145,6 +145,16 @@
   pointer-events: none;
 }
 
+.scratch-mode-toggle__opt.is-turbo .scratch-mode-toggle__mesh {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 50%);
+  mask-image: linear-gradient(90deg, transparent, black 50%);
+}
+
+.scratch-mode-toggle__opt.is-video .scratch-mode-toggle__mesh {
+  -webkit-mask-image: linear-gradient(270deg, transparent, black 50%);
+  mask-image: linear-gradient(270deg, transparent, black 50%);
+}
+
 .scratch-mode-toggle__logo {
   position: relative;
   z-index: 1;
@@ -169,13 +179,33 @@
   transform: scale(1.15);
 }
 
+/* Active side grows under the switch so the mesh container reads toward center.
+   Logo stays on its original side and keeps the pre-widen size. */
+.scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__opt.is-video.is-active {
+  width: calc(100% + 3.35rem + 0.35rem);
+  margin-right: calc(-3.35rem - 0.35rem);
+  justify-content: flex-start;
+  padding-left: 0.55rem;
+}
+
+.scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__opt.is-turbo.is-active {
+  width: calc(100% + 3.35rem + 0.35rem);
+  margin-left: calc(-3.35rem - 0.35rem);
+  justify-content: flex-end;
+  padding-right: 0.55rem;
+}
+
+.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__logo {
+  max-width: 7rem;
+}
+
 .scratch-mode-toggle__opt.is-active .scratch-mode-toggle__logo {
   filter: drop-shadow(0 0 6px oklch(1 0 0 / 0.28));
 }
 
 .scratch-mode-toggle__track {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   width: 3.35rem;
