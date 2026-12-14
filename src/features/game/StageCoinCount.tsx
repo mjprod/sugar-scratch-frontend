@@ -11,6 +11,9 @@ const COUNT_BASE_MS = 720;
 /** How long the +N chip stays up. A timer, not animationend: the chip is portaled
  *  to body, and animationend there is not reliable (HMR, reduced motion). */
 const AWARD_CHIP_MS = 1400;
+/** Rise coins take about this long from the finger to the bar — land the
+ *  bounce, sparks and +N chip with them, not at launch. */
+export const COIN_LAND_DELAY_MS = 350;
 
 function easeOutCubic(t: number) {
   return 1 - Math.pow(1 - t, 3);
@@ -80,6 +83,17 @@ export function StageCoinCount({
   );
   const prevPopNonceRef = useRef(mount.prevPopNonce);
   const [flashAward, setFlashAward] = useState(0);
+  /** popNonce once the coins have reached the bar. */
+  const [landedNonce, setLandedNonce] = useState(mount.prevPopNonce);
+  const landTimersRef = useRef(new Set<number>());
+
+  useEffect(() => {
+    const timers = landTimersRef.current;
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+      timers.clear();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -104,14 +118,23 @@ export function StageCoinCount({
     const prev = prevPopNonceRef.current;
     prevPopNonceRef.current = popNonce;
     if (popNonce === prev || popNonce <= 0) return;
-    if (awardAmount > 0) setFlashAward(awardAmount);
+    // Not cancelled on the next bump: stacked AutoScratch awards each land.
+    const id = window.setTimeout(
+      () => {
+        landTimersRef.current.delete(id);
+        setLandedNonce(popNonce);
+        if (awardAmount > 0) setFlashAward(awardAmount);
+      },
+      prefersReducedMotion() ? 0 : COIN_LAND_DELAY_MS,
+    );
+    landTimersRef.current.add(id);
   }, [popNonce, awardAmount]);
 
   useEffect(() => {
     if (flashAward <= 0) return;
     const timer = window.setTimeout(() => setFlashAward(0), AWARD_CHIP_MS);
     return () => window.clearTimeout(timer);
-  }, [flashAward, popNonce]);
+  }, [flashAward, landedNonce]);
 
   // Restart CSS bounce each award (class toggle alone won't retrigger).
   useLayoutEffect(() => {
@@ -129,7 +152,7 @@ export function StageCoinCount({
       window.clearTimeout(clear);
       bar.classList.remove("is-awarding");
     };
-  }, [flashAward, popNonce]);
+  }, [flashAward, landedNonce]);
 
   useEffect(() => {
     const from = displayRef.current;
@@ -179,7 +202,7 @@ export function StageCoinCount({
   const awardChip =
     flashAward > 0 ? (
       <span
-        key={`${popNonce}-${flashAward}`}
+        key={`${landedNonce}-${flashAward}`}
         className={[
           "stage-game__coin-count-award",
           awardFloat === "below" ? "is-below" : "",
@@ -219,7 +242,7 @@ export function StageCoinCount({
       <GameCoinBar
         balance={display}
         active
-        awardPulse={popNonce}
+        awardPulse={landedNonce}
         feverMultiplier={feverMultiplier}
       />
       {awardChip ? createPortal(awardChip, document.body) : null}

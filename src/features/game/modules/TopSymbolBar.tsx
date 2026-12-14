@@ -10,7 +10,7 @@ import {
   type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import { lottieRenderConfig } from "@/utils/lottieRender";
 import { GameSymbolIcon } from "./GameSymbolIcon";
 import { resolveFoilCanvasPixelRatio } from "./foilCanvasPixelRatio";
@@ -44,30 +44,6 @@ const PEEL_LOTTIE_CYCLE_MS = PEEL_LOTTIE_DURATION_MS + PEEL_LOTTIE_PAUSE_MS;
 const CLEAR_CELEBRATE_MS = 420;
 /** Start the "Scratch" text this far before the dock climb so it leads the bar. */
 const SCRATCH_TEXT_LEAD_MS = 180;
-/** Center → left-rail dock: horizontal move (rAF, anticipation + smoothstep). */
-const DOCK_FLY_MS = 320;
-/** Hold horizontal under pause before the tip — lets the land read. */
-const DOCK_SETTLE_HOLD_MS = 220;
-/** Icons spin to their post-tip upright angle before the bar tips. */
-const DOCK_SYMBOL_PRE_ROTATE_MS = 180;
-/** Per-slot delay via sibling-index() (left → right). */
-const DOCK_SYMBOL_PRE_ROTATE_STAGGER_MS = 40;
-/** Wind-up opposite the tip before rotating (anticipation). */
-const DOCK_SETTLE_ANTICIPATE_MS = 140;
-/** Opposite-tip lean during anticipation (CCW). */
-const DOCK_SETTLE_ANTICIPATE_DEG = -10;
-/** After land: tip into vertical (ease-out cubic, same family as match flights). */
-const DOCK_SETTLE_ROTATE_MS = 280;
-/** Peak CSS blur during the move (px) — light motion-blur read. */
-const DOCK_FLY_BLUR_PX = 14;
-/** Peak CSS blur during the tip rotate (px). */
-const DOCK_SETTLE_BLUR_PX = 7;
-/** Fallback shrink if --game-top-bar-width cannot be measured. */
-const DOCK_FLY_SCALE_END = 0.84;
-/** Settle tip onto the left rail (CW around top-left). */
-const DOCK_SETTLE_ROTATE_DEG = 90;
-/** Gap between pause button bottom and the horizontal land / vertical dock top. */
-const DOCK_BELOW_PAUSE_GAP_PX = 8;
 /** Slot 1 leads into the left dock; the rest follow and stack under it. */
 const SLOT_DOCK_MS = 420;
 const SLOT_DOCK_FOLLOW_MS = 120;
@@ -77,47 +53,6 @@ const SLOT_DOCK_TOTAL_MS =
   SLOT_DOCK_STAGGER_MS * (TOP_SYMBOL_COUNT - 2) +
   SLOT_DOCK_MS;
 
-function dockedBarWidth(from: HTMLElement): number {
-  const host = from.closest(".stage");
-  if (!(host instanceof HTMLElement)) return 0;
-  const probe = host.appendChild(document.createElement("div"));
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;pointer-events:none;width:var(--game-top-bar-width)";
-  const width = probe.getBoundingClientRect().width;
-  probe.remove();
-  return width;
-}
-
-/**
- * Stage-local dock anchor: left edge of the pause control, just under it.
- * Falls back to --game-hud-* when pause isn't mounted (lab / no onLeave).
- */
-function dockTargetStagePoint(el: HTMLElement): { x: number; y: number } {
-  const stage = el.closest(".stage");
-  if (!(stage instanceof HTMLElement)) return { x: 24, y: 72 };
-  const stageRect = stage.getBoundingClientRect();
-  const pause =
-    stage.querySelector(".stage-game__pause") ??
-    stage.querySelector(".stage-game__top-chrome-side.is-start");
-  if (pause instanceof HTMLElement) {
-    const r = pause.getBoundingClientRect();
-    if (r.width > 4 && r.height > 4) {
-      return {
-        x: r.left - stageRect.left,
-        y: r.bottom - stageRect.top + DOCK_BELOW_PAUSE_GAP_PX,
-      };
-    }
-  }
-  const host = el.closest(".stage-game") ?? document.documentElement;
-  const cs = getComputedStyle(host as Element);
-  const edge = parseFloat(cs.getPropertyValue("--game-hud-edge")) || 24;
-  const btn = parseFloat(cs.getPropertyValue("--game-hud-btn")) || 48;
-  const topHud = parseFloat(cs.getPropertyValue("--game-top-hud")) || 20;
-  return {
-    x: edge,
-    y: topHud + btn + DOCK_BELOW_PAUSE_GAP_PX,
-  };
-}
 /** Last dormant cascade delay (200ms) + 520ms fade, then a beat before hide. */
 
 function foilCanvasDpr(): number {
@@ -848,7 +783,6 @@ export function TopSymbolBar({
       const first = [...el.querySelectorAll<HTMLElement>(".top-symbol-slot")].map(
         (slot) => slot.getBoundingClientRect(),
       );
-      const gen = ++dockFlyGenRef.current;
       if (!quietDecorativeLottie) {
         const stageHost = el.closest(".stage");
         if (stageHost instanceof HTMLElement) setStageEl(stageHost);

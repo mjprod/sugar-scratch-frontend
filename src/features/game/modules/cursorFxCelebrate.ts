@@ -26,7 +26,7 @@ export const CURSOR_FX_FALL_GRAVITY = 0.22;
 /** Rise trail — same speed envelope as fall, aimed at the top coin dock. */
 export const CURSOR_FX_RISE_VELOCITY = CURSOR_FX_FALL_VELOCITY;
 /** Negative gravity: accelerate upward into the HUD coin bar. */
-export const CURSOR_FX_RISE_GRAVITY = -0.18;
+export const CURSOR_FX_RISE_GRAVITY = -2;
 
 /**
  * Desktop draws coins at this fraction of the saved particle size. The desktop
@@ -186,15 +186,41 @@ export function stackedCelebrateBurstCounts(
   });
 }
 
-/** Upward fan (±70° off vertical) so a milestone pops like a win, not a spill. */
+/** Tight upward fan (±32° off vertical) so a milestone pops as one cluster. */
 export function cursorFxBurstVelocity(
   velocity: { min: number; max: number } = CURSOR_FX_BURST_VELOCITY,
   random: () => number = Math.random,
 ): { vx: number; vy: number } {
   const span = Math.max(0, velocity.max - velocity.min);
   const speed = velocity.min + random() * span;
-  const angle = (random() - 0.5) * Math.PI * 0.78;
+  const angle = (random() - 0.5) * Math.PI * 0.36;
   return { vx: Math.sin(angle) * speed, vy: -Math.cos(angle) * speed };
+}
+
+/** Share of the gap to the on-target velocity closed per frame (rise mode). */
+export const CURSOR_FX_RISE_STEER = 0.2;
+
+/**
+ * Rise mode: turn the coin's velocity toward the coin bar so it flies a near
+ * straight line once the spawn scatter is spent. Speed keeps growing by
+ * `accel` per frame. Returns null once the coin reaches the bar.
+ */
+export function cursorFxRiseSteer(
+  p: { x: number; y: number; vx: number; vy: number },
+  target: { x: number; y: number },
+  accel: number,
+): { vx: number; vy: number } | null {
+  const dx = target.x - p.x;
+  const dy = target.y - p.y;
+  const dist = Math.hypot(dx, dy);
+  const speed = Math.hypot(p.vx, p.vy) + accel;
+  if (dist <= speed || p.y <= target.y) return null;
+  const wantX = (dx / dist) * speed;
+  const wantY = (dy / dist) * speed;
+  return {
+    vx: p.vx + (wantX - p.vx) * CURSOR_FX_RISE_STEER,
+    vy: p.vy + (wantY - p.vy) * CURSOR_FX_RISE_STEER,
+  };
 }
 
 /**
@@ -213,8 +239,9 @@ export function cursorFxSpawnVelocity(
   if (mode === "fall" || mode === "rise") {
     const angle = (random() - 0.5) * Math.PI * 0.9;
     const down = speed * (0.85 + random() * 0.55);
+    // Rise keeps the side kick small so the trail stays bunched on the finger.
     return {
-      vx: Math.sin(angle) * speed * 0.45,
+      vx: Math.sin(angle) * speed * (mode === "rise" ? 0.15 : 0.45),
       vy: mode === "rise" ? -down : down,
     };
   }

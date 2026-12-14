@@ -29,6 +29,12 @@ assert(COIN_BAR_DEFAULTS.sparkColor === "#ffc058", "sparkColor");
 assert(COIN_BAR_AWARD_PULSE.ms === 720, "award pulse ms");
 assert(COIN_BAR_AWARD_PULSE.sparks > 1, "award pulse sparks bump");
 assert(COIN_BAR_AWARD_PULSE.sparkSpeed > 1, "award pulse spark speed bump");
+assert(COIN_BAR_AWARD_PULSE.interior > 1, "award pulse fill goes more gold");
+assert(
+  COIN_BAR_AWARD_PULSE.darkness > 1 &&
+    COIN_BAR_DEFAULTS.darkness * COIN_BAR_AWARD_PULSE.darkness <= 1,
+  "award pulse fill a little more opaque, never past 1",
+);
 assert(COIN_BAR_FEVER.bloom > 1, "fever bloom bump");
 assert(COIN_BAR_FEVER.sparks > 1, "fever sparks bump");
 

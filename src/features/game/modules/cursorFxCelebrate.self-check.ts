@@ -18,6 +18,7 @@ import {
   CURSOR_FX_RISE_GRAVITY,
   CURSOR_FX_RISE_VELOCITY,
   CURSOR_FX_MILESTONE,
+  cursorFxRiseSteer,
   cursorFxSpawnVelocity,
   progressMilestoneIndex,
   resolveCursorFxDeviceProfile,
@@ -147,6 +148,12 @@ assert(
     assert(fountain.vy <= 0, `fountain spawn #${i} must go up or stay`);
     fountainUp += fountain.vy;
   }
+  const edge = () => 0.99;
+  assert(
+    Math.abs(cursorFxSpawnVelocity("rise", CURSOR_FX_RISE_VELOCITY, edge).vx) <
+      Math.abs(cursorFxSpawnVelocity("fall", CURSOR_FX_FALL_VELOCITY, edge).vx) / 2,
+    "rise trail scatters sideways much less than fall so coins stay bunched",
+  );
   assert(fallDown > 0, "fall sample accumulates downward speed");
   assert(riseUp < 0, "rise sample accumulates upward speed");
   assert(fountainUp <= 0, "fountain sample never goes down initially");
@@ -177,6 +184,34 @@ for (const coarse of [true, false]) {
 for (let i = 0; i < 40; i += 1) {
   const burst = cursorFxBurstVelocity(CURSOR_FX_BURST_VELOCITY, () => (i % 10) / 10);
   assert(burst.vy < 0, `burst #${i} pops upward first`);
+}
+
+{
+  // Coin kicked sideways off the finger still flies straight into the bar.
+  const target = { x: 200, y: 50 };
+  const p = { x: 60, y: 600, vx: 3, vy: -1 };
+  const accel = -CURSOR_FX_RISE_GRAVITY;
+  let frames = 0;
+  let maxOffLine = 0;
+  for (; frames < 400; frames += 1) {
+    p.x += p.vx;
+    p.y += p.vy;
+    const v = cursorFxRiseSteer(p, target, accel);
+    if (!v) break;
+    p.vx = v.vx;
+    p.vy = v.vy;
+    if (frames >= 15) {
+      const heading = Math.atan2(p.vy, p.vx);
+      const toTarget = Math.atan2(target.y - p.y, target.x - p.x);
+      maxOffLine = Math.max(maxOffLine, Math.abs(heading - toTarget));
+    }
+  }
+  assert(frames < 400, "rise coin reaches the coin bar");
+  assert(maxOffLine < 0.05, `rise coin flies straight after the kick (off by ${maxOffLine} rad)`);
+  assert(
+    cursorFxRiseSteer({ x: 200, y: 40, vx: 0, vy: -3 }, target, accel) === null,
+    "coin above the bar is culled",
+  );
 }
 
 console.log(

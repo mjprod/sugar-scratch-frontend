@@ -6,6 +6,7 @@ import {
   CURSOR_FX_BURST_SIZE_MUL,
   CURSOR_FX_EMIT_MODE,
   cursorFxBurstVelocity,
+  cursorFxRiseSteer,
   cursorFxSpawnVelocity,
   type CursorFxEmitMode,
 } from "../modules/cursorFxCelebrate";
@@ -370,6 +371,19 @@ function FairyDustCursorImpl({
     context.setTransform(overlayDpr, 0, 0, overlayDpr, 0, 0);
 
     const particles = particlesRef.current;
+    // Rise target: top coin bar centre in overlay coords (top-centre fallback).
+    const riseTarget = { x: width * 0.5, y: 0 };
+    const measureRiseTarget = () => {
+      const badge = (targetElement.closest(".stage") ?? document).querySelector(
+        ".stage-game__top-coin-badge",
+      );
+      if (!badge) return;
+      const b = badge.getBoundingClientRect();
+      const host = element ? targetElement.getBoundingClientRect() : { left: 0, top: 0 };
+      riseTarget.x = b.left + b.width / 2 - host.left;
+      riseTarget.y = b.top + b.height / 2 - host.top;
+    };
+    measureRiseTarget();
     let animationFrameId = 0;
     let running = false;
     let timeMs = 0;
@@ -418,10 +432,13 @@ function FairyDustCursorImpl({
         const particle = particles[i];
         particle.x += particle.vx;
         particle.y += particle.vy;
-        particle.vy += g;
-        // Rise mode: soft home toward the top-center coin dock.
         if (g < 0) {
-          particle.vx += (width * 0.5 - particle.x) * 0.002;
+          const v = cursorFxRiseSteer(particle, riseTarget, -g);
+          if (!v) continue;
+          particle.vx = v.vx;
+          particle.vy = v.vy;
+        } else {
+          particle.vy += g;
         }
 
         if (
@@ -532,6 +549,7 @@ function FairyDustCursorImpl({
       } = configRef.current;
       const want = countOverride ?? count;
       const spawnCount = Math.min(want, MAX_PARTICLES - particles.length);
+      if (spawnCount > 0 && particles.length === 0) measureRiseTarget();
 
       for (let i = 0; i < spawnCount; i += 1) {
         const type = types[Math.floor(Math.random() * types.length)];

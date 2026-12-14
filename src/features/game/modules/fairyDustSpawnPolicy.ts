@@ -34,7 +34,7 @@ export function shouldSampleFabricAlpha(opts: {
  * Measured from that anchor — not per move event — so slow strokes still trail.
  */
 export function fairyDustSpawnMinDistancePx(coarsePointer: boolean): number {
-  return coarsePointer ? 30 : 14;
+  return coarsePointer ? 15 : 8;
 }
 
 /** `dx`/`dy` are the offset from the last emitted coin (the trail anchor). */

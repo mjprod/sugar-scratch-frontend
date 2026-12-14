@@ -32,6 +32,10 @@ export const COIN_BAR_AWARD_PULSE = Object.freeze({
   sparkSpeed: 2.1,
   bloom: 1.4,
   highlight: 1.45,
+  /** Fill leans further into the gold tint. */
+  interior: 1.6,
+  /** Fill a touch more opaque (0.82 → ~0.9). */
+  darkness: 1.1,
 });
 
 /** Fever Mode rim — hotter bloom/sparks; palette lives in the shader. */
@@ -160,6 +164,11 @@ export function createCoinBar(root: HTMLElement): CoinBarApi {
     gl.uniform1f(
       uniforms.highlight,
       settings.highlight * (f?.highlight ?? 1) * (m?.highlight ?? 1),
+    );
+    gl.uniform1f(uniforms.interior, settings.interior * (m?.interior ?? 1));
+    gl.uniform1f(
+      uniforms.darkness,
+      Math.min(1, settings.darkness * (m?.darkness ?? 1)),
     );
   }
 
