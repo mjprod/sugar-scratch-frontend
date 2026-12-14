@@ -37,11 +37,15 @@ body[data-theme="v8"]
   /* Thumbs stack: toggle clearance + label + circles + pad + gap. */
   --carsousel-02-thumbs-h: 7.25rem;
   /*
-   * TEMP: seasons plate parked high so we can walk it down on device.
-   * Only drives .influencer-carsousel-02__thumbs (+ glass CTAs above it).
+   * Play stays on the old collapsed clearance. The seasons plate sits above it,
+   * including the Progress / Seasons pills that hang below the plate edge.
    */
+  --carsousel-02-play-bottom: calc(
+    96px + 0.75dvh + env(safe-area-inset-bottom, 0px) + 2rem + 1.35rem + 1dvh
+  );
   --carsousel-02-thumbs-bottom: calc(
-    96px + 0.75dvh + env(safe-area-inset-bottom, 0px) + 2rem
+    var(--carsousel-02-play-bottom) + 4.5625rem + 1.5rem +
+      var(--carsousel-02-bottom-bleed, 0px)
   );
   position: absolute;
   top: 0;
@@ -74,10 +78,9 @@ body[data-theme="v8"]
   align-items: center;
   justify-content: center;
   padding-inline: var(--space-6);
-  /* Clear seasons plate so copy isn't hidden behind the dock. */
+  /* Clear the play dock — it now sits below the seasons plate. */
   padding-bottom: calc(
-    var(--carsousel-02-thumbs-bottom, 0px) + var(--carsousel-02-thumbs-h, 0px) +
-      var(--space-4)
+    var(--carsousel-02-play-bottom, 0px) + 4.5625rem + var(--space-4)
   );
   box-sizing: border-box;
 }
@@ -296,16 +299,13 @@ body[data-theme="v8"]
 }
 
 /*
- * Viewport-bleed: Play CTAs sit just above the seasons strip.
- * Stage pack floor is flush (bottom-bleed 0), so no pad compensation.
+ * Viewport-bleed: Play stays put. The seasons plate, including its pills,
+ * sits above this dock and no longer pushes it up when the drawer opens.
  */
 body[data-theme="v8"]
   .influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
   .mobile-css-carousel__glass-dock {
-  bottom: calc(
-    var(--carsousel-02-thumbs-bottom, 0px) + var(--carsousel-02-thumbs-h, 0px) +
-      1dvh - var(--carsousel-02-bottom-bleed, 0px)
-  );
+  bottom: var(--carsousel-02-play-bottom, 0px);
 }
 
 /*
@@ -876,8 +876,10 @@ body[data-theme="v8"]
     --carsousel-02-bottom-bleed: calc(
       env(safe-area-inset-bottom, 0px) + 1.5rem
     );
+    --carsousel-02-play-bottom: calc(1.35rem + 1dvh);
     --carsousel-02-thumbs-bottom: calc(
-      env(safe-area-inset-bottom, 0px) + 1.5rem
+      var(--carsousel-02-play-bottom) + 4.5625rem + 1.5rem +
+      var(--carsousel-02-bottom-bleed, 0px)
     );
   }
 }

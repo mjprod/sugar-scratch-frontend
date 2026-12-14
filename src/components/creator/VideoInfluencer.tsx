@@ -503,35 +503,6 @@ export function VideoInfluencer({
           })}
         </div>
       </div>
-      <div className="home-featured-coverflow-frame">
-        {items.length === 0 ? (
-          <p className="influencer-carsousel-02__empty" role="status">
-            No themes in this season yet
-          </p>
-        ) : (
-          <MobileCoverFlow
-            items={items}
-            selectedId={selectedId}
-            glow="oklch(0.798 0.104 207.84)"
-            buying={false}
-            addedToPocket={false}
-            flat
-            stageBackdropSrc={stageBackdropSrc}
-            stageBackdropSrc2x={stageBackdropSrc2x}
-            stageBackdropLabel={stageBackdropLabel}
-            slideCta="view"
-            viewCssTone="purple"
-            onSelect={setSelectedId}
-            onDeselect={() => undefined}
-            onFocusChange={(item) => {
-              setFocused(item);
-              if (item) setSelectedId(item.id);
-            }}
-            onBuy={() => undefined}
-            onView={onView}
-          />
-        )}
-      </div>
       <div
         className={[
           "influencer-carsousel-02__thumbs",
@@ -649,6 +620,35 @@ export function VideoInfluencer({
             </div>
           </div>
         </div>
+      </div>
+      <div className="home-featured-coverflow-frame">
+        {items.length === 0 ? (
+          <p className="influencer-carsousel-02__empty" role="status">
+            No themes in this season yet
+          </p>
+        ) : (
+          <MobileCoverFlow
+            items={items}
+            selectedId={selectedId}
+            glow="oklch(0.798 0.104 207.84)"
+            buying={false}
+            addedToPocket={false}
+            flat
+            stageBackdropSrc={stageBackdropSrc}
+            stageBackdropSrc2x={stageBackdropSrc2x}
+            stageBackdropLabel={stageBackdropLabel}
+            slideCta="view"
+            viewCssTone="purple"
+            onSelect={setSelectedId}
+            onDeselect={() => undefined}
+            onFocusChange={(item) => {
+              setFocused(item);
+              if (item) setSelectedId(item.id);
+            }}
+            onBuy={() => undefined}
+            onView={onView}
+          />
+        )}
       </div>
     </div>
   );
