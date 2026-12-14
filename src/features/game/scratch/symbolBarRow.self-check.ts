@@ -87,24 +87,19 @@ for (const w of [374, 398, 430]) {
 assert(slotAt(390, HUD_EDGE_PHONE) < MAX_SLOT, "390px phone should shrink slots");
 assert(slotAt(430, HUD_EDGE_DESKTOP) === MAX_SLOT, "430px desktop shell should keep 40px slots");
 
-/* Showcase reverse-dock entrance (untip + unspin + hold + fly) must finish
-   before TOP_BAR_SHOWCASE_MS so the pulse still has room. Keep in sync with
-   SHOWCASE_REVERSE_ENTRANCE_MS in TopSymbolBar.tsx. */
-const DOCK_SETTLE_ROTATE_MS = 280;
-const DOCK_SYMBOL_PRE_ROTATE_MS = 180;
-const DOCK_SYMBOL_PRE_ROTATE_STAGGER_MS = 40;
-const DOCK_SETTLE_HOLD_MS = 220;
-const DOCK_FLY_MS = 320;
+/* Showcase slot flight back to center must finish before TOP_BAR_SHOWCASE_MS
+   so the pulse still has room. Keep in sync with TopSymbolBar.tsx. */
+const SLOT_DOCK_MS = 420;
+const SLOT_DOCK_FOLLOW_MS = 120;
+const SLOT_DOCK_STAGGER_MS = 40;
 const TOP_BAR_SHOWCASE_MS = 4000;
 const SHOWCASE_REVERSE_ENTRANCE_MS =
-  DOCK_SETTLE_ROTATE_MS +
-  DOCK_SYMBOL_PRE_ROTATE_MS +
-  DOCK_SYMBOL_PRE_ROTATE_STAGGER_MS * (SLOT_COUNT - 1) +
-  DOCK_SETTLE_HOLD_MS +
-  DOCK_FLY_MS;
+  SLOT_DOCK_FOLLOW_MS +
+  SLOT_DOCK_STAGGER_MS * (SLOT_COUNT - 2) +
+  SLOT_DOCK_MS;
 assert(
-  SHOWCASE_REVERSE_ENTRANCE_MS === 1200,
-  `showcase reverse entrance is ${SHOWCASE_REVERSE_ENTRANCE_MS}, expected 1200`,
+  SHOWCASE_REVERSE_ENTRANCE_MS === 700,
+  `showcase reverse entrance is ${SHOWCASE_REVERSE_ENTRANCE_MS}, expected 700`,
 );
 assert(
   SHOWCASE_REVERSE_ENTRANCE_MS < TOP_BAR_SHOWCASE_MS,

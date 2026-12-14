@@ -290,6 +290,7 @@ textarea:focus-visible {
   mask-repeat: no-repeat;
   -webkit-mask-mode: alpha;
   mask-mode: alpha;
+  transition: opacity 320ms ease;
 }
 
 /* Border ring only — can be masked without touching the bg image. */
@@ -310,6 +311,30 @@ textarea:focus-visible {
   mask-repeat: no-repeat;
   -webkit-mask-mode: alpha;
   mask-mode: alpha;
+  transition: opacity 320ms ease;
+}
+
+/* After the symbols are revealed, drop the reddish dock plate before the
+   slots fly left. Stay gone through the flight and the left rail. */
+.top-symbol-bar.is-cleared::before,
+.top-symbol-bar.is-cleared::after,
+.top-symbol-bar.is-dock-exiting::before,
+.top-symbol-bar.is-dock-exiting::after,
+.top-symbol-bar.is-force-revealed::before,
+.top-symbol-bar.is-force-revealed::after,
+.top-symbol-bar.is-phase-docked::before,
+.top-symbol-bar.is-phase-docked::after {
+  opacity: 0;
+}
+
+/* Showcase brings the plate back. Later than the force-revealed hide, which
+   stays on after the symbols are already shown. Existing 320ms opacity
+   transitions on ::before / ::after carry the fade. */
+.top-symbol-bar.is-phase-showcase::before {
+  opacity: var(--bar-image-opacity);
+}
+.top-symbol-bar.is-phase-showcase::after {
+  opacity: 1;
 }
 
 /* Lab outline: show plate (::before) vs border (::after) bounds while tuning. */
@@ -980,7 +1005,9 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   animation: none;
   background: transparent;
   border: 0 !important;
-  box-shadow: 0 10px 24px rgb(0 0 0 / 25%);
+  /* No drop shadow — the left dock should not read as a capsule outline.
+     Beats .symbol-bar.is-symbols-complete, which otherwise restores the shadow. */
+  box-shadow: none;
   overflow: hidden;
   z-index: 9;
   opacity: 1;
@@ -1303,17 +1330,26 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   animation: none;
 }
 
-/* Pulse after reverse-dock entrance (~1200ms — keep in sync with
+/* Slots leave the bar box while they fly into the left dock. */
+.top-symbol-bar.is-slot-docking {
+  overflow: visible !important;
+}
+
+.top-symbol-bar.is-slot-docking .top-symbol-slot {
+  position: relative;
+}
+
+/* Pulse after the slot flight (~700ms — keep in sync with
    SHOWCASE_REVERSE_ENTRANCE_MS in TopSymbolBar.tsx). */
 .top-symbol-bar.is-phase-showcase
   .top-symbol-slot.is-matched.is-pulsing
   .game-symbol-lottie {
-  animation: top-bar-slot-found-pulse 700ms ease-in-out 1200ms infinite;
+  animation: top-bar-slot-found-pulse 700ms ease-in-out 700ms infinite;
 }
 
 @supports (animation-delay: calc(sibling-index() * 0.1s)) {
   .top-symbol-bar.is-phase-showcase .top-symbol-slot.is-matched.is-pulsing {
-    --pulse-stagger: calc(1200ms + (sibling-index() - 1) * 60ms);
+    --pulse-stagger: calc(700ms + (sibling-index() - 1) * 60ms);
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing
@@ -1326,32 +1362,32 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(1)
     .game-symbol-lottie {
-    animation-delay: 1200ms;
+    animation-delay: 700ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(2)
     .game-symbol-lottie {
-    animation-delay: 1260ms;
+    animation-delay: 760ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(3)
     .game-symbol-lottie {
-    animation-delay: 1320ms;
+    animation-delay: 820ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(4)
     .game-symbol-lottie {
-    animation-delay: 1380ms;
+    animation-delay: 880ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(5)
     .game-symbol-lottie {
-    animation-delay: 1440ms;
+    animation-delay: 940ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(6)
     .game-symbol-lottie {
-    animation-delay: 1500ms;
+    animation-delay: 1000ms;
   }
 }
 
@@ -1601,6 +1637,10 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   /* No gold completion ring on the top bar plate. */
   border-color: transparent;
   box-shadow: 0 10px 24px rgb(0 0 0 / 25%);
+}
+
+.top-symbol-bar.is-phase-docked.is-symbols-complete:not(.is-fully-revealed) {
+  box-shadow: none;
 }
 
 .auto-scratch-hint {
