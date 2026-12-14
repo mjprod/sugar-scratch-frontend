@@ -4,7 +4,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import "@/components/creator/mcp-photo-play-cta-css.css";
 import { MeshGlowHost } from "@/components/mesh-glow";
 import {
@@ -279,7 +279,24 @@ export function ScratchModeToggle({ value, onChange, onBack }: Props) {
         >
           <span ref={marbleRef} className="scratch-mode-toggle__marble">
             <span className="scratch-mode-toggle__marble-rim mcp-photo-play-cta-css-wrap">
-              <span className="scratch-mode-toggle__marble-face mcp-photo-play-cta-css" />
+              <span className="scratch-mode-toggle__marble-face mcp-photo-play-cta-css">
+                <span className="scratch-mode-toggle__chevron-clip">
+                  <ChevronRight
+                    className="scratch-mode-toggle__chevron scratch-mode-toggle__chevron--trail"
+                    strokeWidth={2.6}
+                    aria-hidden
+                  />
+                  <ChevronRight
+                    className="scratch-mode-toggle__chevron scratch-mode-toggle__chevron--trail"
+                    strokeWidth={2.6}
+                    aria-hidden
+                  />
+                  <ChevronRight
+                    className="scratch-mode-toggle__chevron"
+                    strokeWidth={2.6}
+                  />
+                </span>
+              </span>
             </span>
           </span>
         </div>
