@@ -485,6 +485,7 @@ export function MyCollectionSection({
                 avatarUrl={avatarFor(creator, model)}
                 progress={progress}
                 progressPending={pending}
+                badge={creator.id === "julianaval" ? "New" : undefined}
                 onClick={() => {
                   const scroller =
                     document.querySelector<HTMLElement>("[data-page-scroll]");
