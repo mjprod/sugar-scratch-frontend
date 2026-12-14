@@ -988,7 +988,19 @@
   z-index: 1;
 }
 
-.stage-game__top-chrome-status-notes .scratch-frame-progress__feedback {
+/* Motion: find toast sits bottom-left, under any free-play / diamond cards. */
+.stage-game__bottom-chrome-status-notes {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex: 0 0 auto;
+  height: var(--bottom-chrome-h);
+  min-height: var(--bottom-chrome-h);
+  pointer-events: none;
+}
+
+.stage-game__top-chrome-status-notes .scratch-frame-progress__feedback,
+.stage-game__bottom-chrome-status-notes .scratch-frame-progress__feedback {
   flex: 0 0 auto;
   align-self: stretch;
   width: max-content;

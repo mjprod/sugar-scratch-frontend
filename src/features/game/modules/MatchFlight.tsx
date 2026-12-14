@@ -4,6 +4,7 @@ import { GameSymbolIcon } from "./GameSymbolIcon";
 import { shouldPreferStaticSymbolLottie } from "./symbolLottiePolicy";
 import {
   MATCH_ANTICIPATION_MS,
+  MATCH_REVEAL_DOT_MS,
   MATCH_SEQUENCE_MS,
   MATCH_SHAKE_CYCLE_MS,
   MATCH_SHAKE_CYCLES,
@@ -61,6 +62,8 @@ export function MatchFlight({
   const coinRef = useRef<HTMLDivElement>(null);
   const trailRef = useRef<HTMLDivElement>(null);
   const onArriveRef = useRef(onArrive);
+  // Anticipated flights wait for the reveal dot before the symbol pops.
+  const coinDelayMs = delayMs + (anticipate ? MATCH_REVEAL_DOT_MS : 0);
 
   useEffect(() => {
     onArriveRef.current = onArrive;
@@ -75,7 +78,7 @@ export function MatchFlight({
     if (reduceMotion) {
       const timer = window.setTimeout(() => {
         onArriveRef.current();
-      }, delayMs);
+      }, coinDelayMs);
       return () => window.clearTimeout(timer);
     }
 
@@ -132,7 +135,7 @@ export function MatchFlight({
       () => {
         raf = requestAnimationFrame(frame);
       },
-      delayMs + (anticipate ? MATCH_ANTICIPATION_MS : 0),
+      coinDelayMs + (anticipate ? MATCH_ANTICIPATION_MS : 0),
     );
 
     return () => {
@@ -141,11 +144,25 @@ export function MatchFlight({
       // Nothing outlives the flight, however early it was torn down.
       trail?.replaceChildren();
     };
-  }, [fromX, fromY, toX, toY, delayMs, anticipate]);
+  }, [fromX, fromY, toX, toY, coinDelayMs, anticipate]);
 
   return (
     <>
       <div ref={trailRef} className="match-trail" aria-hidden="true" />
+      {anticipate ? (
+        <span
+          className="match-reveal-dot"
+          style={
+            {
+              left: `${fromX}px`,
+              top: `${fromY}px`,
+              "--match-delay-ms": `${delayMs}ms`,
+              "--match-reveal-dot-ms": `${MATCH_REVEAL_DOT_MS}ms`,
+            } as CSSProperties
+          }
+          aria-hidden="true"
+        />
+      ) : null}
       <div
         ref={coinRef}
         className={[
@@ -163,7 +180,7 @@ export function MatchFlight({
             "--match-sequence-ms": `${
               anticipate ? MATCH_SEQUENCE_MS : MATCH_TRAVEL_MS
             }ms`,
-            "--match-delay-ms": `${delayMs}ms`,
+            "--match-delay-ms": `${coinDelayMs}ms`,
             "--match-shake-start-ms": `${MATCH_SHAKE_START_MS}ms`,
             "--match-shake-cycle-ms": `${MATCH_SHAKE_CYCLE_MS}ms`,
             "--match-shake-cycles": `${MATCH_SHAKE_CYCLES}`,

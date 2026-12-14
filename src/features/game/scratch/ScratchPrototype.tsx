@@ -114,7 +114,10 @@ import {
   unlockCountdownSound,
 } from "../modules/InitialCountdown";
 import { MatchFlight } from "../modules/MatchFlight";
-import { MATCH_SEQUENCE_MS } from "../modules/matchFlightPath";
+import {
+  MATCH_REVEAL_DOT_MS,
+  MATCH_SEQUENCE_MS,
+} from "../modules/matchFlightPath";
 import {
   advanceHuntHintCycle,
   applyBodyFindHits,
@@ -2323,7 +2326,10 @@ export function ScratchPrototype({
     const epoch = autoCoinEpochRef.current;
     const staggerMs = Math.max(COIN_FLIGHT_STAGGER_MS, MATCH_FLIGHT_STAGGER_MS);
     const safetyMs =
-      MATCH_SEQUENCE_MS + staggerMs * Math.max(0, flown - 1) + 500;
+      MATCH_REVEAL_DOT_MS +
+      MATCH_SEQUENCE_MS +
+      staggerMs * Math.max(0, flown - 1) +
+      500;
     if (autoCoinRevealTimerRef.current !== null) {
       window.clearTimeout(autoCoinRevealTimerRef.current);
     }
@@ -6375,10 +6381,6 @@ export function ScratchPrototype({
                   </div>
                 ) : null}
               </div>
-              <div
-                className="stage-game__top-chrome-status-notes"
-                data-progress-toast-slot="1"
-              />
             </div>
           </div>
           {/* One TopSymbolBar for the whole match sequence:
@@ -6427,7 +6429,7 @@ export function ScratchPrototype({
             settling={frameSettling}
           />
 
-          {/* Bottom HUD: [ coin count | Sugar Scratch logo ]. Badge idle-hides. */}
+          {/* Bottom HUD: [ coin count + found toast | Sugar Scratch logo ]. Badge idle-hides. */}
           <div className="stage-game__bottom-chrome">
             <div className="stage-game__bottom-chrome-row is-status">
               <div className="stage-game__bottom-chrome-status-cards">
@@ -6458,6 +6460,10 @@ export function ScratchPrototype({
                     </div>
                   </div>
                 ) : null}
+                <div
+                  className="stage-game__bottom-chrome-status-notes"
+                  data-progress-toast-slot="1"
+                />
               </div>
               <div
                 className="stage-game__bottom-chrome-brand"
@@ -6496,17 +6502,20 @@ export function ScratchPrototype({
                   {/* Matches unmount immediately — the flying coin owns the only
                       Lottie copy, then the top-bar slot keeps it. Misses stay. */}
                   {bodyRevealed[index] && !bodyFindHits[index] ? (
-                    <span className="body-symbol-icon">
-                      <GameSymbolIcon
-                        typeId={typeId}
-                        size={BODY_SYMBOL_ICON_PX}
-                        pixelScale={1.2}
-                        preferStatic={shouldPreferStaticSymbolLottie({
-                          coarsePointer: CURSOR_FX_DEVICE.coarsePointer,
-                        })}
-                        paused
-                      />
-                    </span>
+                    <>
+                      <span className="body-symbol-dot" aria-hidden="true" />
+                      <span className="body-symbol-icon is-delayed">
+                        <GameSymbolIcon
+                          typeId={typeId}
+                          size={BODY_SYMBOL_ICON_PX}
+                          pixelScale={1.2}
+                          preferStatic={shouldPreferStaticSymbolLottie({
+                            coarsePointer: CURSOR_FX_DEVICE.coarsePointer,
+                          })}
+                          paused
+                        />
+                      </span>
+                    </>
                   ) : null}
                 </div>
               ))

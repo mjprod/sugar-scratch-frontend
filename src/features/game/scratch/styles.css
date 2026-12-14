@@ -1912,7 +1912,8 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   pointer-events: none;
   text-align: center;
   transform: none;
-  transform-origin: top center;
+  /* Bottom-left toast: grows up out of the HUD corner. */
+  transform-origin: bottom left;
   /* Same Apple anticipate → overshoot settle as homepage anchored dialogs. */
   animation: scratch-feedback-in 480ms both;
   box-sizing: border-box;
@@ -2060,23 +2061,23 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
 }
 
-/* Mirrors coverflow-buy-confirm-enter / coverflow-confirm-enter (homepage). */
+/* Mirrors coverflow-buy-confirm-enter, flipped to rise from below (bottom HUD). */
 @keyframes scratch-feedback-in {
   0% {
     opacity: 0;
-    transform: translateY(-8px) scale(0.84);
+    transform: translateY(8px) scale(0.84);
     animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
   }
 
   16% {
     opacity: 0.75;
-    transform: translateY(-11px) scale(0.76);
+    transform: translateY(11px) scale(0.76);
     animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   58% {
     opacity: 1;
-    transform: translateY(4px) scale(1.06);
+    transform: translateY(-4px) scale(1.06);
     animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
@@ -2095,13 +2096,13 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 
   18% {
     opacity: 1;
-    transform: translateY(5px) scale(1.06);
+    transform: translateY(-5px) scale(1.06);
     animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   100% {
     opacity: 0;
-    transform: translateY(-10px) scale(0.78);
+    transform: translateY(10px) scale(0.78);
   }
 }
 
@@ -4413,7 +4414,8 @@ dd {
   }
 }
 
-.photo-scratch-stage .body-symbol-dot {
+.body-symbol-dot,
+.match-reveal-dot {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -4428,11 +4430,27 @@ dd {
   pointer-events: none;
 }
 
+/* Motion match: the dot marks the reveal spot until MatchFlight's coin pops
+   (--match-reveal-dot-ms later). Lives in the stage, above the scratch layer. */
+.match-reveal-dot {
+  z-index: 12;
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-dot {
+  .body-symbol-marker.is-revealed .body-symbol-dot {
     animation:
       photo-symbol-dot-in 180ms cubic-bezier(0.34, 1.2, 0.5, 1) both,
       photo-symbol-dot-out 140ms ease-in 160ms forwards;
+  }
+
+  .match-reveal-dot {
+    animation:
+      photo-symbol-dot-in 180ms cubic-bezier(0.34, 1.2, 0.5, 1)
+        var(--match-delay-ms, 0ms) both,
+      photo-symbol-dot-out 140ms ease-in
+        calc(var(--match-delay-ms, 0ms) + var(--match-reveal-dot-ms, 160ms))
+        forwards;
   }
 
   .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-icon {
@@ -4440,24 +4458,20 @@ dd {
       both;
   }
 
-  .photo-scratch-stage
-    .body-symbol-marker.is-revealed
-    .body-symbol-icon.is-delayed {
+  .body-symbol-marker.is-revealed .body-symbol-icon.is-delayed {
     animation: photo-symbol-bounce-in 420ms cubic-bezier(0.34, 1.2, 0.5, 1)
       160ms both;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-dot {
+  .body-symbol-marker.is-revealed .body-symbol-dot {
     animation: none;
     opacity: 0;
   }
 
   .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-icon,
-  .photo-scratch-stage
-    .body-symbol-marker.is-revealed
-    .body-symbol-icon.is-delayed {
+  .body-symbol-marker.is-revealed .body-symbol-icon.is-delayed {
     animation: none;
   }
 }
