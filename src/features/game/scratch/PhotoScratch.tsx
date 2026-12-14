@@ -3742,7 +3742,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                 <code>?card=</code>.
               </li>
               <li>Click and drag on the canvas to scratch the clothes off.</li>
-              <li>Turn on phone tilt in Profile to enable tilt parallax.</li>
             </ol>
           </section>
 

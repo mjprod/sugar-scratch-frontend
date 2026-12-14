@@ -30,7 +30,7 @@ for (let ms = 0; ms <= full.resultAtMs + 100; ms += 10) {
   assert(idx >= last, `phase went backwards at ${ms}ms`);
   last = idx;
 }
-assert(FINALE_HOLD_MS === 4000, "hold after shatter is 4s");
+assert(FINALE_HOLD_MS === 2500, "hold after shatter is 2.5s");
 assert(finalePhaseAt(0, full) === "charge", "finale starts charging");
 assert(
   finalePhaseAt(FINALE_CHARGE_MS, full) === "burst",

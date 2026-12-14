@@ -11,7 +11,6 @@ import {
   Receipt,
   Settings,
   SlidersHorizontal,
-  Smartphone,
   ShieldCheck,
   Trash2,
   Users,
@@ -29,7 +28,6 @@ import { HomeSiteFooter } from "@/components/home/HomeSiteFooter";
 import { ConvertDustIcon } from "@/components/WalletBalancesPopover";
 import { CoinLottie } from "@/components/ui/CoinLottie";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
-	import { useMotion } from "@/features/collection/hooks/useMotion";
 	import {
 	  getHdVideoEnabled,
 	  setHdVideoEnabled,
@@ -173,28 +171,9 @@ export function UserDashboardScreen({
       ? `Confirm convert ${previewOption.coins} Coins for ${formatExchangeDiamondAmount(previewOption.diamonds)} Diamonds`
       : `Convert ${previewOption.coins} Coins for ${formatExchangeDiamondAmount(previewOption.diamonds)} Diamonds`;
   const legalTitleId = useId();
-  const {
-    enabled: motionEnabled,
-    permission: motionPermission,
-    supported: motionSupported,
-    toggleEnabled: toggleMotionEnabled,
-  } = useMotion();
-	  const tiltActive = motionEnabled && motionPermission === "granted";
   const pageScrolling = usePageScrollActive();
 	  const [hdVideo, setHdVideo] = useState(() => getHdVideoEnabled());
 	  const [hdWarning, setHdWarning] = useState(false);
-  const tiltLabel = !motionSupported
-    ? "Motion not supported"
-    : motionPermission === "denied"
-      ? "Motion permission denied"
-      : tiltActive
-        ? "Disable phone tilt"
-        : "Enable phone tilt";
-  const tiltHint = !motionSupported
-    ? "Tilt needs a phone that reports how it is tipped."
-    : motionPermission === "denied"
-      ? "Tilt needs motion access. Allow Motion and Orientation for this site in your browser settings, then turn Tilt on again."
-      : "Tilt moves packs and cards when you tip your phone.";
   const hdHint = "HD plays sharper card video and uses more data.";
 
   const handle = (username || name || "collector")
@@ -353,29 +332,6 @@ export function UserDashboardScreen({
 
           <div className="profile-hero-actions">
             <button
-              type="button"
-              role="switch"
-              aria-label={tiltLabel}
-              title={tiltLabel}
-              aria-describedby="profile-control-hint"
-              aria-checked={tiltActive}
-              disabled={!motionSupported}
-              onClick={() => {
-                void toggleMotionEnabled();
-              }}
-              className={[
-                "profile-action-btn profile-action-btn--tilt",
-                tiltActive ? "is-active" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              <Smartphone className="size-5 shrink-0" aria-hidden="true" />
-		              <span className="profile-action-label">
-		                {tiltActive ? "Tilt ON" : "Tilt OFF"}
-		              </span>
-	            </button>
-	            <button
 	              type="button"
 	              role="switch"
               aria-label={hdVideo ? "Disable HD videos" : "Enable HD videos"}
@@ -403,7 +359,7 @@ export function UserDashboardScreen({
           </div>
         </div>
         <p id="profile-control-hint" className="profile-hero-hint">
-          {tiltHint} {hdHint}
+          {hdHint}
         </p>
 	      </div>
 	

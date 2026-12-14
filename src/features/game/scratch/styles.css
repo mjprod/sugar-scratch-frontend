@@ -1291,8 +1291,11 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   flex-direction: row;
   translate: -50% -50%;
   rotate: 0deg;
-  scale: 1.04;
   transform: none;
+  /* Same footprint as the center reveal row. */
+  gap: var(--game-center-gap, 0.55rem);
+  padding: var(--game-center-pad-y, 0.7rem) var(--game-center-pad-x, 0.9rem);
+  max-width: min(92cqw, calc(100% - 1.5rem));
   pointer-events: none;
   cursor: default;
   transition: none;
@@ -1405,7 +1408,8 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   }
 }
 
-.top-symbol-bar.is-phase-center .top-symbol-slot {
+.top-symbol-bar.is-phase-center .top-symbol-slot,
+.top-symbol-bar.is-phase-showcase .top-symbol-slot {
   width: var(--game-center-slot, 2.75rem);
   height: var(--game-center-slot, 2.75rem);
   flex: 0 0 var(--game-center-slot, 2.75rem);
