@@ -312,12 +312,17 @@
   pointer-events: none;
 }
 
+/* Trails stay smaller than the leading chevron. The farther copy is smaller still. */
 .scratch-mode-toggle__chevron--trail:nth-child(1) {
   --trail-opacity: 0.62;
+  width: 0.56rem;
+  height: 0.56rem;
 }
 
 .scratch-mode-toggle__chevron--trail:nth-child(2) {
   --trail-opacity: 0.34;
+  width: 0.42rem;
+  height: 0.42rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
