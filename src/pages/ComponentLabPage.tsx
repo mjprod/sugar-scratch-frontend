@@ -41,7 +41,6 @@ import {
 } from "@/components/collection/InfluencerHolder";
 import { InfluencerCarsousel02 } from "@/components/creator/InfluencerCarsousel02";
 import { InfluencerCarousel03 } from "@/components/creator/InfluencerCarousel03";
-import { GlassActionButton, GlassBadge } from "@/components/liquid-glass";
 import { ProgressAvatar } from "@/components/progress-avatar/ProgressAvatar";
 import { fetchCatalogPhotoCards } from "@/features/game/shared/catalog";
 import { PackPreview } from "@/components/pack-preview/PackPreview";
@@ -71,12 +70,6 @@ import {
   type CollectionProgressCounts,
 } from "@/services/creatorBoard";
 import figmaPoster from "@/assets/component-lab/1e21a68ca6be26dfd06df3fc4951ef8f06b7f7d2.png";
-
-async function deployLabPoster() {
-  const response = await fetch(figmaPoster, { cache: "reload" });
-  if (!response.ok) throw new Error(`Deploy failed (${response.status})`);
-  await response.arrayBuffer();
-}
 
 function packPostersFromModel(
   model: Parameters<typeof profileFromModel>[0],
@@ -352,38 +345,6 @@ export function ComponentLabPage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
-        <section className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="text-[15px] font-semibold">Deploy</h2>
-          <p className="mt-1 text-[12px] text-ink-tertiary">
-            Glass action. Press Deploy to load the lab poster.
-          </p>
-          <div className="mt-4">
-            <GlassActionButton
-              material="tinted"
-              className="bg-neutral-900 text-white"
-              pendingLabel="Deploying…"
-              successLabel="Deployed"
-              onAction={deployLabPoster}
-            >
-              Deploy
-            </GlassActionButton>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="text-[15px] font-semibold">Glass badge</h2>
-          <p className="mt-1 text-[12px] text-ink-tertiary">
-            One word on a card corner. Hover the card to speed the text up.
-          </p>
-          <div className="relative mt-6 mr-3 max-w-xs rounded-[28px] border border-line p-6">
-            <p className="text-[22px] font-semibold tracking-tight">Component lab</p>
-            <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-              Sandbox card for the glass badge.
-            </p>
-            <GlassBadge className="absolute -top-2 -right-2 bg-orange-600">New</GlassBadge>
-          </div>
-        </section>
-
         <section className="rounded-2xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

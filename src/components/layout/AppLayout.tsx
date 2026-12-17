@@ -1,12 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { PagePushStage } from "@/components/layout/PagePushStage";
 // The auth sheet is lazy, but its CTA styles must keep their entry-CSS slot
 // ahead of LiquidGlassNav.css / theme.css or equal-specificity rules flip.
 // BorderGlow.css must stay after CtaButton.css (ties on .border-glow-card).
 import "@/components/cta/CtaButton.css";
-import { PacksButton } from "@/components/InboxButton";
 import { LiquidGlassNav } from "@/components/LiquidGlassNav";
 import { MobileDiamondUtility } from "@/components/MobileDiamondBalance";
 import { ChunkErrorBoundary } from "@/components/ui/ChunkErrorBoundary";
@@ -301,33 +300,6 @@ export function AppLayout() {
     };
   }, [guest, invalidateRemoteSession, setInboxUnread]);
 
-  const mobileTrailing = (
-    <div className="flex items-center gap-[var(--space-5)]">
-      <button
-        type="button"
-        onClick={openSearch}
-        aria-label="Search"
-        aria-pressed={onSearch}
-        data-top-nav-target="search"
-        className={[
-          // AC23: ≥44×44 touch target
-          "inbox-utility-btn inbox-utility-btn--ghost relative grid size-11 shrink-0 place-items-center rounded-md border border-transparent bg-transparent text-white/55 transition hover:bg-white/6 hover:text-white/85 active:scale-95",
-          onSearch ? "is-active" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-      >
-        <Search className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
-      </button>
-      <PacksButton
-        onOpen={openCart}
-        variant="ghost"
-        active={onPackPocket}
-        data-top-nav-target="pack-pocket"
-      />
-    </div>
-  );
-
   return (
     <div
       className={[
@@ -343,12 +315,7 @@ export function AppLayout() {
           balance={guest ? null : diamonds}
           onOpenStore={openStore}
           onOpenHome={() => requestTab(guest ? "feed" : "bag")}
-          onOpenPackPocket={openCart}
-          onOpenSearch={openSearch}
-          packsActive={onPackPocket}
-          searchActive={onSearch}
           visible={!hideChrome}
-          trailing={mobileTrailing}
         />
       ) : null}
 

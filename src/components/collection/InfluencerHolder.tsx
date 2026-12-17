@@ -1,7 +1,6 @@
 import { Images, Layers } from "lucide-react";
 import type { CSSProperties } from "react";
 import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
-import { GlassBadge } from "@/components/liquid-glass";
 import type { CollectionProgressCounts } from "@/services/creatorBoard";
 import "@/components/collection/CollectionPage.css";
 
@@ -72,9 +71,9 @@ export function InfluencerHolder({
       }
     >
       {badge ? (
-        <GlassBadge className="absolute top-2 right-2 z-[3] bg-orange-600">
+        <span className="mc-model-card-badge absolute top-2 right-2 z-[3]">
           {badge}
-        </GlassBadge>
+        </span>
       ) : null}
       <span className="mc-model-card-glow" aria-hidden="true">
         <span className="mc-model-card-glow-blob mc-model-card-glow-blob--a" />

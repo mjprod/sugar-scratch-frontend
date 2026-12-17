@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { HomeCoverFlowViewProps } from "@/components/home/DesktopCoverFlow";
 import { MobileCssCarousel } from "@/features/packs/MobileCssCarousel";
 
@@ -13,6 +14,8 @@ export function MobileCoverFlow({
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel,
+  dockLeading = null,
+  dockTrailing = null,
   onSelect,
   onDeselect,
   onFocusChange,
@@ -20,7 +23,11 @@ export function MobileCoverFlow({
   onAddToPocket,
   onView,
   onReady,
-}: HomeCoverFlowViewProps & { onReady?: () => void }) {
+}: HomeCoverFlowViewProps & {
+  onReady?: () => void;
+  dockLeading?: ReactNode;
+  dockTrailing?: ReactNode;
+}) {
   return (
     <div
       className={[
@@ -44,6 +51,8 @@ export function MobileCoverFlow({
         stageBackdropSrc={stageBackdropSrc}
         stageBackdropSrc2x={stageBackdropSrc2x}
         stageBackdropLabel={stageBackdropLabel}
+        dockLeading={dockLeading}
+        dockTrailing={dockTrailing}
         onReady={onReady}
         onBuy={onBuy}
         onAddToPocket={onAddToPocket}

@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide-react";
 import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
 import "./ProgressAvatar.css";
 
@@ -12,7 +11,7 @@ type Props = {
 };
 
 /**
- * Progress control — glass pill with layered avatar + CollectionAvatarRing.
+ * Progress control — avatar thumbnail + CollectionAvatarRing.
  */
 export function ProgressAvatar({
   src,
@@ -32,12 +31,6 @@ export function ProgressAvatar({
         <span className="progress-avatar__wrap">
           <CollectionAvatarRing percent={progress} />
           <img src={src} alt="" decoding="async" draggable={false} />
-        </span>
-      </span>
-      <span className="progress-avatar__pill" aria-hidden="true">
-        <ChevronDown className="size-5" strokeWidth={2.2} aria-hidden="true" />
-        <span className="progress-avatar__label">
-          <span className="progress-avatar__label-text">Progress</span>
         </span>
       </span>
     </button>

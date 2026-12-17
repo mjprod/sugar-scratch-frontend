@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
+import { SeasonsCircleButton } from "@/components/creator/SeasonsCircleButton";
+import { useSeasonsMorph } from "@/components/creator/useSeasonsMorph";
 import { ProgressAvatar } from "@/components/progress-avatar/ProgressAvatar";
 import {
   fetchThemes,
@@ -173,8 +174,9 @@ export function VideoInfluencer({
     items[0]?.id ?? null,
   );
   const [posterTick, setPosterTick] = useState(0);
-  const [seasonsCollapsed, setSeasonsCollapsed] = useState(false);
+  const [seasonsCollapsed, setSeasonsCollapsed] = useState(true);
   const seasonsDrawerId = useId();
+  const seasonsMorph = useSeasonsMorph(!seasonsCollapsed);
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -504,6 +506,7 @@ export function VideoInfluencer({
         </div>
       </div>
       <div
+        ref={seasonsMorph.plateRef}
         className={[
           "influencer-carsousel-02__thumbs",
           seasonsCollapsed ? "is-collapsed" : "",
@@ -511,31 +514,13 @@ export function VideoInfluencer({
           .filter(Boolean)
           .join(" ")}
       >
-        <ProgressAvatar
-          className="influencer-carsousel-02__progress-avatar"
-          src={avatarUrl || "/img/placeholder.webp"}
-          progress={avatarProgress ?? 0}
-          onClick={onAvatarTap}
-        />
-        <button
-          type="button"
-          className="influencer-carsousel-02__thumbs-toggle is-seasons"
-          aria-expanded={!seasonsCollapsed}
-          aria-controls={seasonsDrawerId}
-          aria-label={seasonsCollapsed ? "Show seasons" : "Hide seasons"}
-          onClick={() => setSeasonsCollapsed((collapsed) => !collapsed)}
-        >
-          <ChevronDown className="size-5" strokeWidth={2.2} aria-hidden="true" />
-          <span
-            className="influencer-carsousel-02__thumbs-handle-label"
-            aria-hidden="true"
-          >
-            <span className="influencer-carsousel-02__thumbs-handle-label-text">
-              Seasons
-            </span>
-          </span>
-        </button>
         <div
+          ref={seasonsMorph.glassRef}
+          className="influencer-carsousel-02__thumbs-glass"
+          aria-hidden="true"
+        />
+        <div
+          ref={seasonsMorph.contentRef}
           id={seasonsDrawerId}
           className="influencer-carsousel-02__thumbs-drawer"
           {...(seasonsCollapsed ? { inert: true } : {})}
@@ -639,6 +624,22 @@ export function VideoInfluencer({
             stageBackdropLabel={stageBackdropLabel}
             slideCta="view"
             viewCssTone="purple"
+            dockLeading={
+              <ProgressAvatar
+                className="influencer-carsousel-02__progress-avatar"
+                src={avatarUrl || "/img/placeholder.webp"}
+                progress={avatarProgress ?? 0}
+                onClick={onAvatarTap}
+              />
+            }
+            dockTrailing={
+              <SeasonsCircleButton
+                expanded={!seasonsCollapsed}
+                controlsId={seasonsDrawerId}
+                buttonRef={seasonsMorph.buttonRef}
+                onClick={() => setSeasonsCollapsed((collapsed) => !collapsed)}
+              />
+            }
             onSelect={setSelectedId}
             onDeselect={() => undefined}
             onFocusChange={(item) => {

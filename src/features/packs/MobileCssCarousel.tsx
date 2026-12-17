@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { EffectCoverflow } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -688,6 +689,8 @@ export function MobileCssCarousel({
   notForSaleMotionIds = null,
   motionTheme = "police",
   onUnlock,
+  dockLeading = null,
+  dockTrailing = null,
 }: {
   items: Iteration[];
   onReady?: () => void;
@@ -721,6 +724,10 @@ export function MobileCssCarousel({
   stageBackdropLabel?: string;
   /** Profile / theme: View Now or Play on the active slide instead of Buy Pack. */
   slideCta?: "buy" | "view" | "play";
+  /** Optional control left of the shared Play / View glass plate (e.g. ProgressAvatar). */
+  dockLeading?: ReactNode;
+  /** Optional control right of the shared Play / View glass plate. */
+  dockTrailing?: ReactNode;
   /**
    * Theme Free Play toggle — CTA says Free Play for every motion while on.
    * Pink owned ring still uses ownedFreePlayIds (unlocked only).
@@ -1555,6 +1562,26 @@ export function MobileCssCarousel({
     },
   });
 
+  /** Flat photo/video scratch: one tap = one slide. No hold-to-scroll. */
+  const bindArrowStep = (dir: -1 | 1) => ({
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation();
+      const swiper = swiperRef.current;
+      if (!swiper || swiper.destroyed) return;
+      const last = itemsRef.current.length - 1;
+      const current = swiper.activeIndex;
+      const dest = Math.max(0, Math.min(last, current + dir));
+      if (dest === current) return;
+      swiper.slideTo(dest, 360);
+    },
+    onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+    },
+  });
+
+  const arrowPrevBind = flat ? bindArrowStep(-1) : bindArrowHold(holdPrev);
+  const arrowNextBind = flat ? bindArrowStep(1) : bindArrowHold(holdNext);
+
   const stageGlowClass = compact
     ? ""
     : glowPhase === "prep"
@@ -1852,6 +1879,7 @@ export function MobileCssCarousel({
         (slideCta === "view" || slideCta === "play") &&
         items[activeIndex] ? (
           <div className="mobile-css-carousel__glass-dock swiper-no-swiping">
+            {dockLeading}
             <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
               <div className="mobile-css-carousel__glass-plate-cta">
                 <CtaButton
@@ -1895,6 +1923,7 @@ export function MobileCssCarousel({
                 />
               </div>
             </div>
+            {dockTrailing}
           </div>
         ) : null}
         <div ref={focusRef} className="mobile-css-carousel__focus is-parked">
@@ -1988,7 +2017,7 @@ export function MobileCssCarousel({
                 slideCta === "view" ? "Previous themes" : "Previous packs"
               }
               disabled={activeIndex <= 0}
-              {...bindArrowHold(holdPrev)}
+              {...arrowPrevBind}
             >
               <ChevronLeft className="size-5" aria-hidden />
             </button>
@@ -1997,7 +2026,7 @@ export function MobileCssCarousel({
               className="mc-popular-arrow is-next glass glass-strength-50 glass-chromatic-50 glass-blur-1 glass-saturation-150 glass-brightness-35 glass-surface"
               aria-label={slideCta === "view" ? "Next themes" : "Next packs"}
               disabled={activeIndex >= items.length - 1}
-              {...bindArrowHold(holdNext)}
+              {...arrowNextBind}
             >
               <ChevronRight className="size-5" aria-hidden />
             </button>
