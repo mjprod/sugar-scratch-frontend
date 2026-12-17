@@ -16,6 +16,8 @@ export function MobileCoverFlow({
   stageBackdropLabel,
   dockLeading = null,
   dockTrailing = null,
+  seasonsOpen = false,
+  onPlayMenuOpen,
   onSelect,
   onDeselect,
   onFocusChange,
@@ -27,6 +29,8 @@ export function MobileCoverFlow({
   onReady?: () => void;
   dockLeading?: ReactNode;
   dockTrailing?: ReactNode;
+  seasonsOpen?: boolean;
+  onPlayMenuOpen?: () => void;
 }) {
   return (
     <div
@@ -53,6 +57,8 @@ export function MobileCoverFlow({
         stageBackdropLabel={stageBackdropLabel}
         dockLeading={dockLeading}
         dockTrailing={dockTrailing}
+        seasonsOpen={seasonsOpen}
+        onPlayMenuOpen={onPlayMenuOpen}
         onReady={onReady}
         onBuy={onBuy}
         onAddToPocket={onAddToPocket}

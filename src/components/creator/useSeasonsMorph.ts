@@ -56,15 +56,29 @@ export function thumbStaggerMs(index: number, baseMs = ITEMS_DELAY_MS) {
   return baseMs + index * STAGGER_MS;
 }
 
+type MorphOpts = {
+  /** Staggered items that pop in after the glass lands. */
+  itemSelector?: string;
+  /** Optional caption that fades with the open. */
+  labelSelector?: string | null;
+};
+
 /**
- * Seasons plate grows out of its circle button (box to box) and shrinks back
+ * Dock plate grows out of its anchor button (box to box) and shrinks back
  * into it. The plate's glass is its own layer, so only that layer resizes.
+ * Used by seasons thumbs and the Play Now 1×/6× chooser.
  */
-export function useSeasonsMorph(open: boolean) {
+export function useSeasonsMorph(open: boolean, opts: MorphOpts = {}) {
+  const itemSelector =
+    opts.itemSelector ?? ".influencer-carsousel-02__thumb";
+  const labelSelector =
+    opts.labelSelector === undefined
+      ? ".influencer-carsousel-02__thumbs-label"
+      : opts.labelSelector;
   const plateRef = useRef<HTMLDivElement>(null);
   const glassRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLElement>(null);
   const mountedRef = useRef(false);
   const animsRef = useRef<Animation[]>([]);
 
@@ -110,13 +124,11 @@ export function useSeasonsMorph(open: boolean) {
       delete plate.dataset.morphing;
     };
     const thumbs = [
-      ...content.querySelectorAll<HTMLElement>(
-        ".influencer-carsousel-02__thumb",
-      ),
+      ...content.querySelectorAll<HTMLElement>(itemSelector),
     ];
-    const label = content.querySelector<HTMLElement>(
-      ".influencer-carsousel-02__thumbs-label",
-    );
+    const label = labelSelector
+      ? content.querySelector<HTMLElement>(labelSelector)
+      : null;
 
     if (open) {
       delete plate.dataset.morphing;
@@ -208,7 +220,7 @@ export function useSeasonsMorph(open: boolean) {
         done();
       };
     }
-  }, [open]);
+  }, [open, itemSelector, labelSelector]);
 
   return { plateRef, glassRef, contentRef, buttonRef };
 }

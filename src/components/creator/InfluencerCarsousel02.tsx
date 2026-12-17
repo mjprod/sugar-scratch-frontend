@@ -648,6 +648,8 @@ export function InfluencerCarsousel02({
             stageBackdropSrc2x={stageBackdropSrc2x}
             stageBackdropLabel={stageBackdropLabel}
             slideCta="view"
+            seasonsOpen={!seasonsCollapsed}
+            onPlayMenuOpen={() => setSeasonsCollapsed(true)}
             viewCssTone="gold"
             dockLeading={
               <ProgressAvatar

@@ -699,6 +699,8 @@ export function VideoInfluencer({
             stageBackdropLabel={stageBackdropLabel}
             slideCta="view"
             viewCssTone="purple"
+            seasonsOpen={!seasonsCollapsed}
+            onPlayMenuOpen={() => setSeasonsCollapsed(true)}
             dockLeading={
               <ProgressAvatar
                 className="influencer-carsousel-02__progress-avatar"

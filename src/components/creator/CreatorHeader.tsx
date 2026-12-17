@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ChevronRight, Instagram } from "lucide-react";
 import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
+import { useIdleRingTease } from "@/components/progress-avatar/useIdleRingTease";
 
 const GLASS_PILL =
   "glass glass-strength-50 glass-chromatic-50 glass-blur-1 glass-saturation-150 glass-brightness-35 glass-surface";
@@ -73,19 +74,27 @@ function ProfileIdentity({
   avatarMotion?: "exit" | "enter" | "awaiting" | null;
 }) {
   const withRing = avatarProgress != null;
+  const avatarRef = useRef<HTMLDivElement>(null);
+  const { ringPercent, idleTeased } = useIdleRingTease(
+    avatarProgress ?? 0,
+    avatarRef,
+    withRing && avatarMotion !== "exit" && avatarMotion !== "awaiting",
+  );
   const avatar = (
     <div
+      ref={avatarRef}
       className={[
         "cpv2-profile-identity__avatar",
         withRing ? "has-progress-ring" : "",
         avatarMotion === "exit" ? "is-exiting" : "",
         avatarMotion === "enter" ? "is-entering" : "",
         avatarMotion === "awaiting" ? "is-awaiting" : "",
+        idleTeased ? "is-idle-nudge" : "",
       ]
         .filter(Boolean)
         .join(" ")}
     >
-      {withRing ? <CollectionAvatarRing percent={avatarProgress} /> : null}
+      {withRing ? <CollectionAvatarRing percent={ringPercent} /> : null}
       <img src={avatarSrc} alt="" decoding="async" />
     </div>
   );

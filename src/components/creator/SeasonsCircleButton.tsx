@@ -10,11 +10,11 @@ export function SeasonsCircleButton({
   expanded: boolean;
   controlsId: string;
   onClick: () => void;
-  buttonRef?: Ref<HTMLButtonElement>;
+  buttonRef?: Ref<HTMLElement | null>;
 }) {
   return (
     <button
-      ref={buttonRef}
+      ref={buttonRef as Ref<HTMLButtonElement>}
       type="button"
       className="influencer-carsousel-02__seasons-circle swiper-no-swiping"
       aria-expanded={expanded}

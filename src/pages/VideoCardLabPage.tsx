@@ -6,9 +6,9 @@ import scratchCss from "@/features/game/scratch/styles.css?inline";
 import { Paths } from "@/routes/Paths";
 import "@/features/game/game.css";
 
-/** Same Juliana motion defaults as `/game-ui` / `/audio-test`. */
-const LAB_MODEL = "julianaval";
-const LAB_CARD = "juliana_1";
+/** EuroGirl nurse motion — locked pack on `/creator/demo_wg2/theme/nurse`. */
+const LAB_MODEL = "demo_wg2";
+const LAB_CARD = "demo_wg2_nurse001";
 
 /**
  * /video-card-lab — real motion scratch for front-end work. Stays on the result
@@ -22,11 +22,12 @@ export function VideoCardLabPage() {
   const freePlay = searchParams.get("freeplay") === "1";
 
   useEffect(() => {
-    if (model && card && freePlay) return;
+    // Always pin the lab card — leftover ?card= from an older pick must not stick.
+    if (model === LAB_MODEL && card === LAB_CARD && freePlay) return;
     const next = new URLSearchParams(searchParams);
-    if (!model) next.set("model", LAB_MODEL);
-    if (!card) next.set("card", LAB_CARD);
-    if (!freePlay) next.set("freeplay", "1");
+    next.set("model", LAB_MODEL);
+    next.set("card", LAB_CARD);
+    next.set("freeplay", "1");
     setSearchParams(next, { replace: true });
   }, [model, card, freePlay, searchParams, setSearchParams]);
 
@@ -54,7 +55,6 @@ export function VideoCardLabPage() {
         <ScratchPrototype
           key={`${model}-${card}`}
           loopFromIntro
-          stageDebug
           onLeave={() => navigate(Paths.home)}
         />
         <StageSoundsDebug />
