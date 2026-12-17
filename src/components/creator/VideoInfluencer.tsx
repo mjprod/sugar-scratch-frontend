@@ -236,6 +236,8 @@ export function VideoInfluencer({
 
   // Only decode nearby scenes — sparse <video> mounts; play the focused one.
   // Re-run when sceneVideoByThemeKey fills in: a new src reloads paused.
+  // Inactive clips drop `.is-ready` so the webp underlay stays visible while
+  // seek/decode would otherwise paint black.
   useEffect(() => {
     const root = scenesRef.current;
     if (!root) return;
@@ -252,6 +254,7 @@ export function VideoInfluencer({
         return;
       }
       video.pause();
+      video.classList.remove("is-ready");
       try {
         video.currentTime = 0;
       } catch {
@@ -534,6 +537,15 @@ export function VideoInfluencer({
             return (
               <div key={item.id} className="influencer-carsousel-02__scene">
                 <div className="influencer-carsousel-02__scene-clip">
+                  {/* Poster always under the video — covers black while decode/seek. */}
+                  {poster ? (
+                    <img
+                      src={poster}
+                      alt=""
+                      decoding="async"
+                      draggable={false}
+                    />
+                  ) : null}
                   {showVideo ? (
                     <video
                       data-scene-index={index}
@@ -543,13 +555,22 @@ export function VideoInfluencer({
                       loop
                       playsInline
                       preload={index === activeIndex ? "auto" : "metadata"}
-                    />
-                  ) : poster ? (
-                    <img
-                      src={poster}
-                      alt=""
-                      decoding="async"
-                      draggable={false}
+                      onLoadStart={(event) => {
+                        event.currentTarget.classList.remove("is-ready");
+                      }}
+                      onLoadedData={(event) => {
+                        // Only the focused clip reveals — neighbors keep the
+                        // webp up so seek-to-0 can't flash black over it.
+                        if (
+                          Number(event.currentTarget.dataset.sceneIndex) ===
+                          activeIndexRef.current
+                        ) {
+                          event.currentTarget.classList.add("is-ready");
+                        }
+                      }}
+                      onPlaying={(event) => {
+                        event.currentTarget.classList.add("is-ready");
+                      }}
                     />
                   ) : null}
                 </div>

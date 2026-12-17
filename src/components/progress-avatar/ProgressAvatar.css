@@ -30,7 +30,8 @@
   place-items: center;
   width: 100%;
   height: 100%;
-  padding: var(--space-2, 0.5rem);
+  /* Thin glass rim — keep the photo close to the ring edge. */
+  padding: var(--space-1, 0.25rem);
   box-sizing: border-box;
   overflow: visible;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -93,6 +94,13 @@ body[data-theme="v8"] .progress-avatar__wrap .mc-model-avatar-ring,
     #000 14deg,
     #000 360deg
   );
+}
+
+/* Collect-page load-in freezes dashoffset via fill-mode — keep the var live. */
+.progress-avatar .mc-model-avatar-ring-glow,
+.progress-avatar .mc-model-avatar-ring-arc,
+.progress-avatar .mc-model-avatar-ring-core {
+  animation: none;
 }
 
 @supports not (
