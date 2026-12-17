@@ -123,6 +123,8 @@ type Props = {
   /** Creator avatar for the glass-dock plate left of Play CTAs. */
   avatarUrl?: string;
   avatarProgress?: number;
+  /** Shared handoff with the profile-pane avatar ring. */
+  avatarMotion?: "exit" | "enter" | "awaiting" | null;
   onAvatarTap?: () => void;
   /** Break past padded shell to the viewport edges (creator profile). */
   viewportBleed?: boolean;
@@ -145,6 +147,7 @@ export function InfluencerCarsousel02({
   stageBackdropLabel = "Demo",
   avatarUrl,
   avatarProgress,
+  avatarMotion = null,
   onAvatarTap,
   viewportBleed = false,
   onView,
@@ -165,6 +168,15 @@ export function InfluencerCarsousel02({
   const stripRef = useRef<HTMLDivElement>(null);
   const thumbsRef = useRef<HTMLDivElement>(null);
   const deckIdKey = itemsIdKey(items);
+  // Season swap: snap selection during render (before children effects) so
+  // MobileCssCarousel can't promote a stale activeIndex into selectedId and
+  // fight slideTo(0) ↔ slideTo(n) forever.
+  const [deckGate, setDeckGate] = useState(deckIdKey);
+  if (deckGate !== deckIdKey) {
+    setDeckGate(deckIdKey);
+    setFocused(items[0] ?? null);
+    setSelectedId(items[0]?.id ?? null);
+  }
 
   const activeIndex = Math.max(
     0,
@@ -173,6 +185,7 @@ export function InfluencerCarsousel02({
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   const kickRef = useRef<() => void>(() => undefined);
+  const snapSceneRef = useRef<(index: number) => void>(() => undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -184,19 +197,10 @@ export function InfluencerCarsousel02({
     };
   }, []);
 
-  // Reset focus only when the deck's ids change (season swap) — not when the
-  // same themes come back with new sticker/poster object references.
+  // Hard-snap the background strip — don't spring from the previous season's index.
   useEffect(() => {
-    setFocused((current) => {
-      if (current && items.some((item) => item.id === current.id)) return current;
-      return items[0] ?? null;
-    });
-    setSelectedId((current) =>
-      current && items.some((item) => item.id === current)
-        ? current
-        : (items[0]?.id ?? null),
-    );
-  }, [deckIdKey, items]);
+    snapSceneRef.current(activeIndexRef.current);
+  }, [deckIdKey]);
 
   const scenes = useMemo(() => {
     void posterTick;
@@ -229,6 +233,37 @@ export function InfluencerCarsousel02({
       active.offsetLeft - (scroller.clientWidth - active.clientWidth) / 2;
     scroller.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
   }, [activeIndex]);
+
+  // Edge fade only when the seasons strip overflows.
+  useEffect(() => {
+    const scroller = thumbsRef.current;
+    if (!scroller) return;
+
+    const syncFade = () => {
+      const max = scroller.scrollWidth - scroller.clientWidth;
+      const canScroll = max > 1;
+      scroller.classList.toggle(
+        "has-fade-left",
+        canScroll && scroller.scrollLeft > 1,
+      );
+      scroller.classList.toggle(
+        "has-fade-right",
+        canScroll && scroller.scrollLeft < max - 1,
+      );
+    };
+
+    syncFade();
+    scroller.addEventListener("scroll", syncFade, { passive: true });
+    const ro = new ResizeObserver(syncFade);
+    ro.observe(scroller);
+    return () => {
+      scroller.removeEventListener("scroll", syncFade);
+      ro.disconnect();
+    };
+  }, [
+    useSeasonThumbs ? seasons.length : items.length,
+    seasonsCollapsed,
+  ]);
 
   // Mouse/pen drag-to-scroll (touch already pans via overflow-x + touch-action).
   useEffect(() => {
@@ -384,6 +419,23 @@ export function InfluencerCarsousel02({
       if (!raf) raf = window.requestAnimationFrame(frame);
     };
     kickRef.current = kick;
+    snapSceneRef.current = (index: number) => {
+      pos = index;
+      vel = 0;
+      lastWrapX = null;
+      lastT = 0;
+      idleFrames = 0;
+      paint();
+      setBlur(scenes, 0);
+      const wrapper = root.querySelector<HTMLElement>(
+        ".mobile-css-carousel .swiper-wrapper",
+      );
+      if (cardBlur) setBlur(wrapper, 0);
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
 
     const onDown = (event: PointerEvent) => {
       if (!(event.target as Element).closest?.(".mobile-css-carousel")) return;
@@ -410,6 +462,7 @@ export function InfluencerCarsousel02({
       root.removeEventListener("click", kick, true);
       if (raf) window.cancelAnimationFrame(raf);
       kickRef.current = () => undefined;
+      snapSceneRef.current = () => undefined;
     };
   }, []);
 
@@ -584,6 +637,7 @@ export function InfluencerCarsousel02({
           </p>
         ) : (
           <MobileCoverFlow
+            key={deckIdKey || "empty"}
             items={items}
             selectedId={selectedId}
             glow="oklch(0.798 0.104 207.84)"
@@ -600,6 +654,7 @@ export function InfluencerCarsousel02({
                 className="influencer-carsousel-02__progress-avatar"
                 src={avatarUrl || "/img/placeholder.webp"}
                 progress={avatarProgress ?? 0}
+                motionPhase={avatarMotion}
                 onClick={onAvatarTap}
               />
             }

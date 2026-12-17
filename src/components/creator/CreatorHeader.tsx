@@ -60,6 +60,7 @@ function ProfileIdentity({
   avatarSrc,
   avatarProgress,
   onAvatarTap,
+  avatarMotion,
 }: {
   name: string;
   username: string;
@@ -68,6 +69,8 @@ function ProfileIdentity({
   /** When set, shows CollectionAvatarRing (same as carousel dock plate). */
   avatarProgress?: number;
   onAvatarTap?: () => void;
+  /** Shared handoff with the carousel dock ProgressAvatar. */
+  avatarMotion?: "exit" | "enter" | "awaiting" | null;
 }) {
   const withRing = avatarProgress != null;
   const avatar = (
@@ -75,6 +78,9 @@ function ProfileIdentity({
       className={[
         "cpv2-profile-identity__avatar",
         withRing ? "has-progress-ring" : "",
+        avatarMotion === "exit" ? "is-exiting" : "",
+        avatarMotion === "enter" ? "is-entering" : "",
+        avatarMotion === "awaiting" ? "is-awaiting" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -149,7 +155,7 @@ function ProfileSocials({
                 rel="noreferrer"
                 aria-label="Instagram"
               >
-                <Instagram className="size-3.5" strokeWidth={1.8} />
+                <Instagram className="size-5" strokeWidth={1.8} />
               </a>
             </li>
           ) : null}
@@ -162,7 +168,7 @@ function ProfileSocials({
                 rel="noreferrer"
                 aria-label="TikTok"
               >
-                <TikTokIcon className="size-3.5" />
+                <TikTokIcon className="size-5" />
               </a>
             </li>
           ) : null}
@@ -175,7 +181,7 @@ function ProfileSocials({
                 rel="noreferrer"
                 aria-label="X"
               >
-                <XIcon className="size-3.5" />
+                <XIcon className="size-5" />
               </a>
             </li>
           ) : null}
@@ -223,6 +229,8 @@ type CreatorHeaderProps = {
   progressPlayId?: number;
   /** Collection progress 0–100 for the profile avatar ring. */
   avatarProgress?: number;
+  /** Shared handoff with the carousel dock ProgressAvatar. */
+  avatarMotion?: "exit" | "enter" | "awaiting" | null;
 };
 
 export function CreatorHeader({
@@ -244,6 +252,7 @@ export function CreatorHeader({
   children,
   progressPlayId = 0,
   avatarProgress,
+  avatarMotion = null,
 }: CreatorHeaderProps) {
   const location = locationLabel?.trim() || "";
   const avatarSrc = avatarUrl || "/img/placeholder.webp";
@@ -280,6 +289,7 @@ export function CreatorHeader({
         location={location}
         avatarSrc={avatarSrc}
         avatarProgress={avatarProgress}
+        avatarMotion={avatarMotion}
       />
 
       <div className="cpv2-profile-panel">

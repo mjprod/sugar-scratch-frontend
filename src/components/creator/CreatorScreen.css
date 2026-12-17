@@ -50,6 +50,7 @@ body[data-theme="v8"] .cpv2-pane--profile {
 body[data-theme="v8"] .cpv2-pane--carousel {
   position: relative;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body[data-theme="v8"] .cpv2-pane-chrome {
@@ -59,7 +60,7 @@ body[data-theme="v8"] .cpv2-pane-chrome {
   width: 100%;
   /* Extra air under the nav plate (shell padding already clears the HUD). */
   margin-top: calc(var(--space-2) + 1dvh);
-  touch-action: pan-y;
+  touch-action: manipulation;
 }
 
 @media (prefers-reduced-motion: reduce) {

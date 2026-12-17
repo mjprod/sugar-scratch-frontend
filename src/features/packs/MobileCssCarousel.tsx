@@ -1697,6 +1697,8 @@ export function MobileCssCarousel({
           slidesOffsetAfter={compact && items.length > 1 ? 116 : 0}
           speed={720}
           resistanceRatio={0.85}
+          /* Creator flat: only claim near-horizontal swipes (vertical = no-op). */
+          {...(flat ? { touchAngle: 22 } : {})}
           watchSlidesProgress={useCoverflow || flat}
           {...(useCoverflow
             ? {

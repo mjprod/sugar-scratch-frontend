@@ -102,3 +102,65 @@ body[data-theme="v8"] .progress-avatar__wrap .mc-model-avatar-ring,
     background: rgba(0, 0, 0, 0.72);
   }
 }
+
+/* Shared handoff with profile-pane avatar — animate the face, keep hit box. */
+@keyframes progress-avatar-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* Anticipation — swell before shrinking away */
+  18% {
+    opacity: 1;
+    transform: scale(1.08);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.75, 0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+@keyframes progress-avatar-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.progress-avatar.is-exiting,
+.progress-avatar.is-awaiting {
+  pointer-events: none;
+}
+
+/* Held invisible while the pane slides, before enter springs in. */
+.progress-avatar.is-awaiting .progress-avatar__face {
+  opacity: 0;
+  transform: scale(0);
+}
+
+.progress-avatar.is-exiting .progress-avatar__face {
+  animation: progress-avatar-exit 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.progress-avatar.is-entering .progress-avatar__face {
+  animation: progress-avatar-enter 420ms cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-avatar.is-exiting .progress-avatar__face,
+  .progress-avatar.is-entering .progress-avatar__face,
+  .progress-avatar.is-awaiting .progress-avatar__face {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

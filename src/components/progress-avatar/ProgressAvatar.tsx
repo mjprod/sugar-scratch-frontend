@@ -1,6 +1,8 @@
 import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
 import "./ProgressAvatar.css";
 
+export type ProgressAvatarMotion = "exit" | "enter" | "awaiting";
+
 type Props = {
   src: string;
   /** 0–100 collection progress for the neon ring. */
@@ -8,6 +10,8 @@ type Props = {
   onClick?: () => void;
   ariaLabel?: string;
   className?: string;
+  /** Shared handoff with the profile-pane avatar ring. */
+  motionPhase?: ProgressAvatarMotion | null;
 };
 
 /**
@@ -19,13 +23,23 @@ export function ProgressAvatar({
   onClick,
   ariaLabel = "Progress",
   className,
+  motionPhase = null,
 }: Props) {
   return (
     <button
       type="button"
-      className={["progress-avatar", className].filter(Boolean).join(" ")}
+      className={[
+        "progress-avatar",
+        motionPhase === "exit" ? "is-exiting" : "",
+        motionPhase === "enter" ? "is-entering" : "",
+        motionPhase === "awaiting" ? "is-awaiting" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       aria-label={ariaLabel}
       onClick={onClick}
+      disabled={motionPhase === "exit" || motionPhase === "awaiting"}
     >
       <span className="progress-avatar__face" aria-hidden="true">
         <span className="progress-avatar__wrap">

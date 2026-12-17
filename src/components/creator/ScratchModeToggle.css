@@ -418,9 +418,17 @@
 /* Mode toggle sits in-flow where the compact header was. */
 .cpv2-shell--scratch-mode {
   position: relative;
-  /* Fill .cpv2-page so the absolute bleed carousel can height:100%. */
+  /* Fill .cpv2-page so the absolute bleed carousel can height:100dvh. */
   flex: 1 1 auto;
   min-height: 100%;
+  height: 100%;
+  /*
+   * Must stay overflow:visible — .is-viewport-bleed is 100vw centered on this
+   * inset shell; hidden clips ~12px/side and shows the page bg as black bars.
+   * Vertical lock lives on .cpv2-pane--carousel instead.
+   */
+  overflow: visible;
+  overscroll-behavior: none;
 }
 
 /* Fade VideoInfluencer ↔ InfluencerCarsousel02 on scratch-mode toggle. */
@@ -428,6 +436,11 @@
   position: absolute;
   inset: 0;
   z-index: 0;
+  /* Same as shell — don't clip the 100vw scene bleed. */
+  overflow: visible;
+  overscroll-behavior: none;
+  /* Horizontal theme swipe only — no vertical page pan under the coverflow. */
+  touch-action: pan-x;
   opacity: 0;
   transition: opacity 200ms ease;
   pointer-events: none;

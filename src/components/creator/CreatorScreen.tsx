@@ -33,6 +33,7 @@ import {
   fetchThemeSessions,
   pickInitialSeasonId,
   seasonThumbFromSession,
+  sortSessionsForThumbs,
   type ThemeSessionInfo,
 } from "@/features/game/shared/themeSessions";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
@@ -127,6 +128,19 @@ function titleCaseSlug(value: string): string {
   return slug.replace(/[-_]+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+/** Exit/enter lengths match ProgressAvatar / profile-avatar CSS. */
+const HANDOFF_EXIT_MS = 320;
+/** Pane slide — matches --cpv2-profile-expand. */
+const HANDOFF_PANE_MS = 260;
+const HANDOFF_ENTER_MS = 420;
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 function CreatorScreenInner({
   creatorId,
   model,
@@ -161,19 +175,100 @@ function CreatorScreenInner({
   /** Left = profile/progress, right = carousel (default). */
   const [pane, setPane] = useState<"profile" | "carousel">("carousel");
   const [progressPlayId, setProgressPlayId] = useState(0);
+  /** Shared ProgressAvatar ↔ profile ring handoff. */
+  const [dockAvatarMotion, setDockAvatarMotion] = useState<
+    "exit" | "enter" | "awaiting" | null
+  >(null);
+  const [profileAvatarMotion, setProfileAvatarMotion] = useState<
+    "exit" | "enter" | "awaiting" | null
+  >(null);
+  const handoffTimersRef = useRef<number[]>([]);
+  const handoffLockRef = useRef(false);
   const paneSwipeRef = useRef<{ x: number; y: number } | null>(null);
   const [scratchMode, setScratchMode] = useState<ScratchMode>("turbo");
   /** Mounted carousel mode — lags scratchMode so we can fade out before swap. */
   const [shownMode, setShownMode] = useState<ScratchMode>("turbo");
   const [carouselVisible, setCarouselVisible] = useState(true);
 
+  function clearHandoffTimers() {
+    for (const id of handoffTimersRef.current) window.clearTimeout(id);
+    handoffTimersRef.current = [];
+  }
+
+  function scheduleHandoff(fn: () => void, ms: number) {
+    const id = window.setTimeout(fn, ms);
+    handoffTimersRef.current.push(id);
+  }
+
+  useEffect(() => {
+    return () => clearHandoffTimers();
+  }, []);
+
   function openProfilePane() {
+    if (pane === "profile" || handoffLockRef.current) return;
+    clearHandoffTimers();
     setProgressPlayId((id) => id + 1);
-    setPane("profile");
+
+    if (prefersReducedMotion()) {
+      setDockAvatarMotion(null);
+      setProfileAvatarMotion(null);
+      setPane("profile");
+      return;
+    }
+
+    handoffLockRef.current = true;
+    setDockAvatarMotion("exit");
+    // Keep profile ring invisible until the pane has finished sliding in.
+    setProfileAvatarMotion("awaiting");
+
+    scheduleHandoff(() => {
+      // Stay scaled-away (don't snap back to full size mid-slide).
+      setDockAvatarMotion("awaiting");
+      setPane("profile");
+    }, HANDOFF_EXIT_MS);
+
+    scheduleHandoff(() => {
+      setProfileAvatarMotion("enter");
+    }, HANDOFF_EXIT_MS + HANDOFF_PANE_MS);
+
+    scheduleHandoff(() => {
+      setProfileAvatarMotion(null);
+      setDockAvatarMotion(null);
+      handoffLockRef.current = false;
+    }, HANDOFF_EXIT_MS + HANDOFF_PANE_MS + HANDOFF_ENTER_MS);
   }
 
   function openCarouselPane() {
-    setPane("carousel");
+    if (pane === "carousel" || handoffLockRef.current) return;
+    clearHandoffTimers();
+
+    if (prefersReducedMotion()) {
+      setDockAvatarMotion(null);
+      setProfileAvatarMotion(null);
+      setPane("carousel");
+      return;
+    }
+
+    handoffLockRef.current = true;
+    // Scale the profile avatar away first; only then slide back to carousel.
+    setProfileAvatarMotion("exit");
+    setDockAvatarMotion("awaiting");
+
+    scheduleHandoff(() => {
+      // Hold scale(0) through the pane slide — clearing exit would snap it back.
+      setProfileAvatarMotion("awaiting");
+      setPane("carousel");
+    }, HANDOFF_EXIT_MS);
+
+    scheduleHandoff(() => {
+      setDockAvatarMotion("enter");
+    }, HANDOFF_EXIT_MS + HANDOFF_PANE_MS);
+
+    scheduleHandoff(() => {
+      setDockAvatarMotion(null);
+      setProfileAvatarMotion(null);
+      handoffLockRef.current = false;
+    }, HANDOFF_EXIT_MS + HANDOFF_PANE_MS + HANDOFF_ENTER_MS);
   }
 
   function onPanePointerDown(event: ReactPointerEvent<HTMLElement>) {
@@ -331,7 +426,7 @@ function CreatorScreenInner({
     [themeSessions, selectedSeasonId],
   );
   const seasonThumbs = useMemo(
-    () => themeSessions.map(seasonThumbFromSession),
+    () => sortSessionsForThumbs(themeSessions).map(seasonThumbFromSession),
     [themeSessions],
   );
   const themeMotionSlides = useMemo(() => {
@@ -518,6 +613,7 @@ function CreatorScreenInner({
               onBack={openCarouselPane}
               progressPlayId={progressPlayId}
               avatarProgress={avatarProgress}
+              avatarMotion={profileAvatarMotion}
             >
               <CreatorProgressPanel
                 themes={themes}
@@ -572,6 +668,7 @@ function CreatorScreenInner({
                     scenePosterByThemeKey={themeMoviePosters}
                     avatarUrl={avatarUrl || undefined}
                     avatarProgress={avatarProgress}
+                    avatarMotion={dockAvatarMotion}
                     onAvatarTap={openProfilePane}
                     viewportBleed
                     onView={openThemeFromCarousel}
@@ -585,6 +682,7 @@ function CreatorScreenInner({
                     stageBackdropLabel={creatorName}
                     avatarUrl={avatarUrl || undefined}
                     avatarProgress={avatarProgress}
+                    avatarMotion={dockAvatarMotion}
                     onAvatarTap={openProfilePane}
                     viewportBleed
                     onView={openThemeFromCarousel}

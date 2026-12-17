@@ -83,6 +83,16 @@ export function pickInitialSeasonId(
   return sessions[0]?.id ?? null;
 }
 
+/** Live (running) season first on the left; otherwise keep API sort_order. */
+export function sortSessionsForThumbs(
+  sessions: ThemeSessionInfo[],
+): ThemeSessionInfo[] {
+  return [...sessions].sort((a, b) => {
+    if (a.is_running !== b.is_running) return a.is_running ? -1 : 1;
+    return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+  });
+}
+
 export function seasonThumbFromSession(session: ThemeSessionInfo): SeasonThumb {
   return {
     id: session.id,
