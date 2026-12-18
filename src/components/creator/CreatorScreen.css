@@ -138,6 +138,12 @@ body[data-theme="v8"] .cpv2-toast {
   pointer-events: none;
 }
 
+body[data-theme="v8"] .cpv2-toast.is-error {
+  border-color: oklch(0.62 0.2 25 / 0.55);
+  background: oklch(0.42 0.16 25 / 0.94);
+  color: oklch(0.97 0.02 25);
+}
+
 @media (min-width: 1024px) {
   body[data-theme="v8"] .cpv2-toast {
     bottom: 48px;

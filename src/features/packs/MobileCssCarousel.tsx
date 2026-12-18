@@ -12,7 +12,7 @@ import { useSeasonsMorph } from "@/components/creator/useSeasonsMorph";
 import { EffectCoverflow } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperClass } from "swiper/types";
-import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, X } from "lucide-react";
 import {
   CtaButton,
   ctaButtonPropsFromTemplate,
@@ -811,7 +811,9 @@ export function MobileCssCarousel({
     : BADGE_FX_DEFAULTS;
   const playMenuId = "mobile-css-carousel-play-menu";
   const playMorph = useSeasonsMorph(playMenuOpen, {
-    itemSelector: ".mobile-css-carousel__play-menu-opt",
+    // Title first, then 1× / 6× — document order drives the stagger.
+    itemSelector:
+      ".mobile-css-carousel__play-menu-close, .mobile-css-carousel__play-menu-title, .mobile-css-carousel__play-menu-opt",
     labelSelector: null,
   });
   const [buyQuantity, setBuyQuantity] = useState(1);
@@ -1972,7 +1974,7 @@ export function MobileCssCarousel({
               >
                 <div
                   ref={playMorph.glassRef}
-                  className="mobile-css-carousel__play-menu-glass"
+                  className="mobile-css-carousel__play-menu-glass influencer-carsousel-02__thumbs-glass"
                   aria-hidden="true"
                 />
                 <div
@@ -1981,6 +1983,20 @@ export function MobileCssCarousel({
                   {...(playMenuOpen ? {} : { inert: true })}
                 >
                   <div className="mobile-css-carousel__play-menu-inner">
+                    <button
+                      type="button"
+                      className="mobile-css-carousel__play-menu-close swiper-no-swiping"
+                      aria-label="Close"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setPlayMenuOpen(false);
+                      }}
+                    >
+                      <X aria-hidden="true" strokeWidth={2.5} />
+                    </button>
+                    <p className="mobile-css-carousel__play-menu-title">
+                      Ready to Play?
+                    </p>
                     {([1, 6] as const).map((times) => (
                       <div
                         key={times}
@@ -1999,7 +2015,33 @@ export function MobileCssCarousel({
                           fillParent
                           type="button"
                           label={`Play ${times}×`}
-                          costAmount={null}
+                          costAmount={
+                            viewCssTone === "purple"
+                              ? times === 1
+                                ? "2"
+                                : "10"
+                              : times === 1
+                                ? "10K"
+                                : "50K"
+                          }
+                          costIcon={
+                            viewCssTone === "purple" ? (
+                              <DiamondLottie
+                                className="mcp-photo-play-cta-css__diamond"
+                                size={16}
+                                animated
+                                eager
+                                aria-hidden
+                              />
+                            ) : (
+                              <CoinLottie
+                                className="mcp-photo-play-cta-css__coin"
+                                size={18}
+                                eager
+                                aria-hidden
+                              />
+                            )
+                          }
                           labelColor={
                             times === 1
                               ? "#f0f0f0"
@@ -2016,7 +2058,15 @@ export function MobileCssCarousel({
                           strokeWidth={1}
                           cornerRadius={12}
                           className="mobile-css-carousel__play-menu-opt-btn swiper-no-swiping"
-                          aria-label={`Play ${times} times`}
+                          aria-label={
+                            viewCssTone === "purple"
+                              ? times === 1
+                                ? "Play 1 time for 2 diamonds"
+                                : "Play 6 times for 10 diamonds"
+                              : times === 1
+                                ? "Play 1 time for 10K coins"
+                                : "Play 6 times for 50K coins"
+                          }
                           onClick={(event) => {
                             event.stopPropagation();
                             const active = items[activeIndex];

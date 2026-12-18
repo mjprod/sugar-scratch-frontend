@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { HomeCoverFlowViewProps } from "@/components/home/DesktopCoverFlow";
 import { MobileCssCarousel } from "@/features/packs/MobileCssCarousel";
+import type { Iteration } from "@/features/packs/types";
 
 export function MobileCoverFlow({
   items,
@@ -24,6 +25,7 @@ export function MobileCoverFlow({
   onBuy,
   onAddToPocket,
   onView,
+  onPlayTimes,
   onReady,
 }: HomeCoverFlowViewProps & {
   onReady?: () => void;
@@ -31,6 +33,7 @@ export function MobileCoverFlow({
   dockTrailing?: ReactNode;
   seasonsOpen?: boolean;
   onPlayMenuOpen?: () => void;
+  onPlayTimes?: (item: Iteration, times: 1 | 6) => void;
 }) {
   return (
     <div
@@ -63,6 +66,7 @@ export function MobileCoverFlow({
         onBuy={onBuy}
         onAddToPocket={onAddToPocket}
         onView={onView}
+        onPlayTimes={onPlayTimes}
         onFocusChange={(item) => {
           if (item) onSelect(item.id);
           else onDeselect();

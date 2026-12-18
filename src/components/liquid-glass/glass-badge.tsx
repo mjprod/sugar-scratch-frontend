@@ -33,8 +33,6 @@ export type GlassBadgeProps = {
 const OPTION_UNITS = 80
 const OPTICS = (OPTION_UNITS * 1.35) / 120
 const DEFAULT_REFRACT = 22 * OPTICS
-const HOVER_SPEED = 3.5
-const HOVER_ACCEL = 1.6
 
 export function GlassBadge({
   children,
@@ -69,8 +67,6 @@ export function GlassBadge({
     let font = '600 12px sans-serif'
     let offset = 0
     let still = false
-    let rate = 1
-    let hovered = false
     const snap = { canvas: document.createElement('canvas'), small: document.createElement('canvas'), stale: true, at: 0 }
 
     const measure = () => {
@@ -98,8 +94,7 @@ export function GlassBadge({
       step: (dt, reduced) => {
         still = reduced
         if (reduced || !view.visible) return false
-        rate += ((hovered ? HOVER_SPEED : 1) - rate) * Math.min(1, dt * HOVER_ACCEL)
-        offset += dt * speed * rate
+        offset += dt * speed
         return true
       },
       lens: (refresh) => {
@@ -237,22 +232,12 @@ export function GlassBadge({
     ro.observe(host)
     const parent = host.offsetParent
     if (parent) ro.observe(parent)
-    const enter = (e: Event) => {
-      if ((e as PointerEvent).pointerType === 'mouse') hovered = true
-    }
-    const leave = () => {
-      hovered = false
-    }
-    parent?.addEventListener('pointerenter', enter)
-    parent?.addEventListener('pointerleave', leave)
     engine.add(view)
     return () => {
       engine.remove(view)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
-      parent?.removeEventListener('pointerenter', enter)
-      parent?.removeEventListener('pointerleave', leave)
       delete host.dataset.glassReady
     }
   }, [children, dotColor, speed, tint, refract, magnify, dispersion, blurCenter, blurEdge, frost, padX])

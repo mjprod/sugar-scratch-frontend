@@ -62,9 +62,30 @@ import {
   fetchCreatorBoard,
   type CreatorBoard,
 } from "@/services/creatorBoard";
+import {
+  fetchPhotoScratchSlots,
+} from "@/shared/backend/collection";
+import { useRegisterCardPlayOutcome } from "@/hooks/useRegisterCardPlay";
+import type { Iteration } from "@/features/packs/types";
 import "@/components/collection/CollectionPage.css";
 import "./creator-collection.css";
 import "./creator-influencer.css";
+
+function pickRandom<T>(items: T[]): T | null {
+  if (items.length === 0) return null;
+  return items[Math.floor(Math.random() * items.length)] ?? null;
+}
+
+function shuffled<T>(items: T[]): T[] {
+  const next = items.slice();
+  for (let i = next.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = next[i]!;
+    next[i] = next[j]!;
+    next[j] = tmp;
+  }
+  return next;
+}
 
 /**
  * Creator profile — collapsed header (progress when expanded), theme motion coverflow.
@@ -167,8 +188,13 @@ function CreatorScreenInner({
   );
   const navigate = useNavigate();
   const { authed, requireAuth, openPurchase, inventoryRevision } = useAuth();
+  const registerPlay = useRegisterCardPlayOutcome();
+  const playLaunchRef = useRef(false);
   const pageRef = useRef<HTMLElement | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone?: "error";
+  } | null>(null);
   const [board, setBoard] = useState<CreatorBoard | null>(null);
   const followId = (model?.id ?? creatorId).trim();
   const [following, setFollowing] = useState(() => isFollowing(followId));
@@ -464,9 +490,13 @@ function CreatorScreenInner({
     avatarUrl ||
     "/img/placeholder.webp";
 
-  function notice(message: string) {
-    setToast(message);
+  function notice(message: string, tone?: "error") {
+    setToast({ message, tone });
     window.setTimeout(() => setToast(null), 1800);
+  }
+
+  function noticeNoCard() {
+    notice("No card found", "error");
   }
 
   function openContinuePack(pack: UnopenedPack) {
@@ -521,6 +551,75 @@ function CreatorScreenInner({
     const themeId = themeIdByCardId.get(item.id);
     if (!themeId) return;
     navigate(Paths.creatorTheme(creatorId, themeId));
+  }
+
+  /** Play 1× — random card from the focused carousel theme (no theme page hop). */
+  async function openPlayTimes(item: Iteration, times: 1 | 6) {
+    if (times !== 1) {
+      openThemeFromCarousel(item);
+      return;
+    }
+    if (playLaunchRef.current) return;
+    const themeId = themeIdByCardId.get(item.id);
+    if (!themeId) {
+      noticeNoCard();
+      return;
+    }
+    const motionCards = (collection.cardsByThemeId[themeId] ?? []).filter(
+      (card) => !card.id.includes("-placeholder-"),
+    );
+    if (motionCards.length === 0) {
+      noticeNoCard();
+      return;
+    }
+    if (!authed) {
+      requireAuth({ type: "resume", path: Paths.creator(creatorId) });
+      return;
+    }
+
+    playLaunchRef.current = true;
+    try {
+      if (shownMode === "video") {
+        const card = pickRandom(motionCards);
+        const playModelId = card?.modelId?.trim() || modelId || "";
+        if (!card || !playModelId) {
+          noticeNoCard();
+          return;
+        }
+        const outcome = await registerPlay("motion", card.id, "offer");
+        if (outcome !== "ok") return;
+        navigate(
+          Paths.gamePlay(playModelId, card.id, {
+            creatorId,
+            themeId,
+          }),
+        );
+        return;
+      }
+
+      // PhotoScratch — only real photo slots from the API (no invented ids).
+      for (const card of shuffled(motionCards)) {
+        const themeKey = (card.groupId || card.groupTheme || "").trim();
+        const slots = await fetchPhotoScratchSlots(card.id, themeKey);
+        const playable = slots.filter((slot) => Boolean(slot.id?.trim()));
+        const photoId = pickRandom(playable)?.id?.trim();
+        if (!photoId) continue;
+        const playModelId = card.modelId?.trim() || modelId || "";
+        const outcome = await registerPlay("photo", photoId, "offer");
+        if (outcome !== "ok") return;
+        navigate(
+          Paths.photoScratchPlay(photoId, {
+            modelId: playModelId || undefined,
+            creatorId,
+            themeId,
+          }),
+        );
+        return;
+      }
+      noticeNoCard();
+    } finally {
+      playLaunchRef.current = false;
+    }
   }
 
   function handleToggleFollow() {
@@ -672,6 +771,7 @@ function CreatorScreenInner({
                     onAvatarTap={openProfilePane}
                     viewportBleed
                     onView={openThemeFromCarousel}
+                    onPlayTimes={openPlayTimes}
                   />
                 ) : (
                   <InfluencerCarsousel02
@@ -686,6 +786,7 @@ function CreatorScreenInner({
                     onAvatarTap={openProfilePane}
                     viewportBleed
                     onView={openThemeFromCarousel}
+                    onPlayTimes={openPlayTimes}
                   />
                 )}
               </div>
@@ -694,7 +795,19 @@ function CreatorScreenInner({
         </div>
       </div>
 
-      {toast ? <div className="cpv2-toast">{toast}</div> : null}
+      {toast ? (
+        <div
+          className={[
+            "cpv2-toast",
+            toast.tone === "error" ? "is-error" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          role={toast.tone === "error" ? "alert" : "status"}
+        >
+          {toast.message}
+        </div>
+      ) : null}
     </section>
   );
 }

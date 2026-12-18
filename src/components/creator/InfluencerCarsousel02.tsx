@@ -129,6 +129,7 @@ type Props = {
   /** Break past padded shell to the viewport edges (creator profile). */
   viewportBleed?: boolean;
   onView?: (item: Iteration) => void;
+  onPlayTimes?: (item: Iteration, times: 1 | 6) => void;
 };
 
 /**
@@ -151,6 +152,7 @@ export function InfluencerCarsousel02({
   onAvatarTap,
   viewportBleed = false,
   onView,
+  onPlayTimes,
 }: Props) {
   const useSeasonThumbs = seasons.length > 0;
   const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
@@ -162,7 +164,11 @@ export function InfluencerCarsousel02({
   const [posterTick, setPosterTick] = useState(0);
   const [seasonsCollapsed, setSeasonsCollapsed] = useState(true);
   const seasonsDrawerId = useId();
-  const seasonsMorph = useSeasonsMorph(!seasonsCollapsed);
+  const seasonsMorph = useSeasonsMorph(!seasonsCollapsed, {
+    // Live thumb → separator → other thumbs (document order).
+    itemSelector:
+      ".influencer-carsousel-02__thumb, .influencer-carsousel-02__thumbs-sep",
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -219,22 +225,9 @@ export function InfluencerCarsousel02({
     kickRef.current();
   }, [activeIndex]);
 
-  // Keep the active thumb visible while the carousel moves.
-  useEffect(() => {
-    const scroller = thumbsRef.current;
-    if (!scroller) return;
-    // Skip while the user is dragging the strip.
-    if (scroller.classList.contains("is-dragging")) return;
-    const active = scroller.querySelector<HTMLElement>(
-      ".influencer-carsousel-02__thumb.is-active",
-    );
-    if (!active) return;
-    const left =
-      active.offsetLeft - (scroller.clientWidth - active.clientWidth) / 2;
-    scroller.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
-  }, [activeIndex]);
+  // Active season is pinned left — only the "others" strip scrolls.
 
-  // Edge fade only when the seasons strip overflows.
+  // Edge fade only when the other-seasons strip overflows.
   useEffect(() => {
     const scroller = thumbsRef.current;
     if (!scroller) return;
@@ -555,77 +548,163 @@ export function InfluencerCarsousel02({
               Seasons
             </span>
             <div
-              ref={thumbsRef}
               className="influencer-carsousel-02__thumbs-row"
               role="tablist"
               aria-label={useSeasonThumbs ? "Seasons" : "Themes"}
             >
               {useSeasonThumbs
-                ? seasons.map((season) => {
-                    const active = season.id === selectedSeasonId;
+                ? (() => {
+                    const live =
+                      seasons.find((s) => s.id === selectedSeasonId) ??
+                      seasons[0];
+                    if (!live) return null;
+                    const others = seasons.filter((s) => s.id !== live.id);
                     return (
-                      <button
-                        key={season.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-label={season.label}
-                        className={[
-                          "influencer-carsousel-02__thumb",
-                          active ? "is-active" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => {
-                          if (thumbsRef.current?.dataset.dragMoved === "1") {
-                            return;
-                          }
-                          onSeasonSelect?.(season.id);
-                        }}
-                      >
-                        <img
-                          src={season.posterUrl || "/img/placeholder.webp"}
-                          alt=""
-                          decoding="async"
-                          draggable={false}
-                        />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={true}
+                          aria-label={live.label}
+                          className="influencer-carsousel-02__thumb is-active"
+                          onClick={() => onSeasonSelect?.(live.id)}
+                        >
+                          <img
+                            src={live.posterUrl || "/img/placeholder.webp"}
+                            alt=""
+                            decoding="async"
+                            draggable={false}
+                          />
+                        </button>
+                        {others.length > 0 ? (
+                          <>
+                            <span
+                              className="influencer-carsousel-02__thumbs-sep"
+                              role="separator"
+                              aria-hidden="true"
+                            />
+                            <div
+                              ref={thumbsRef}
+                              className="influencer-carsousel-02__thumbs-others"
+                            >
+                              {others.map((season) => (
+                                <button
+                                  key={season.id}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={false}
+                                  aria-label={season.label}
+                                  className="influencer-carsousel-02__thumb"
+                                  onClick={() => {
+                                    if (
+                                      thumbsRef.current?.dataset.dragMoved ===
+                                      "1"
+                                    ) {
+                                      return;
+                                    }
+                                    onSeasonSelect?.(season.id);
+                                  }}
+                                >
+                                  <img
+                                    src={
+                                      season.posterUrl ||
+                                      "/img/placeholder.webp"
+                                    }
+                                    alt=""
+                                    decoding="async"
+                                    draggable={false}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        ) : null}
+                      </>
                     );
-                  })
-                : items.map((item, i) => {
-                    const active = item.id === (focused ?? items[0])?.id;
+                  })()
+                : (() => {
+                    const liveId = (focused ?? items[0])?.id;
+                    const live = items.find((item) => item.id === liveId);
+                    if (!live) return null;
+                    const liveIndex = items.findIndex(
+                      (item) => item.id === live.id,
+                    );
+                    const others = items.filter((item) => item.id !== live.id);
                     return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-label={item.name}
-                        className={[
-                          "influencer-carsousel-02__thumb",
-                          active ? "is-active" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => {
-                          if (thumbsRef.current?.dataset.dragMoved === "1") {
-                            return;
-                          }
-                          setSelectedId(item.id);
-                          setFocused(item);
-                        }}
-                      >
-                        <img
-                          src={
-                            thumbPosters[i] ?? seasonPosterForItem(item)
-                          }
-                          alt=""
-                          decoding="async"
-                          draggable={false}
-                        />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={true}
+                          aria-label={live.name}
+                          className="influencer-carsousel-02__thumb is-active"
+                          onClick={() => {
+                            setSelectedId(live.id);
+                            setFocused(live);
+                          }}
+                        >
+                          <img
+                            src={
+                              thumbPosters[liveIndex] ??
+                              seasonPosterForItem(live)
+                            }
+                            alt=""
+                            decoding="async"
+                            draggable={false}
+                          />
+                        </button>
+                        {others.length > 0 ? (
+                          <>
+                            <span
+                              className="influencer-carsousel-02__thumbs-sep"
+                              role="separator"
+                              aria-hidden="true"
+                            />
+                            <div
+                              ref={thumbsRef}
+                              className="influencer-carsousel-02__thumbs-others"
+                            >
+                              {others.map((item) => {
+                                const i = items.findIndex(
+                                  (entry) => entry.id === item.id,
+                                );
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={false}
+                                    aria-label={item.name}
+                                    className="influencer-carsousel-02__thumb"
+                                    onClick={() => {
+                                      if (
+                                        thumbsRef.current?.dataset
+                                          .dragMoved === "1"
+                                      ) {
+                                        return;
+                                      }
+                                      setSelectedId(item.id);
+                                      setFocused(item);
+                                    }}
+                                  >
+                                    <img
+                                      src={
+                                        thumbPosters[i] ??
+                                        seasonPosterForItem(item)
+                                      }
+                                      alt=""
+                                      decoding="async"
+                                      draggable={false}
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </>
+                        ) : null}
+                      </>
                     );
-                  })}
+                  })()}
             </div>
           </div>
         </div>
@@ -676,6 +755,7 @@ export function InfluencerCarsousel02({
             }}
             onBuy={() => undefined}
             onView={onView}
+            onPlayTimes={onPlayTimes}
           />
         )}
       </div>

@@ -291,7 +291,8 @@ body[data-theme="v8"]
   left: 0;
   right: 0;
   bottom: calc(var(--carsousel-02-thumbs-h, 0px) + 1dvh);
-  z-index: 6;
+  /* Above .mc-popular-arrow (z-index: 12) so the play menu isn't covered. */
+  z-index: 14;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -342,6 +343,7 @@ body[data-theme="v8"]
   height: 4.5625rem;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 50%;
   color: #fff;
@@ -355,10 +357,151 @@ body[data-theme="v8"]
   -webkit-tap-highlight-color: transparent;
   appearance: none;
   -webkit-appearance: none;
+  transform: scale(1);
+  transform-origin: center center;
+  /* Match Play Now / liquid-glass press spring (overshoot). */
+  --seasons-glass-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   transition:
     background 180ms ease,
-    border-color 180ms ease,
-    transform 160ms ease;
+    border-color 180ms ease;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  body[data-theme="v8"]
+    .influencer-carsousel-02__seasons-circle {
+    --seasons-glass-spring: linear(
+      0,
+      0.0536,
+      0.1853,
+      0.3569,
+      0.5384,
+      0.7083,
+      0.8533,
+      0.9668,
+      1.0473,
+      1.0973,
+      1.1216,
+      1.1258,
+      1.1161,
+      1.0978,
+      1.0754,
+      1.0527,
+      1.0319,
+      1.0145,
+      1.0012,
+      0.9921,
+      0.9867,
+      0.9843,
+      0.9843,
+      0.9858,
+      0.9883,
+      0.9912,
+      0.994,
+      0.9966,
+      0.9986,
+      1.0002,
+      1.0012,
+      1.0018,
+      1.002,
+      1.002,
+      1.0017,
+      1.0014,
+      1.001,
+      1.0007,
+      1.0004,
+      1.0001,
+      1
+    );
+  }
+}
+
+/* White blurred glow flash on press — scales out from center. */
+body[data-theme="v8"]
+  .influencer-carsousel-02__seasons-circle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 55%;
+  height: 55%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.45) 45%,
+    rgba(255, 255, 255, 0) 72%
+  );
+  filter: blur(6px);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.25);
+  pointer-events: none;
+  z-index: 0;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02__seasons-circle.is-glow-flash::after {
+  animation: seasons-circle-glow-flash 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes seasons-circle-glow-flash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.25);
+  }
+  28% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.75);
+  }
+}
+
+/* Liquid-glass press: swell to 1.08, then spring-bounce home on release. */
+body[data-theme="v8"]
+  .influencer-carsousel-02__seasons-circle.is-glass-press {
+  animation: seasons-circle-glass-press 280ms var(--seasons-glass-spring) forwards;
+}
+
+body[data-theme="v8"]
+  .influencer-carsousel-02__seasons-circle.is-glass-release {
+  animation: seasons-circle-glass-release 420ms var(--seasons-glass-spring) forwards;
+}
+
+/* Non-uniform scale = soft gel morph (taller + skinnier while held). */
+@keyframes seasons-circle-glass-press {
+  0% {
+    transform: scale(1, 1);
+  }
+  40% {
+    transform: scale(0.84, 1.16);
+  }
+  100% {
+    transform: scale(0.9, 1.1);
+  }
+}
+
+@keyframes seasons-circle-glass-release {
+  0% {
+    transform: scale(0.9, 1.1);
+  }
+  40% {
+    transform: scale(1.08, 0.92);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="v8"]
+    .influencer-carsousel-02__seasons-circle.is-glow-flash::after,
+  body[data-theme="v8"]
+    .influencer-carsousel-02__seasons-circle.is-glass-press,
+  body[data-theme="v8"]
+    .influencer-carsousel-02__seasons-circle.is-glass-release {
+    animation: none;
+  }
 }
 
 body[data-theme="v8"]
@@ -370,13 +513,10 @@ body[data-theme="v8"]
 }
 
 body[data-theme="v8"]
-  .influencer-carsousel-02__seasons-circle:active {
-  transform: scale(0.96);
-}
-
-body[data-theme="v8"]
   .influencer-carsousel-02__seasons-circle
   svg {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 2.25rem;
   height: 2.25rem;
@@ -574,8 +714,8 @@ body[data-theme="v8"]
   inset: 0;
   z-index: 0;
   background: oklch(0 0 0 / 0.65);
-  -webkit-backdrop-filter: blur(20px) saturate(100%) brightness(1);
-  backdrop-filter: blur(20px) saturate(100%) brightness(1);
+  -webkit-backdrop-filter: blur(10px) saturate(100%) brightness(1);
+  backdrop-filter: blur(10px) saturate(100%) brightness(1);
   border: 1px solid oklch(1 0 0 / 0.12);
   border-radius: 1rem;
   box-shadow:
@@ -630,13 +770,24 @@ body[data-theme="v8"]
   -webkit-touch-callout: none;
 }
 
-/* Horizontal image strip inside the plate. */
+/* Live season (pinned) + separator + scrollable others. */
 .influencer-carsousel-02__thumbs-row {
   position: relative;
   z-index: 1;
   display: flex;
   flex-wrap: nowrap;
+  align-items: center;
   flex: 0 0 auto;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: visible;
+}
+
+/* Only the non-live seasons scroll. */
+.influencer-carsousel-02__thumbs-others {
+  display: flex;
+  flex-wrap: nowrap;
+  flex: 1 1 auto;
   gap: var(--space-2);
   min-width: 0;
   overflow-x: auto;
@@ -648,8 +799,8 @@ body[data-theme="v8"]
   cursor: grab;
 }
 
-/* Edge fade only when the strip actually overflows (toggled in JS). */
-.influencer-carsousel-02__thumbs-row.has-fade-left.has-fade-right {
+/* Edge fade only when the others strip overflows (toggled in JS). */
+.influencer-carsousel-02__thumbs-others.has-fade-left.has-fade-right {
   -webkit-mask-image: linear-gradient(
     90deg,
     transparent 0,
@@ -666,12 +817,12 @@ body[data-theme="v8"]
   );
 }
 
-.influencer-carsousel-02__thumbs-row.has-fade-left:not(.has-fade-right) {
+.influencer-carsousel-02__thumbs-others.has-fade-left:not(.has-fade-right) {
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 1.75rem);
   mask-image: linear-gradient(90deg, transparent 0, #000 1.75rem);
 }
 
-.influencer-carsousel-02__thumbs-row.has-fade-right:not(.has-fade-left) {
+.influencer-carsousel-02__thumbs-others.has-fade-right:not(.has-fade-left) {
   -webkit-mask-image: linear-gradient(
     90deg,
     #000 0,
@@ -686,12 +837,12 @@ body[data-theme="v8"]
   );
 }
 
-.influencer-carsousel-02__thumbs-row.is-dragging {
+.influencer-carsousel-02__thumbs-others.is-dragging {
   cursor: grabbing;
   scroll-behavior: auto;
 }
 
-.influencer-carsousel-02__thumbs-row::-webkit-scrollbar {
+.influencer-carsousel-02__thumbs-others::-webkit-scrollbar {
   display: none;
 }
 
@@ -785,6 +936,19 @@ body[data-theme="v8"]
 
 .influencer-carsousel-02__thumb.is-active {
   border-color: #fff;
+}
+
+/* After the live/active season: gap | gap (row gap supplies both sides). */
+.influencer-carsousel-02__thumbs-sep {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1px;
+  height: 3.5rem;
+  margin: 0;
+  border-radius: 1px;
+  background: oklch(0 0 0);
+  box-shadow: -1px 0px 0 #ffffff1c;
+  pointer-events: none;
 }
 
 .influencer-carsousel-02__thumb picture,

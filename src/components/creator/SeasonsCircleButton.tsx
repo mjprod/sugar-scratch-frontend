@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { AnimationEvent, PointerEvent, Ref } from "react";
 
 /** Circular seasons control — same CSS glass as MobileCssCarousel Play plate. */
 export function SeasonsCircleButton({
@@ -12,6 +12,33 @@ export function SeasonsCircleButton({
   onClick: () => void;
   buttonRef?: Ref<HTMLElement | null>;
 }) {
+  const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const el = e.currentTarget;
+    el.classList.remove("is-glow-flash", "is-glass-press", "is-glass-release");
+    // Restart keyframes even on rapid re-taps.
+    void el.offsetWidth;
+    el.classList.add("is-glow-flash", "is-glass-press");
+  };
+
+  const onPointerUp = (e: PointerEvent<HTMLButtonElement>) => {
+    const el = e.currentTarget;
+    if (!el.classList.contains("is-glass-press")) return;
+    el.classList.remove("is-glass-press");
+    void el.offsetWidth;
+    el.classList.add("is-glass-release");
+  };
+
+  const onAnimationEnd = (e: AnimationEvent<HTMLButtonElement>) => {
+    const name = e.animationName;
+    if (name === "seasons-circle-glow-flash") {
+      e.currentTarget.classList.remove("is-glow-flash");
+    }
+    if (name === "seasons-circle-glass-release") {
+      e.currentTarget.classList.remove("is-glass-release");
+    }
+  };
+
   return (
     <button
       ref={buttonRef as Ref<HTMLButtonElement>}
@@ -21,6 +48,11 @@ export function SeasonsCircleButton({
       aria-controls={controlsId}
       aria-label={expanded ? "Hide seasons" : "Show seasons"}
       onClick={onClick}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onPointerLeave={onPointerUp}
+      onAnimationEnd={onAnimationEnd}
     >
       <svg
         width="20"

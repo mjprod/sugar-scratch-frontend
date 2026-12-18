@@ -694,8 +694,10 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate 
   border-radius: 1rem; /* squircle plate */
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.3);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  /* No backdrop-filter here — it becomes a backdrop root and kills the
+     play-menu glass blur (seasons plate is not nested under a filtered parent). */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Play 6x slot — hosts the unlock callout above the CTA. */
@@ -723,10 +725,11 @@ body[data-theme="v8"]
   left: -1.75rem;
   right: -1.75rem;
   bottom: calc(100% + 0.45rem);
-  z-index: 8;
+  /* Above carousel side arrows (.mc-popular-arrow = 12). */
+  z-index: 20;
   display: flex;
   flex-direction: column;
-  padding: var(--space-5) var(--space-2);
+  padding: var(--space-5) var(--space-4) var(--space-8);
   overflow: visible;
   isolation: isolate;
   pointer-events: auto;
@@ -745,22 +748,14 @@ body[data-theme="v8"]
   visibility: hidden;
 }
 
+/* Look comes from shared .influencer-carsousel-02__thumbs-glass
+   (blur(20px) saturate(100%) brightness(1) + rim lights). */
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-glass {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: oklch(0 0 0 / 0.65);
-  -webkit-backdrop-filter: blur(20px) saturate(100%) brightness(1);
-  backdrop-filter: blur(20px) saturate(100%) brightness(1);
-  border: 1px solid oklch(1 0 0 / 0.12);
-  border-radius: 1rem;
-  box-shadow:
-    inset 7px 2px 11px -6px oklch(1 0 0 / 0.42),
-    inset -4px -6px 0 -6px oklch(1 0 0),
-    0 8px 24px oklch(0 0 0 / 0.28);
-  box-sizing: border-box;
   pointer-events: none;
 }
 
@@ -775,10 +770,100 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-inner {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
   min-height: 0;
+}
+
+/* Same close circle as .game-pause__close / coverflow buy-confirm —
+   hung on the glass plate's top-right corner (half overlapped).
+   Lives inside the drawer so useSeasonsMorph can stagger it. */
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close {
+  position: absolute;
+  /* Past menu padding + ~half the circle so it overlaps the plate corner.
+     Position only (no transform) so the morph stagger can own transform. */
+  top: calc(-1 * var(--space-5) - 1.2rem);
+  right: calc(-1 * var(--space-4) - 1.2rem);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  min-width: 2.875rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid oklch(1 0 0 / 0.14);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    oklch(0.2 0 0 / 0.72) 0%,
+    oklch(0.12 0 0 / 0.94) 100%
+  );
+  box-shadow: none;
+  color: oklch(1 0 0 / 0.78);
+  cursor: pointer;
+  transform-origin: center center;
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close:hover {
+  border-color: oklch(1 0 0 / 0.42);
+  background: linear-gradient(
+    180deg,
+    oklch(0.28 0 0 / 0.88) 0%,
+    oklch(0.16 0 0 / 0.96) 100%
+  );
+  color: oklch(1 0 0 / 0.95);
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close:active {
+  background: linear-gradient(
+    180deg,
+    oklch(0.16 0 0 / 0.9) 0%,
+    oklch(0.1 0 0 / 0.98) 100%
+  );
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close:focus-visible {
+  outline: 2px solid color-mix(in oklab, oklch(0.639 0.256 9.89) 70%, white);
+  outline-offset: 2px;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-title {
+  margin: 0 0 var(--space-3);
+  padding: 0 2.25rem 0 var(--space-1);
+  color: #fff;
+  font-size: var(--text-headline);
+  font-weight: 700;
+  line-height: var(--text-headline--line-height);
+  letter-spacing: var(--text-headline--letter-spacing);
+  text-align: left;
 }
 
 body[data-theme="v8"]
@@ -825,10 +910,75 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-opt
-  .mcp-photo-play-cta-css__label {
-  font-size: var(--text-title);
+  .mcp-photo-play-cta-css__label,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__price {
+  font-size: var(--text-headline);
   font-weight: 1000;
   text-shadow: -3px 1px 0 #00000047;
+}
+
+/* Play 1× | coin 10K — single row: label, sep, coin, amount. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css.mcp-photo-play-cta-css--has-cost {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__cost {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.28em;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__cost::before {
+  content: "";
+  flex: 0 0 1px;
+  align-self: center;
+  width: 1px;
+  height: 1.15em;
+  margin-inline-end: 0.15em;
+  border-radius: 1px;
+  background: oklch(0 0 0);
+  box-shadow: -1px 0 0 #ffffff1c;
+  transform: skewX(-18deg);
+}
+
+/* Dom is price then icon — order so it reads coin then amount. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__price {
+  order: 2;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__cost
+  > :not(.mcp-photo-play-cta-css__price) {
+  order: 1;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__coin {
+  width: 1.15em;
+  height: 1.15em;
 }
 
 /* Store-style chip — hangs off Play 6× top-right; marquee copy. */
