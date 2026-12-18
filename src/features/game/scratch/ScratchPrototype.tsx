@@ -1840,7 +1840,8 @@ export function ScratchPrototype({
   const [topBarRound, setTopBarRound] = useState(0);
   const motionStageDebug =
     stageDebug ||
-    (typeof window !== "undefined" &&
+    ((import.meta.env.DEV || import.meta.env.VITE_ENABLE_LABS === "1") &&
+      typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).has("debug"));
   /** Stage debug: force foil cleared so dock/showcase can be jumped to. */
   const [debugForceRevealed, setDebugForceRevealed] = useState(

@@ -1136,6 +1136,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const fireModeMissedRef = useRef(false);
   /** `?debug=1` — force fever + freeze POP COINS so bubbles can be tested. */
   const photoDebugEnabled =
+    (import.meta.env.DEV || import.meta.env.VITE_ENABLE_LABS === "1") &&
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).has("debug");
   const [debugTimerFrozen, setDebugTimerFrozen] = useState(false);
