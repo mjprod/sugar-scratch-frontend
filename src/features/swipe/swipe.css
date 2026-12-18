@@ -1,3 +1,8 @@
+/* Logo size on recommend swipe shell (was shared with intro in theme.css). */
+body[data-theme="v8"] .auth7-onboard-shell--swipe .auth2-logo-img {
+  height: 3rem;
+}
+
 .stage-swipe {
   --card-aspect: 0.528421;
   --card-w: min(66vw, 312px);

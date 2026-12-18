@@ -1,4 +1,24 @@
 /* theme.css rules owned by StorePage (lazy route CSS). */
+body[data-theme="v8"] .store-page .app-page-shell-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+@media (min-width: 821px) {
+  body[data-theme="v8"] .app-layout--hud .app-page-shell.store-page {
+    padding-top: var(--app-diamond-offset);
+    padding-bottom: var(--space-12);
+  }
+}
+
+@media (max-width: 1023px) {
+  body[data-theme="v8"] .app-page-shell.store-page {
+    padding-top: calc(var(--app-diamond-offset) + var(--gap));
+    padding-bottom: var(--app-footer-offset);
+  }
+}
+
 body[data-theme="v8"] .hub-section-label--redeem {
   color: oklch(0.811 0.101 293.57);
   font-size: var(--text-body);
