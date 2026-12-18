@@ -793,31 +793,6 @@ body[data-theme="v8"]
   overflow: visible;
 }
 
-/* Extra height so the bottom-center marquee badge sits on the plate. */
-body[data-theme="v8"]
-  .cpv2-profile-coverflow
-  .mobile-css-carousel__play-menu-opt--tall {
-  flex-direction: column;
-  height: calc(4.5625rem - 2 * var(--space-2) + var(--space-5));
-  min-height: calc(4.5625rem - 2 * var(--space-2) + var(--space-5));
-}
-
-body[data-theme="v8"]
-  .cpv2-profile-coverflow
-  .mobile-css-carousel__play-menu-opt--tall
-  .mcp-photo-play-cta-css-wrap {
-  /* Keep the CTA the same height as Play 1×; badge uses the leftover band. */
-  height: calc(4.5625rem - 2 * var(--space-2));
-  flex: 0 0 auto;
-}
-
-body[data-theme="v8"]
-  .cpv2-profile-coverflow
-  .mobile-css-carousel__play-menu-opt--tall
-  .mobile-css-carousel__play-menu-badge {
-  bottom: var(--space-1);
-}
-
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-opt
@@ -831,70 +806,43 @@ body[data-theme="v8"]
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-opt
-  .mcp-photo-play-cta-css {
-  font-size: var(--text-body);
-  font-weight: 700;
+  .mcp-photo-play-cta-css,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__label {
+  font-size: var(--text-title);
+  font-weight: 1000;
+  text-shadow: -3px 1px 0 #00000047;
 }
 
-/* Store-style chip — hangs off Play 6× bottom-center; marquee copy. */
+/* Store-style chip — hangs off Play 6× top-right; marquee copy. */
 body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-badge {
   position: absolute;
-  left: 50%;
-  bottom: calc(var(--space-2) * -1);
+  top: calc(var(--space-2) * -1);
+  right: calc(var(--space-2) * -1);
   z-index: 2;
-  display: block;
+  /* GlassBadge is 64px for one word — widen for the three-word label. */
   width: 6.5rem;
-  max-width: 42%;
-  padding: var(--space-1) var(--space-2);
-  overflow: hidden;
-  border-radius: 999px;
-  border: 1px solid oklch(0.669 0.246 357.3 / 0.45);
-  background: oklch(0 0 0 / 0.72);
-  color: oklch(0.783 0.149 351);
   font-size: var(--text-caption);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  pointer-events: none;
-  -webkit-user-select: none;
-  user-select: none;
-  transform: translateX(-50%);
+}
+
+/* Solid tone = glass colour (GlassBadge reads it); text = flowing ink. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-badge.is-purple {
+  background: #3b0a53;
+  color: #f0e4ff;
 }
 
 body[data-theme="v8"]
   .cpv2-profile-coverflow
-  .mobile-css-carousel__play-menu-badge-track {
-  display: inline-flex;
-  width: max-content;
-  animation: mobile-css-carousel-play-menu-badge-marquee 4s linear infinite;
-}
-
-body[data-theme="v8"]
-  .cpv2-profile-coverflow
-  .mobile-css-carousel__play-menu-badge-track > span {
-  flex: 0 0 auto;
-  padding-right: var(--space-4);
-}
-
-@keyframes mobile-css-carousel-play-menu-badge-marquee {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    /* Two equal segments (label + pad) — half the track loops clean. */
-    transform: translateX(-50%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body[data-theme="v8"]
-    .cpv2-profile-coverflow
-    .mobile-css-carousel__play-menu-badge-track {
-    animation: none;
-  }
+  .mobile-css-carousel__play-menu-badge.is-gold {
+  background: #422d0d;
+  color: #fff4d6;
 }
 
 /*

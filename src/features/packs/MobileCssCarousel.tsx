@@ -18,6 +18,7 @@ import {
   ctaButtonPropsFromTemplate,
 } from "@/shared/ui/cta";
 import { CoinLottie } from "@/components/ui/CoinLottie";
+import { GlassBadge } from "@/components/liquid-glass/glass-badge";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import { LockStatusBanner } from "@/components/lock-status/LockStatusBanner";
 import {
@@ -1968,14 +1969,7 @@ export function MobileCssCarousel({
                     {([1, 6] as const).map((times) => (
                       <div
                         key={times}
-                        className={[
-                          "mobile-css-carousel__play-menu-opt",
-                          times === 6
-                            ? "mobile-css-carousel__play-menu-opt--tall"
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
+                        className="mobile-css-carousel__play-menu-opt"
                       >
                         <CtaButton
                           forceCss
@@ -2011,16 +2005,26 @@ export function MobileCssCarousel({
                             onViewRef.current?.(active);
                           }}
                         />
-                        {times === 6 ? (
-                          <span
-                            className="mobile-css-carousel__play-menu-badge"
-                            aria-hidden="true"
+                        {/* WebGL glass — mount only while open so the engine
+                            isn't drawing a hidden badge. */}
+                        {times === 6 && playMenuOpen ? (
+                          <GlassBadge
+                            className={[
+                              "mobile-css-carousel__play-menu-badge",
+                              viewCssTone === "gold"
+                                ? "is-gold"
+                                : viewCssTone === "purple"
+                                  ? "is-purple"
+                                  : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            dotColor={
+                              viewCssTone === "gold" ? "#ffe08a" : "#c9a0ff"
+                            }
                           >
-                            <span className="mobile-css-carousel__play-menu-badge-track">
-                              <span>Unlocks Free Play</span>
-                              <span aria-hidden="true">Unlocks Free Play</span>
-                            </span>
-                          </span>
+                            Unlocks Free Play
+                          </GlassBadge>
                         ) : null}
                       </div>
                     ))}

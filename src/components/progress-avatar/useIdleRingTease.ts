@@ -4,9 +4,11 @@ import { useGSAP } from "@gsap/react";
 
 gsap.registerPlugin(useGSAP);
 
-/** Idle hint — empty rings pulse 0 → peak → 0 after this quiet stretch. */
+/** Idle hint — empty rings pulse 0 → peak → hold → 0 after this quiet stretch. */
 export const IDLE_TEASE_MS = 2000;
 export const IDLE_TEASE_PEAK = 10;
+/** How long the peak sits so the “can go up” hint reads before returning. */
+export const IDLE_TEASE_HOLD_MS = 2000;
 /** Matches CollectionAvatarRing radius 34. */
 const RING_C = 2 * Math.PI * 34;
 
@@ -17,7 +19,7 @@ function ringOffset(percent: number): number {
 
 /**
  * After `IDLE_TEASE_MS` with no input, pulse an empty CollectionAvatarRing
- * 0 → 10% → 0 so the control reads as tappable. No-ops when progress ≥ 1.
+ * 0 → 10% → hold → 0 so the control reads as tappable. No-ops when progress ≥ 1.
  */
 export function useIdleRingTease(
   progress: number,
@@ -104,9 +106,11 @@ export function useIdleRingTease(
         ease: "power2.out",
         onUpdate: paint,
       });
+      // Hold the peek so the ring reads as “can grow,” then ease back to 0.
       tl.to(state, {
         p: 0,
         duration: 0.7,
+        delay: IDLE_TEASE_HOLD_MS / 1000,
         ease: "power2.inOut",
         onUpdate: paint,
       });
