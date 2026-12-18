@@ -64,3 +64,20 @@ body[data-theme="v8"]
   .mobile-css-carousel__glass-plate-price {
   gap: 0.15rem;
 }
+
+/*
+ * Script name — same Maytra treatment as PhotoScratch, but in front of the
+ * video scenes and 1dvh above the Play Now dock (centered).
+ */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel__stage-name {
+  top: auto;
+  bottom: calc(
+    var(--carsousel-02-play-bottom, 0px) - var(--carsousel-02-play-drop, 2dvh) +
+      4.5625rem + 1dvh
+  );
+  /* Above scene strip / slides; under glass-dock (14) + chevrons stay tappable. */
+  z-index: 13;
+  pointer-events: none;
+}

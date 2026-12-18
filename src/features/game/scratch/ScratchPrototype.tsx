@@ -668,7 +668,15 @@ function playlistCardsForGameSession(
 
 async function loadCards(): Promise<Card[]> {
   try {
-    const cards = await fetchCatalogMotionCards();
+    const wanted =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("card")?.trim() || ""
+        : "";
+    let cards = await fetchCatalogMotionCards();
+    // Stale memo / static-only mirror can omit the live model card in ?card=.
+    if (wanted && !cards.some((entry) => entry.id === wanted)) {
+      cards = await fetchCatalogMotionCards({ refresh: true });
+    }
     return cards.length > 0
       ? cards.map((card) => withPreferredVideoQuality(card))
       : DEFAULT_CARDS;

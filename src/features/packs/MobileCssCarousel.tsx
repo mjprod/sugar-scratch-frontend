@@ -2166,7 +2166,7 @@ export function MobileCssCarousel({
                               : "#f0f0f0"
                     }
                     strokeWidth={1}
-                    cornerRadius={16}
+                    cornerRadius={999}
                     className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
                     aria-label="Play Now"
                     aria-expanded={playMenuOpen}

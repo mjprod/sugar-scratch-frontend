@@ -24,6 +24,9 @@
     0 8px 24px oklch(0 0 0 / 0.28);
   pointer-events: auto;
   isolation: isolate;
+  /* Don't let hold+drag here rubber-band the iOS page. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
 }
 
 /* Creator carousel: match .cpv2-profile-bar width (full shell). */
@@ -222,8 +225,8 @@
     inset 0 1px 3px oklch(0 0 0 / 0.65),
     inset 0 0 0 1px oklch(1 0 0 / 0.22);
   cursor: grab;
-  /* Horizontal drag; keep vertical page scroll. */
-  touch-action: pan-y;
+  /* Pointer drag owns the gesture — no vertical page scroll/bounce. */
+  touch-action: none;
   appearance: none;
   -webkit-appearance: none;
   -webkit-user-select: none;
@@ -418,17 +421,17 @@
 /* Mode toggle sits in-flow where the compact header was. */
 .cpv2-shell--scratch-mode {
   position: relative;
-  /* Fill .cpv2-page so the absolute bleed carousel can height:100dvh. */
+  /* Fill the pane — bleed carousel height:100% of this box (not 100dvh). */
   flex: 1 1 auto;
-  min-height: 100%;
+  min-height: 0;
   height: 100%;
   /*
-   * Must stay overflow:visible — .is-viewport-bleed is 100vw centered on this
-   * inset shell; hidden clips ~12px/side and shows the page bg as black bars.
-   * Vertical lock lives on .cpv2-pane--carousel instead.
+   * Visible so the 100vw stage can reach the viewport edges past the inset
+   * shell. Vertical lock stays on .cpv2-pane--carousel (overflow:hidden).
    */
   overflow: visible;
   overscroll-behavior: none;
+  touch-action: pan-x;
 }
 
 /* Fade VideoInfluencer ↔ InfluencerCarsousel02 on scratch-mode toggle. */

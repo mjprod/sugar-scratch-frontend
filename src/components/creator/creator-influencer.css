@@ -691,7 +691,7 @@ body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate 
   box-sizing: border-box;
   align-items: stretch;
   overflow: visible;
-  border-radius: 1rem; /* squircle plate */
+  border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(0, 0, 0, 0.3);
   /* No backdrop-filter here — it becomes a backdrop root and kills the

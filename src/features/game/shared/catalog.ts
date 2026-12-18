@@ -185,12 +185,13 @@ let motionCatalogPromise: Promise<CatalogMotionCard[]> | null = null;
 let photoCatalogPromise: Promise<CatalogPhotoCard[]> | null = null;
 
 async function loadCatalogMotionCards(): Promise<CatalogMotionCard[]> {
+  // Prefer /api/cards only — the static mirror is often an older julianaval
+  // set and must not win over (or mix into) the live model catalog.
   try {
-    const data = await api<CardsPayload>("/api/cards");
-    const cards = parseMotionPayload(data);
+    const cards = parseMotionPayload(await api<CardsPayload>("/api/cards"));
     if (cards.length > 0) return cards;
   } catch {
-    // API down — use the static write-through mirror.
+    // API down — static write-through mirror.
   }
   try {
     const response = await fetch("/cards/index.json", { cache: "no-store" });
@@ -234,9 +235,17 @@ export function withPreferredVideoQuality(
 }
 
 /** Page-lifetime memo — settle/enrich callers share one in-flight fetch. */
-export function fetchCatalogMotionCards(): Promise<CatalogMotionCard[]> {
+export function fetchCatalogMotionCards(opts?: {
+  /** Drop the memo and hit the network again (missing URL card, etc.). */
+  refresh?: boolean;
+}): Promise<CatalogMotionCard[]> {
+  if (opts?.refresh) motionCatalogPromise = null;
   if (!motionCatalogPromise) {
-    motionCatalogPromise = loadCatalogMotionCards();
+    motionCatalogPromise = loadCatalogMotionCards().then((cards) => {
+      // Don't lock an empty catalog for the whole SPA session.
+      if (cards.length === 0) motionCatalogPromise = null;
+      return cards;
+    });
   }
   return motionCatalogPromise;
 }

@@ -42,6 +42,8 @@ import { formatSocialHandle } from "@/shared/catalog/characters";
 import { useCreatorCollection } from "@/features/collection/useCreatorCollection";
 import { resolveModelIdForCreator } from "@/features/collection/lib/resolveCreatorModel";
 import {
+  canonicalThemeKey,
+  matchLiveThemeId,
   resolveCollectionThemeLabel,
   type ScratchReadyGroup,
   type ThemeCardData,
@@ -65,6 +67,11 @@ import {
 import {
   fetchPhotoScratchSlots,
 } from "@/shared/backend/collection";
+import type { CardConfig } from "@/features/collection/lib/cards";
+import {
+  fetchCatalogMotionCards,
+  type CatalogMotionCard,
+} from "@/features/game/shared/catalog";
 import { useRegisterCardPlayOutcome } from "@/hooks/useRegisterCardPlay";
 import type { Iteration } from "@/features/packs/types";
 import "@/components/collection/CollectionPage.css";
@@ -85,6 +92,90 @@ function shuffled<T>(items: T[]): T[] {
     next[j] = tmp;
   }
   return next;
+}
+
+function isPlayableMotionCard(card: CardConfig): boolean {
+  return !card.id.includes("-placeholder-");
+}
+
+/** Resolve carousel theme id → collection motion cards (for photo-slot lookup). */
+function collectionMotionCardsForTheme(
+  themeId: string,
+  themes: ThemeCardData[],
+  cardsByThemeId: Record<string, CardConfig[]>,
+  allCards: CardConfig[],
+): { liveThemeId: string; cards: CardConfig[] } {
+  const liveThemeId = matchLiveThemeId(themeId, themes) ?? themeId;
+  const direct = (cardsByThemeId[liveThemeId] ?? []).filter(isPlayableMotionCard);
+  if (direct.length > 0) return { liveThemeId, cards: direct };
+
+  const wanted =
+    canonicalThemeKey(themeId) || canonicalThemeKey(liveThemeId);
+  if (wanted) {
+    for (const theme of themes) {
+      if (
+        canonicalThemeKey(theme.id) !== wanted &&
+        canonicalThemeKey(theme.name) !== wanted
+      ) {
+        continue;
+      }
+      const list = (cardsByThemeId[theme.id] ?? []).filter(isPlayableMotionCard);
+      if (list.length > 0) return { liveThemeId: theme.id, cards: list };
+    }
+    const loose = allCards.filter((card) => {
+      if (!isPlayableMotionCard(card)) return false;
+      return (
+        canonicalThemeKey(card.groupId) === wanted ||
+        canonicalThemeKey(card.groupTheme) === wanted
+      );
+    });
+    if (loose.length > 0) return { liveThemeId, cards: loose };
+  }
+  return { liveThemeId, cards: [] };
+}
+
+/** Scratch catalog cards for this model + theme — never another model's cards. */
+function catalogMotionCardsForTheme(
+  catalog: CatalogMotionCard[],
+  themeId: string,
+  modelId?: string | null,
+): CatalogMotionCard[] {
+  const wanted = canonicalThemeKey(themeId);
+  if (!wanted) return [];
+  const model = modelId?.trim() ?? "";
+  // teach ↔ teacher (demo_wg2_teach_001)
+  const stems = new Set<string>([wanted]);
+  if (wanted === "teacher") stems.add("teach");
+  if (wanted === "fire") stems.add("firegirl");
+
+  return catalog.filter((card) => {
+    if (model) {
+      const cardModel = card.model_id?.trim() ?? "";
+      if (cardModel) {
+        if (cardModel !== model) return false;
+      } else if (
+        card.id !== model &&
+        !card.id.startsWith(`${model}_`)
+      ) {
+        return false;
+      }
+    }
+    if (canonicalThemeKey(card.theme_id) === wanted) return true;
+    if (canonicalThemeKey(card.label) === wanted) return true;
+    const id = card.id.toLowerCase();
+    const labelKey = canonicalThemeKey(card.label);
+    for (const stem of stems) {
+      if (
+        id.includes(`_${stem}`) ||
+        id.includes(`${stem}_`) ||
+        id.includes(stem) ||
+        labelKey.includes(stem)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
 }
 
 /**
@@ -565,13 +656,12 @@ function CreatorScreenInner({
       noticeNoCard();
       return;
     }
-    const motionCards = (collection.cardsByThemeId[themeId] ?? []).filter(
-      (card) => !card.id.includes("-placeholder-"),
+    const { liveThemeId, cards: collectionCards } = collectionMotionCardsForTheme(
+      themeId,
+      themes,
+      collection.cardsByThemeId,
+      collection.cards,
     );
-    if (motionCards.length === 0) {
-      noticeNoCard();
-      return;
-    }
     if (!authed) {
       requireAuth({ type: "resume", path: Paths.creator(creatorId) });
       return;
@@ -580,38 +670,59 @@ function CreatorScreenInner({
     playLaunchRef.current = true;
     try {
       if (shownMode === "video") {
-        const card = pickRandom(motionCards);
-        const playModelId = card?.modelId?.trim() || modelId || "";
-        if (!card || !playModelId) {
+        // Only launch ids that exist in /api/cards (same list /game loadCards uses).
+        // Collection/board ids alone can 404 into "Can't play this card" when the
+        // SPA memo still holds a stale static mirror without this model.
+        const catalog = await fetchCatalogMotionCards({ refresh: true });
+        const playModel = modelId?.trim() || "";
+        // Theme + this model only — never fall through to julianaval / other models.
+        const card =
+          catalogMotionCardsForTheme(catalog, liveThemeId, playModel)[0] ??
+          catalogMotionCardsForTheme(catalog, themeId, playModel)[0] ??
+          null;
+        const cardId = card?.id?.trim() || "";
+        const launchModel = card?.model_id?.trim() || playModel;
+        if (!cardId || !launchModel) {
           noticeNoCard();
           return;
         }
-        const outcome = await registerPlay("motion", card.id, "offer");
-        if (outcome !== "ok") return;
+        const outcome = await registerPlay("motion", cardId, "offer");
+        if (outcome !== "ok") {
+          if (outcome === "failed") noticeNoCard();
+          return;
+        }
         navigate(
-          Paths.gamePlay(playModelId, card.id, {
+          Paths.gamePlay(launchModel, cardId, {
             creatorId,
-            themeId,
+            themeId: liveThemeId,
           }),
         );
         return;
       }
 
       // PhotoScratch — only real photo slots from the API (no invented ids).
-      for (const card of shuffled(motionCards)) {
+      if (collectionCards.length === 0) {
+        noticeNoCard();
+        return;
+      }
+      for (const card of shuffled(collectionCards)) {
         const themeKey = (card.groupId || card.groupTheme || "").trim();
         const slots = await fetchPhotoScratchSlots(card.id, themeKey);
         const playable = slots.filter((slot) => Boolean(slot.id?.trim()));
         const photoId = pickRandom(playable)?.id?.trim();
         if (!photoId) continue;
-        const playModelId = card.modelId?.trim() || modelId || "";
+        const playModelId =
+          card.modelId?.trim() || modelId || creatorId || "";
         const outcome = await registerPlay("photo", photoId, "offer");
-        if (outcome !== "ok") return;
+        if (outcome !== "ok") {
+          if (outcome === "failed") noticeNoCard();
+          return;
+        }
         navigate(
           Paths.photoScratchPlay(photoId, {
             modelId: playModelId || undefined,
             creatorId,
-            themeId,
+            themeId: liveThemeId,
           }),
         );
         return;
@@ -765,6 +876,7 @@ function CreatorScreenInner({
                     onSeasonSelect={setSelectedSeasonId}
                     sceneVideoByThemeKey={themeMovies}
                     scenePosterByThemeKey={themeMoviePosters}
+                    stageBackdropLabel={creatorName}
                     avatarUrl={avatarUrl || undefined}
                     avatarProgress={avatarProgress}
                     avatarMotion={dockAvatarMotion}
