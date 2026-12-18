@@ -795,6 +795,21 @@ body[data-theme="v8"]
 
 body[data-theme="v8"]
   .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt--compact {
+  height: calc((4.5625rem - 2 * var(--space-2)) * 0.75);
+  min-height: calc((4.5625rem - 2 * var(--space-2)) * 0.75);
+}
+
+/* Desync rim orbit from Play 6× (orbit is 7.5s). */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt--compact
+  .mcp-photo-play-cta-css-wrap {
+  animation-delay: -3.6s;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-opt
   .mcp-photo-play-cta-css-wrap {
   width: 100%;
@@ -827,9 +842,10 @@ body[data-theme="v8"]
   transform: translateX(-50%);
   z-index: 2;
   /* GlassBadge is 64px for one word — widen for the three-word label. */
-  width: 6.5rem;
-  font-size: var(--text-caption);
+  width: 8.5rem;
+  font-size: var(--text-body);
   font-weight: 700;
+  text-transform: uppercase;
 }
 
 /* Solid tone = glass colour (GlassBadge reads it); text = flowing ink. */
@@ -844,7 +860,7 @@ body[data-theme="v8"]
   .cpv2-profile-coverflow
   .mobile-css-carousel__play-menu-badge.is-gold {
   background: #422d0d;
-  color: #fff4d6;
+  color: #ffe08a;
 }
 
 /*

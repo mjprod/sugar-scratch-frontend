@@ -19,6 +19,10 @@ import {
 } from "@/shared/ui/cta";
 import { CoinLottie } from "@/components/ui/CoinLottie";
 import { GlassBadge } from "@/components/liquid-glass/glass-badge";
+import {
+  BADGE_FX_DEFAULTS,
+  useBadgeDebug,
+} from "@/features/packs/GlassBadgeDebugPanel";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import { LockStatusBanner } from "@/components/lock-status/LockStatusBanner";
 import {
@@ -801,6 +805,10 @@ export function MobileCssCarousel({
   const [playCtaMotion, setPlayCtaMotion] = useState<
     "idle" | "recess" | "restore"
   >("idle");
+  const badgeDebug = useBadgeDebug();
+  const badgeFx = badgeDebug.enabled
+    ? badgeDebug.fx
+    : BADGE_FX_DEFAULTS;
   const playMenuId = "mobile-css-carousel-play-menu";
   const playMorph = useSeasonsMorph(playMenuOpen, {
     itemSelector: ".mobile-css-carousel__play-menu-opt",
@@ -1253,6 +1261,13 @@ export function MobileCssCarousel({
       if (!target) return;
       if (playMorph.plateRef.current?.contains(target)) return;
       if (playMorph.buttonRef.current?.contains(target)) return;
+      // Keep menu open while scrubbing badge FX debug sliders.
+      if (
+        target instanceof Element &&
+        target.closest(".glass-badge-debug")
+      ) {
+        return;
+      }
       setPlayMenuOpen(false);
     };
     window.addEventListener("keydown", onKey);
@@ -1969,25 +1984,34 @@ export function MobileCssCarousel({
                     {([1, 6] as const).map((times) => (
                       <div
                         key={times}
-                        className="mobile-css-carousel__play-menu-opt"
+                        className={[
+                          "mobile-css-carousel__play-menu-opt",
+                          times === 1
+                            ? "mobile-css-carousel__play-menu-opt--compact"
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                       >
                         <CtaButton
                           forceCss
-                          cssTone={viewCssTone}
+                          cssTone={times === 1 ? "black" : viewCssTone}
                           fillParent
                           type="button"
                           label={`Play ${times}×`}
                           costAmount={null}
                           labelColor={
-                            viewCssTone === "purple"
-                              ? "#f0e4ff"
-                              : viewCssTone === "gold"
-                                ? "#fff4d6"
-                                : viewCssTone === "red"
-                                  ? "#ffe8e4"
-                                  : viewCssTone === "default"
-                                    ? "#ffe0e8"
-                                    : "#f0f0f0"
+                            times === 1
+                              ? "#f0f0f0"
+                              : viewCssTone === "purple"
+                                ? "#f0e4ff"
+                                : viewCssTone === "gold"
+                                  ? "#fff4d6"
+                                  : viewCssTone === "red"
+                                    ? "#ffe8e4"
+                                    : viewCssTone === "default"
+                                      ? "#ffe0e8"
+                                      : "#f0f0f0"
                           }
                           strokeWidth={1}
                           cornerRadius={12}
@@ -2019,11 +2043,21 @@ export function MobileCssCarousel({
                             ]
                               .filter(Boolean)
                               .join(" ")}
+                            style={{ width: `${badgeFx.widthRem}rem` }}
                             dotColor={
-                              viewCssTone === "gold" ? "#ffe08a" : "#c9a0ff"
+                              viewCssTone === "gold" ? "#ffffff" : "#c9a0ff"
                             }
+                            speed={badgeFx.speed}
+                            tint={badgeFx.tint}
+                            refract={badgeFx.refract}
+                            magnify={badgeFx.magnify}
+                            dispersion={badgeFx.dispersion}
+                            blurCenter={badgeFx.blurCenter}
+                            blurEdge={badgeFx.blurEdge}
+                            frost={badgeFx.frost}
+                            padX={badgeFx.padX}
                           >
-                            Unlocks Free Play
+                            UNLOCKS FREE PLAY
                           </GlassBadge>
                         ) : null}
                       </div>
@@ -2215,6 +2249,7 @@ export function MobileCssCarousel({
           </>
         ) : null}
       </div>
+      {badgeDebug.panel}
     </div>
   );
 }

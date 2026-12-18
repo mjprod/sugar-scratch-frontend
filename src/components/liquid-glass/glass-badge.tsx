@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 
 import { drawAround, drawDom } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
@@ -12,15 +12,45 @@ export type GlassBadgeProps = {
   speed?: number
   /** Opacity of the tint over the backdrop (0–1). */
   tint?: number
+  /** Lens bend strength. Kit default ≈ 19.8 (`22 * optics`). */
+  refract?: number
+  /** Center zoom through the lens. */
+  magnify?: number
+  /** RGB split at the rim. */
+  dispersion?: number
+  /** Softness at the lens center. */
+  blurCenter?: number
+  /** Softness toward the rim. */
+  blurEdge?: number
+  /** Frost overlay on the glass. */
+  frost?: number
+  /** Extra capture padding on the x-axis (wider refraction sample). */
+  padX?: number
   className?: string
+  style?: CSSProperties
 }
 
 const OPTION_UNITS = 80
 const OPTICS = (OPTION_UNITS * 1.35) / 120
+const DEFAULT_REFRACT = 22 * OPTICS
 const HOVER_SPEED = 3.5
 const HOVER_ACCEL = 1.6
 
-export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, className = '' }: GlassBadgeProps) {
+export function GlassBadge({
+  children,
+  dotColor,
+  speed = 0.4,
+  tint = 0.82,
+  refract = DEFAULT_REFRACT,
+  magnify = 0.1,
+  dispersion = 0.12,
+  blurCenter = 0,
+  blurEdge = 2.2,
+  frost = 0,
+  padX = 6,
+  className = '',
+  style,
+}: GlassBadgeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -75,17 +105,17 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       lens: (refresh) => {
         if (refresh || !w) measure()
         if (w < 2 || h < 2) return null
-        const padX = 6
+        const px = padX
         const padTop = 8
         const padBottom = Math.round(h * 0.9 + 6)
         const box = host.getBoundingClientRect()
         return {
-          left: -padX,
+          left: -px,
           top: -padTop,
-          width: w + 2 * padX,
+          width: w + 2 * px,
           height: h + padTop + padBottom,
           unit: h / OPTION_UNITS,
-          cx: padX + w / 2,
+          cx: px + w / 2,
           cy: padTop + h / 2,
           hx: w / 2,
           hy: h / 2,
@@ -102,7 +132,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
           refraction: {
             paint: (back) => {
               const dpr = back.getTransform().a
-              back.translate(padX, padTop)
+              back.translate(px, padTop)
               // What sits behind the badge, painted at a quarter resolution: a cheap blur.
               const now = performance.now()
               const W = back.canvas.width
@@ -116,13 +146,13 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
                 snap.small.height = sh
                 const sc = snap.small.getContext('2d')
                 if (sc) {
-                  sc.setTransform(dpr / 4, 0, 0, dpr / 4, (padX * dpr) / 4, (padTop * dpr) / 4)
+                  sc.setTransform(dpr / 4, 0, 0, dpr / 4, (px * dpr) / 4, (padTop * dpr) / 4)
                   sc.fillStyle = rgbCss(surface)
-                  sc.fillRect(-padX, -padTop, W, H)
+                  sc.fillRect(-px, -padTop, W, H)
                   const root = host.offsetParent ?? document.body
                   drawDom(sc, root, {
                     origin: { left: box.left, top: box.top },
-                    region: { left: box.left - padX, top: box.top - padTop, right: box.right + padX, bottom: box.bottom + padBottom },
+                    region: { left: box.left - px, top: box.top - padTop, right: box.right + px, bottom: box.bottom + padBottom },
                     skip: (el) => el === host,
                     onStale: () => {
                       snap.stale = true
@@ -139,7 +169,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
               back.restore()
               back.globalAlpha = tint
               back.fillStyle = paint
-              back.fillRect(-padX, -padTop, w + 2 * padX, h + padTop + padBottom)
+              back.fillRect(-px, -padTop, w + 2 * px, h + padTop + padBottom)
               back.globalAlpha = 1
               back.font = font
               back.textBaseline = 'middle'
@@ -159,12 +189,12 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
                 back.fillRect(x - 2, h / 2 - 1.5, 4, 4)
               }
             },
-            refract: 22 * OPTICS,
-            magnify: 0.1,
-            dispersion: 0.12,
-            blurCenter: 0,
-            blurEdge: 2.2,
-            frost: 0,
+            refract,
+            magnify,
+            dispersion,
+            blurCenter,
+            blurEdge,
+            frost,
           },
           cursorLight: true,
           pointerLight: true,
@@ -176,7 +206,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
               : {
                   height: h,
                   paint: (around, reach) => {
-                    drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: w + 2 * padX, height: h + padTop + padBottom }, reach, {
+                    drawAround(around, document.body, { left: box.left - px, top: box.top - padTop, width: w + 2 * px, height: h + padTop + padBottom }, reach, {
                       skip: (el) => el === host || el.hasAttribute('data-glass-skip'),
                       onStale: dirty,
                     })
@@ -225,11 +255,12 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       parent?.removeEventListener('pointerleave', leave)
       delete host.dataset.glassReady
     }
-  }, [children, dotColor, speed, tint])
+  }, [children, dotColor, speed, tint, refract, magnify, dispersion, blurCenter, blurEdge, frost, padX])
 
   return (
     <span
       data-glass-host=""
+      style={style}
       className={`pointer-events-none inline-flex h-[22px] w-16 items-center overflow-visible rounded-full bg-[#3291FF] text-xs leading-none font-semibold tracking-[-0.01em] [:where(&)]:text-white ${className}`}
     >
       <GlassStyles />
