@@ -140,18 +140,26 @@ body[data-theme="v8"] .cpv2-profile-shell[data-variant="compact"] {
 
 /* Always-open profile card on the left pane. */
 body[data-theme="v8"] .cpv2-profile-shell[data-variant="profile"] {
-  --cpv2-id-left: 9px;
-  --cpv2-id-top: 58px;
-  --cpv2-id-avatar: 83px;
-  --cpv2-id-gap: 16px;
-  --cpv2-id-name-size: 1.5rem;
-  --cpv2-id-handle-size: 1.25rem;
-  --cpv2-id-loc-size: 0.875rem;
+  --cpv2-id-left: 0px;
+  --cpv2-id-top: 0px;
+  --cpv2-id-avatar: 3.65rem;
+  --cpv2-id-gap: 12px;
+  --cpv2-id-name-size: 1.125rem;
+  --cpv2-id-handle-size: 0.875rem;
+  --cpv2-id-loc-size: 0.75rem;
   --cpv2-id-loc-opacity: 1;
-  --cpv2-id-loc-max-h: 1.4rem;
+  --cpv2-id-loc-max-h: 1.2rem;
   --cpv2-id-text-y: 0px;
+  /* Sit just above the liquid footer dock — drop further with dvh. */
+  --cpv2-profile-dock-bottom: calc(
+    96px + env(safe-area-inset-bottom, 0px) + 0.5rem - 8dvh
+  );
   z-index: 60;
-  height: auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  margin-top: var(--space-3);
 }
 
 /* Collapsed chrome — permanent layout spacer. */
@@ -165,23 +173,145 @@ body[data-theme="v8"] .cpv2-profile-bar-slot-inner {
   height: 100%;
 }
 
-/* Profile pane card — normal flow, not an overlay. */
+/* Profile pane — full-height page; seasons scroll under the absolute dock. */
 body[data-theme="v8"] .cpv2-profile-shell[data-variant="profile"] .cpv2-profile-panel {
   position: relative;
   z-index: 2;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   width: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   pointer-events: auto;
+  box-sizing: border-box;
+}
+
+/* Pinned over the panel — same band as Play Now chrome; content flows under. */
+body[data-theme="v8"] .cpv2-profile-dock {
+  position: absolute;
+  left: 50%;
+  bottom: var(--cpv2-profile-dock-bottom, 7rem);
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(calc(100% - 24px), 428px);
+  max-width: min(calc(100% - 24px), 428px);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-follow {
+  flex: 0 0 auto;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1rem;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow:
+    inset 7px 2px 11px -6px oklch(1 0 0 / 0.42),
+    inset -4px -6px 0 -6px oklch(1 0 0),
+    0 8px 24px oklch(0 0 0 / 0.28);
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-dock
+  .cpv2-profile-identity {
+  position: relative;
+  left: auto;
+  top: auto;
+  z-index: 1;
+  max-width: none;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+/* Single horizontal row: Follow · IG · TikTok · OF · X */
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-dock
+  .cpv2-profile-card-socials {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-dock
+  .cpv2-profile-card-social {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.65rem;
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-back {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0.85rem;
+  color: #fff;
+  cursor: pointer;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
 }
 
 body[data-theme="v8"]
   .cpv2-profile-shell[data-variant="profile"]
   .cpv2-profile-panel-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  /* Fill the pane; grow with seasons. Clear space under absolute dock. */
+  min-height: 100%;
   overflow: visible;
-  min-height: 0;
   border-radius: 16px;
   background: rgba(5, 5, 8, 0.96);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  padding-bottom: calc(
+    var(--cpv2-profile-dock-bottom, 7rem) + 8.5rem + var(--space-4)
+  );
+  box-sizing: border-box;
 }
 
 /* Shared expand control (theme page + ReadyToReveal — not creator panes). */
@@ -325,8 +455,8 @@ body[data-theme="v8"]
   top: 50%;
   left: 50%;
   z-index: 2;
-  /* Ring is for ~65px; profile open avatar is 83px. */
-  transform: translate(-50%, -50%) scale(1.28);
+  /* Ring is for ~65px; dock avatar is ~3.65rem (compact uses scale via size). */
+  transform: translate(-50%, -50%) scale(1);
   -webkit-mask-image: conic-gradient(
     from 0deg at 50% 50%,
     rgb(0 0 0 / 0) 0deg,
@@ -529,27 +659,36 @@ body[data-theme="v8"] .cpv2-profile-bar-back {
 
 body[data-theme="v8"] .cpv2-profile-card.has-progress {
   height: auto;
-  min-height: 178px;
+  min-height: 0;
   overflow: hidden;
 }
 
-body[data-theme="v8"] .cpv2-profile-card.has-progress .cpv2-profile-card-body {
+/* Profile page body — card + Collection Progress fill the pane. */
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-card.is-open {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   height: auto;
-  min-height: 178px;
-  box-sizing: border-box;
+  min-height: 100%;
+  overflow: hidden;
 }
 
 body[data-theme="v8"] .cpv2-profile-card-progress {
   position: relative;
   z-index: 2;
-  padding: 0 var(--space-4) var(--space-4);
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
   box-sizing: border-box;
 }
 
-/* Progress lives in the header — no nested card chrome. */
+/* Progress lives in the header — no nested card chrome; fills the page. */
 body[data-theme="v8"] .cpv2-profile-card-progress .cpv2-progress-panel {
   margin: 0;
   max-width: none;
+  min-height: 100%;
   padding: var(--space-3) 0 0;
   border: 0;
   border-radius: 0;

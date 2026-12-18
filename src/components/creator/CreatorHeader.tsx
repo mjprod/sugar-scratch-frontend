@@ -181,19 +181,6 @@ function ProfileSocials({
               </a>
             </li>
           ) : null}
-          {xUrl ? (
-            <li>
-              <a
-                className="cpv2-profile-card-social"
-                href={socialHref(xUrl)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="X"
-              >
-                <XIcon className="size-5" />
-              </a>
-            </li>
-          ) : null}
           {onlyfansUrl ? (
             <li>
               <a
@@ -204,6 +191,19 @@ function ProfileSocials({
                 aria-label="OnlyFans"
               >
                 OF
+              </a>
+            </li>
+          ) : null}
+          {xUrl ? (
+            <li>
+              <a
+                className="cpv2-profile-card-social"
+                href={socialHref(xUrl)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="X"
+              >
+                <XIcon className="size-5" />
               </a>
             </li>
           ) : null}
@@ -292,15 +292,6 @@ export function CreatorHeader({
 
   return (
     <div className="cpv2-profile-shell" data-variant="profile">
-      <ProfileIdentity
-        name={name}
-        username={username}
-        location={location}
-        avatarSrc={avatarSrc}
-        avatarProgress={avatarProgress}
-        avatarMotion={avatarMotion}
-      />
-
       <div className="cpv2-profile-panel">
         <div className="cpv2-profile-panel-inner">
           <header
@@ -313,57 +304,59 @@ export function CreatorHeader({
           >
             <ProfileCardBackground coverUrl={coverUrl} />
 
-            <div className="cpv2-profile-card-toolbar">
-              <div className="cpv2-profile-card-actions">
-                {onToggleFollow ? (
-                  <button
-                    type="button"
-                    className={[
-                      "cpv2-profile-card-follow",
-                      following ? "is-following" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    aria-pressed={following}
-                    onClick={onToggleFollow}
-                  >
-                    {following ? "Following" : "Follow"}
-                  </button>
-                ) : null}
-              </div>
-
-              <button
-                type="button"
-                aria-label="Back to themes"
-                onClick={onBack}
-                className={`cpv2-profile-card-back ${GLASS_PILL}`}
-              >
-                <ChevronRight className="size-5" strokeWidth={2.2} />
-              </button>
-            </div>
-
-            <div className="cpv2-profile-card-body">
-              <div className="cpv2-profile-card-row">
-                <div
-                  className="cpv2-profile-identity-spacer"
-                  aria-hidden="true"
-                />
-                <ProfileSocials
-                  socialsPending={socialsPending}
-                  instagramUrl={instagramUrl}
-                  tiktokUrl={tiktokUrl}
-                  xUrl={xUrl}
-                  onlyfansUrl={onlyfansUrl}
-                />
-              </div>
-            </div>
-
             {children ? (
               <div key={progressPlayId} className="cpv2-profile-card-progress">
                 {children}
               </div>
             ) : null}
           </header>
+        </div>
+      </div>
+
+      {/* Absolute over the panel — stays put while seasons scroll underneath. */}
+      <div className="cpv2-profile-dock">
+        <div className="cpv2-profile-dock-actions">
+          {onToggleFollow ? (
+            <button
+              type="button"
+              className={[
+                "cpv2-profile-card-follow",
+                "cpv2-profile-dock-follow",
+                following ? "is-following" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-pressed={following}
+              onClick={onToggleFollow}
+            >
+              {following ? "Following" : "Follow"}
+            </button>
+          ) : null}
+          <ProfileSocials
+            socialsPending={socialsPending}
+            instagramUrl={instagramUrl}
+            tiktokUrl={tiktokUrl}
+            xUrl={xUrl}
+            onlyfansUrl={onlyfansUrl}
+          />
+        </div>
+        <div className="cpv2-profile-dock-row">
+          <ProfileIdentity
+            name={name}
+            username={username}
+            location={location}
+            avatarSrc={avatarSrc}
+            avatarProgress={avatarProgress}
+            avatarMotion={avatarMotion}
+          />
+          <button
+            type="button"
+            aria-label="Back to themes"
+            onClick={onBack}
+            className={`cpv2-profile-dock-back ${GLASS_PILL}`}
+          >
+            <ChevronRight className="size-5" strokeWidth={2.2} />
+          </button>
         </div>
       </div>
     </div>

@@ -34,6 +34,7 @@ body[data-theme="v8"] .cpv2-pane {
 }
 
 body[data-theme="v8"] .cpv2-pane > .cpv2-shell {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
@@ -41,10 +42,16 @@ body[data-theme="v8"] .cpv2-pane > .cpv2-shell {
 }
 
 body[data-theme="v8"] .cpv2-pane--profile {
-  overflow-x: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  /* Identity dock is absolute on the shell — pane itself doesn't scroll. */
+  overflow: hidden;
+  overscroll-behavior: none;
   touch-action: pan-y;
+}
+
+body[data-theme="v8"] .cpv2-pane--profile > .cpv2-shell {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 body[data-theme="v8"] .cpv2-pane--carousel {
