@@ -2178,7 +2178,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   --intro-reveal-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   position: absolute;
   inset: 0;
-  z-index: 20;
+  /* Above stage chrome (20); under Ready/Go (40) so stills play behind it. */
+  z-index: 35;
   background: oklch(0 0 0);
   overflow: hidden;
   pointer-events: none;
@@ -2216,6 +2217,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 }
 
 .photo-scratch-intro-video video,
+.photo-scratch-intro-backdrop,
+.photo-scratch-intro-still,
 .photo-scratch-intro-freeze {
   position: absolute;
   inset: 0;
@@ -2223,6 +2226,34 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   height: 100%;
   object-fit: cover;
   pointer-events: none;
+}
+
+.photo-scratch-intro-backdrop {
+  z-index: 0;
+}
+
+/* Stills sit on the shared card backdrop; anchor feet to center-bottom. */
+.photo-scratch-intro-still {
+  z-index: 1;
+  object-fit: contain;
+  object-position: center bottom;
+  transform: translateY(100px) scale(1.3);
+  transform-origin: center bottom;
+}
+
+/* Camera flash between demo police intro stills — opacity toggle avoids
+   unmount gaps that can show the black intro shell for a frame. */
+.photo-scratch-intro-photo-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #fff;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.photo-scratch-intro-photo-flash.is-on {
+  opacity: 1;
 }
 
 .photo-scratch-intro-freeze {

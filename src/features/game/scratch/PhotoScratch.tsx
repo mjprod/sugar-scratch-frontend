@@ -66,7 +66,10 @@ import {
   countdownDigits,
 } from "@/components/photo-countdown/countdownValue";
 import { PhotoScorePops, type PhotoScorePop } from "@/components/photo-pop-number/PhotoScorePops";
-import { PhotoReadyGo } from "../modules/PhotoReadyGo";
+import {
+  PHOTO_READY_GO_MS,
+  PhotoReadyGo,
+} from "../modules/PhotoReadyGo";
 import {
   PHOTO_FIRE_RUSH_S,
   PHOTO_POP_SLOT_SIZE_PX,
@@ -225,6 +228,20 @@ const BACK_LAYER_SRC = "/photo-scratch/background.jpg";
 const MID_LAYER_SRC = "/photo-scratch/mid.png";
 const FRONT_LAYER_SRC = "/photo-scratch/foreground.png";
 const MESH_SRC = "/photo-scratch/mesh.json";
+
+/** Demo police photo intro — stills + 1-frame white flash behind Ready/Go. */
+/** Under /images — /photo-scratch/ is proxied to media and would 404 these. */
+const DEMO_POLICE_INTRO_STILLS = [
+  "/images/photo-intro/demo-police/01.webp",
+  "/images/photo-intro/demo-police/02.webp",
+  "/images/photo-intro/demo-police/03.webp",
+] as const;
+/** One display frame at 60Hz — camera flash between stills. */
+const INTRO_FLASH_FRAME_MS = 16;
+
+function isDemoPoliceFlashIntro(cardId: string): boolean {
+  return /demo_wg2_police/i.test(cardId.trim());
+}
 
 type PhotoScratchCardEntry = CatalogPhotoCard;
 
@@ -1266,6 +1283,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const packFlowStateRef = useRef(packFlowState);
   packFlowStateRef.current = packFlowState;
   const [introVideoUrl, setIntroVideoUrl] = useState("");
+  const [introStillsOn, setIntroStillsOn] = useState(false);
+  const [introStillSrc, setIntroStillSrc] = useState("");
+  const [introFlash, setIntroFlash] = useState(false);
   const [introActive, setIntroActive] = useState(false);
   const [introCover, setIntroCover] = useState(false);
   const [introLeaving, setIntroLeaving] = useState(false);
@@ -1273,8 +1293,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   introActiveRef.current = introActive;
   const introCoverRef = useRef(false);
   introCoverRef.current = introCover;
+  const introStillsOnRef = useRef(false);
+  introStillsOnRef.current = introStillsOn;
   const introFreezeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const introFadeTimerRef = useRef<number | null>(null);
+  const dismissIntroRef = useRef<() => void>(() => {});
   // Theme ids whose intro clip has already played this session — one
   // playthrough per theme, even across multiple motion cards / photo slots.
   const introShownForThemeRef = useRef<Set<string>>(new Set());
@@ -1333,6 +1356,21 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setReadyGoToken(readyGoTokenRef.current);
     introGateActiveRef.current = true;
     setIntroGateActive(true);
+    // Catalog list rows are often slim (no intro/assets) — stills must still
+    // arm under Ready/Go for the demo police card.
+    const cardId =
+      selectedCardId.trim() || readCardIdFromLocation();
+    if (
+      isDemoPoliceFlashIntro(cardId) &&
+      !introStillsOnRef.current &&
+      !introActiveRef.current
+    ) {
+      armIntroForEntry({
+        id: cardId,
+        label: cardId,
+        theme_id: "police",
+      } as PhotoScratchCardEntry);
+    }
   }
 
   function clearFireRushHideTimer() {
@@ -1542,25 +1580,56 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     beginReadyGoCountdown();
   }
 
+  function clearIntroVisuals() {
+    setIntroVideoUrl("");
+    setIntroStillsOn(false);
+    setIntroStillSrc("");
+    setIntroFlash(false);
+    setIntroActive(false);
+    introActiveRef.current = false;
+    setIntroCover(false);
+    introCoverRef.current = false;
+    setIntroLeaving(false);
+  }
+
   function armIntroForEntry(entry: PhotoScratchCardEntry | undefined) {
     if (!entryReadyRef.current) {
       pendingIntroEntryRef.current = { entry };
       return;
     }
     pendingIntroEntryRef.current = null;
-    const url =
-      THEME_INTROS_ENABLED && entry ? entry.intro?.trim() : "";
-    const themeId = entry ? entry.theme_id?.trim() : "";
-    if (!url || !themeId || introShownForThemeRef.current.has(themeId)) {
+    const cardId = entry?.id?.trim() || "";
+    const themeId = entry?.theme_id?.trim() || "";
+    const flashIntro = isDemoPoliceFlashIntro(cardId);
+    const shownKey = themeId || (flashIntro ? cardId : "");
+
+    if (flashIntro) {
+      // Already running (Ready/Go and load both call arm) — leave it alone.
+      if (introStillsOnRef.current || introActiveRef.current) return;
+      if (!shownKey || introShownForThemeRef.current.has(shownKey)) return;
+      introShownForThemeRef.current.add(shownKey);
       setIntroVideoUrl("");
-      setIntroActive(false);
-      introActiveRef.current = false;
-      setIntroCover(false);
-      introCoverRef.current = false;
+      setIntroStillSrc(DEMO_POLICE_INTRO_STILLS[0]);
+      setIntroFlash(false);
+      setIntroStillsOn(true);
+      setIntroActive(true);
+      introActiveRef.current = true;
+      setIntroCover(true);
+      introCoverRef.current = true;
       setIntroLeaving(false);
       return;
     }
+
+    const url =
+      THEME_INTROS_ENABLED && entry ? entry.intro?.trim() : "";
+    if (!url || !themeId || introShownForThemeRef.current.has(themeId)) {
+      clearIntroVisuals();
+      return;
+    }
     introShownForThemeRef.current.add(themeId);
+    setIntroStillsOn(false);
+    setIntroStillSrc("");
+    setIntroFlash(false);
     setIntroVideoUrl(url);
     setIntroActive(true);
     introActiveRef.current = true;
@@ -1603,6 +1672,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setIntroCover(false);
     introCoverRef.current = false;
     setIntroVideoUrl("");
+    setIntroStillsOn(false);
+    setIntroStillSrc("");
+    setIntroFlash(false);
   }
 
   function skipIntro() {
@@ -1616,6 +1688,22 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   function dismissIntro() {
     if (!introActiveRef.current && !introCoverRef.current) return;
+
+    // Stills flash intro — cut to game on a white camera flash (no fade).
+    if (introStillsOnRef.current) {
+      setIntroActive(false);
+      introActiveRef.current = false;
+      setIntroLeaving(false);
+      setIntroCover(true);
+      introCoverRef.current = true;
+      setIntroFlash(true);
+      introFadeTimerRef.current = window.setTimeout(() => {
+        introFadeTimerRef.current = null;
+        finishIntroCover();
+      }, INTRO_FLASH_FRAME_MS * 4);
+      return;
+    }
+
     const intro = introVideoElRef.current;
     if (intro) {
       try {
@@ -1642,6 +1730,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       finishIntroCover();
     }, 380);
   }
+  dismissIntroRef.current = dismissIntro;
 
   function resetGameOutcome() {
     clearGameResultTimer();
@@ -1917,6 +2006,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setSelectedCardId(cardId);
     setUsingSample(false);
     await applyLoadedAssets(assets);
+    armIntroForEntry({
+      id: cardId,
+      label: cardId,
+      theme_id: isDemoPoliceFlashIntro(cardId) ? "police" : undefined,
+    } as PhotoScratchCardEntry);
   }
 
   async function applyUploadedLayer(
@@ -3183,6 +3277,64 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     beginReadyGoCountdown();
   }, [entryReady, ready, loadError]);
 
+  // Demo police: cycle three stills with a white flash between them.
+  // Swap the next still WHILE the flash is up so no black frame leaks through.
+  useEffect(() => {
+    if (!introActive || !introStillsOn) return;
+    let cancelled = false;
+    const timers: number[] = [];
+    const stills = DEMO_POLICE_INTRO_STILLS;
+    // Cover the src swap + a couple paint frames of pure white.
+    const flashMs = INTRO_FLASH_FRAME_MS * 3;
+    const flashGaps = stills.length - 1;
+    const holdMs = Math.max(
+      120,
+      Math.floor((PHOTO_READY_GO_MS - flashGaps * flashMs) / stills.length),
+    );
+
+    // Decode ahead so src swaps paint immediately under the flash.
+    for (const src of stills) {
+      const img = new Image();
+      img.src = src;
+    }
+
+    setIntroStillSrc(stills[0]);
+    setIntroFlash(false);
+
+    let t = holdMs;
+    for (let n = 1; n < stills.length; n += 1) {
+      const idx = n;
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled) return;
+          setIntroFlash(true);
+        }, t),
+      );
+      // One still at a time — swap while flash covers so no stack / no black.
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) setIntroStillSrc(stills[idx]);
+        }, t + INTRO_FLASH_FRAME_MS),
+      );
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) setIntroFlash(false);
+        }, t + flashMs),
+      );
+      t += flashMs + holdMs;
+    }
+    timers.push(
+      window.setTimeout(() => {
+        if (!cancelled) dismissIntroRef.current();
+      }, t),
+    );
+
+    return () => {
+      cancelled = true;
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [introActive, introStillsOn]);
+
   // Android/iOS block unmuted autoplay after refresh or async mount — kick
   // playback with a muted fallback so the intro still runs.
   //
@@ -4106,7 +4258,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             </div>
           ) : null}
           <PhotoScorePops pops={scorePops} onDone={dismissScorePop} />
-          {introCover || (introActive && introVideoUrl) ? (
+          {introCover ||
+          (introActive && (introVideoUrl || introStillsOn)) ? (
             <div
               className={`photo-scratch-intro-video${introLeaving ? " is-leaving" : ""}`}
               aria-hidden="true"
@@ -4123,10 +4276,37 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     onError={dismissIntro}
                   />
                 ) : null}
+                {introStillsOn ? (
+                  <img
+                    className="photo-scratch-intro-backdrop"
+                    src={backSrc}
+                    alt=""
+                    draggable={false}
+                    decoding="async"
+                  />
+                ) : null}
+                {introStillsOn && introStillSrc ? (
+                  <img
+                    className="photo-scratch-intro-still"
+                    src={introStillSrc}
+                    alt=""
+                    draggable={false}
+                    decoding="sync"
+                  />
+                ) : null}
                 <canvas
                   ref={introFreezeCanvasRef}
-                  className={`photo-scratch-intro-freeze${introActive ? "" : " is-visible"}`}
+                  className={`photo-scratch-intro-freeze${
+                    introActive || introStillsOn ? "" : " is-visible"
+                  }`}
                 />
+                {introStillsOn ? (
+                  <div
+                    className={`photo-scratch-intro-photo-flash${
+                      introFlash ? " is-on" : ""
+                    }`}
+                  />
+                ) : null}
               </div>
               {introActive ? (
                 <button
