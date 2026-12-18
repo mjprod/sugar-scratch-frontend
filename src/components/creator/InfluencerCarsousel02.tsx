@@ -609,7 +609,7 @@ export function InfluencerCarsousel02({
                               aria-hidden="true"
                             />
                             <div
-                              ref={thumbsRef}
+                              ref={setThumbsRef}
                               className="influencer-carsousel-02__thumbs-others"
                             >
                               {others.map((season) => (
@@ -686,7 +686,7 @@ export function InfluencerCarsousel02({
                               aria-hidden="true"
                             />
                             <div
-                              ref={thumbsRef}
+                              ref={setThumbsRef}
                               className="influencer-carsousel-02__thumbs-others"
                             >
                               {others.map((item) => {
