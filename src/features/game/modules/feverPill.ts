@@ -69,14 +69,17 @@ export function createFeverPill(root: HTMLElement): FeverPillApi {
     throw new TypeError("A fever-pill root is required");
   }
 
-  const canvas = root.querySelector("canvas");
-  const mult = root.querySelector<HTMLElement>("[data-fever-pill-mult]");
-  if (!canvas || typeof canvas.getContext !== "function") {
+  const canvasNode = root.querySelector("canvas");
+  const multNode = root.querySelector<HTMLElement>("[data-fever-pill-mult]");
+  if (!canvasNode || typeof canvasNode.getContext !== "function") {
     throw new TypeError("A canvas is required");
   }
-  if (!mult) {
+  if (!multNode) {
     throw new TypeError("A [data-fever-pill-mult] label is required");
   }
+  // Re-bind so nested fns see non-null (tsc CFA drops outer narrowing).
+  const canvas = canvasNode;
+  const mult = multNode;
 
   const values = FEVER_PILL_DEFAULTS;
   const { width, height, fps } = FEVER_PILL_INTERNAL;

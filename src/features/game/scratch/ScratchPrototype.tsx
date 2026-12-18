@@ -1964,7 +1964,7 @@ export function ScratchPrototype({
   const [shakeDelayMs, setShakeDelayMs] = useState<number[]>(() =>
     Array.from({ length: TOP_SYMBOL_COUNT }, () => 0),
   );
-  const [litSymbolSlots, setLitSymbolSlots] = useState<boolean[]>(() =>
+  const [, setLitSymbolSlots] = useState<boolean[]>(() =>
     Array.from({ length: SYMBOL_SLOT_COUNT }, () => false),
   );
   const claimedTopSlotsRef = useRef<boolean[]>(

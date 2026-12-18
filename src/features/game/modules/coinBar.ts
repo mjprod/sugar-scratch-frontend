@@ -101,15 +101,18 @@ export function createCoinBar(root: HTMLElement): CoinBarApi {
   if (!root || typeof document === "undefined") {
     throw new TypeError("A coin-bar root is required");
   }
-  const canvas = root.querySelector("canvas");
-  const amount = root.querySelector<HTMLElement>("[data-coin-bar-amount]");
+  const canvasNode = root.querySelector("canvas");
+  const amountNode = root.querySelector<HTMLElement>("[data-coin-bar-amount]");
   const readout = root.querySelector<HTMLElement>("[data-coin-bar-readout]");
-  if (!canvas || typeof canvas.getContext !== "function") {
+  if (!canvasNode || typeof canvasNode.getContext !== "function") {
     throw new TypeError("A canvas is required");
   }
-  if (!amount) {
+  if (!amountNode) {
     throw new TypeError("A [data-coin-bar-amount] label is required");
   }
+  // Re-bind so nested fns see non-null (tsc CFA drops outer narrowing).
+  const canvas = canvasNode;
+  const amount = amountNode;
 
   const settings = COIN_BAR_DEFAULTS;
   const gold = hexColor(settings.neonColor);
