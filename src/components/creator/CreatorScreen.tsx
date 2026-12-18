@@ -165,14 +165,14 @@ function catalogMotionCardsForTheme(
     }
     if (canonicalThemeKey(card.theme_id) === wanted) return true;
     if (canonicalThemeKey(card.label) === wanted) return true;
-    const id = card.id.toLowerCase();
+    const idTokens = card.id.toLowerCase().split(/[_-]+/);
     const labelKey = canonicalThemeKey(card.label);
+    const labelTokens = labelKey ? labelKey.split(/[_-]+/) : [];
     for (const stem of stems) {
       if (
-        id.includes(`_${stem}`) ||
-        id.includes(`${stem}_`) ||
-        id.includes(stem) ||
-        labelKey.includes(stem)
+        idTokens.includes(stem) ||
+        labelKey === stem ||
+        labelTokens.includes(stem)
       ) {
         return true;
       }
