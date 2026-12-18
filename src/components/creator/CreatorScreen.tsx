@@ -134,6 +134,9 @@ function collectionMotionCardsForTheme(
   return { liveThemeId, cards: [] };
 }
 
+/** Demo EuroGirl police photo — Play 1× (turbo) launches this freeplay card. */
+const DEMO_POLICE_PHOTO_ID = "demo_wg2_police_slot_01";
+
 /** Scratch catalog cards for this model + theme — never another model's cards. */
 function catalogMotionCardsForTheme(
   catalog: CatalogMotionCard[],
@@ -744,6 +747,31 @@ function CreatorScreenInner({
       }
 
       // PhotoScratch — only real photo slots from the API (no invented ids).
+      // Demo police: Play 1× always launches this slot (flash intro card) for now.
+      const playModel = (modelId?.trim() || creatorId || "").trim();
+      const isDemoPolice =
+        playModel === "demo_wg2" &&
+        canonicalThemeKey(liveThemeId || themeId) === "police";
+      if (isDemoPolice) {
+        const outcome = await registerPlay(
+          "photo",
+          DEMO_POLICE_PHOTO_ID,
+          "offer",
+        );
+        if (outcome !== "ok") {
+          if (outcome === "failed") noticeNoCard();
+          return;
+        }
+        navigate(
+          Paths.photoScratchPlay(DEMO_POLICE_PHOTO_ID, {
+            modelId: playModel || undefined,
+            creatorId,
+            themeId: liveThemeId || "police",
+          }),
+        );
+        return;
+      }
+
       if (collectionCards.length === 0) {
         noticeNoCard();
         return;

@@ -5,9 +5,8 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useNavigate } from "react-router-dom";
-import { navigateBackOr } from "@/hooks/useGoBack";
 import { consumeLoseGlContextOnUnmount } from "@/lib/memory/glContextLeave";
+import { memoryNavigate } from "@/lib/memory/memoryNavigate";
 import { useMarkPageReady } from "@/shared/ui/usePageReady";
 import {
   effectiveSoundEffect,
@@ -870,7 +869,6 @@ export function PhotoScratch({
   /** Lab: after a card finishes, replay it from the theme intro. */
   loopFromIntro?: boolean;
 } = {}) {
-  const navigate = useNavigate();
   const { authed, bumpInventoryRevision } = useAuth();
   const { addCoins, addDiamonds, spendCoins, spendDiamonds, diamonds } =
     useWallet();
@@ -3106,7 +3104,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       setClaimed(false);
       setCardFlowState("ready");
       cardFlowStateRef.current = "ready";
-      navigateBackOr(navigate, gameReturnHrefFromSearch());
+      // Force return href — history.back() drops ?theme=&scratch=turbo.
+      memoryNavigate(gameReturnHrefFromSearch());
       return;
     }
 
@@ -3859,7 +3858,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setHandSummaryDiamonds(null);
     settleDonePhotoHand(addDiamonds, addCoins);
     bumpInventoryRevision();
-    navigateBackOr(navigate, gameReturnHrefFromSearch());
+    memoryNavigate(gameReturnHrefFromSearch());
   }
 
   return (
