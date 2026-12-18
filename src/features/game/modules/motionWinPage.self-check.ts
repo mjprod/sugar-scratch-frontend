@@ -141,7 +141,15 @@ assert(
     { phase: "done", wonPhotoIds: [] } as unknown as GameSession,
     noopWallet,
   ) === Paths.collection,
-  "a finished hand leaves for collection",
+  "a finished hand with no creator search leaves for collection",
+);
+assert(
+  hrefAfterFinishedMotionHand(
+    { phase: "done", wonPhotoIds: [] } as unknown as GameSession,
+    noopWallet,
+    "?model=m1&card=c1&creator=juliana&theme=nurse",
+  ) === "/creator/juliana?theme=nurse&scratch=video&card=c1",
+  "a finished hand with creator+theme returns to video carousel",
 );
 
 const _keepType: MotionWinPayload | null = payload;

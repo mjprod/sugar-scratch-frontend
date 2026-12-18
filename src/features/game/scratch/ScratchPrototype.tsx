@@ -5079,7 +5079,11 @@ export function ScratchPrototype({
       void finishMotionHand().then((finished) => {
         if (finished) setGameSession(finished);
         navigateTo(
-          hrefAfterFinishedMotionHand(finished, { addDiamonds, addCoins }),
+          hrefAfterFinishedMotionHand(
+            finished,
+            { addDiamonds, addCoins },
+            typeof window !== "undefined" ? window.location.search : "",
+          ),
         );
       });
       return;

@@ -125,12 +125,25 @@ function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
   return Math.min(Math.max(p, 0), slides.length - 1);
 }
 
+function pickInitialItem(
+  list: Iteration[],
+  initialSelectedId?: string | null,
+): Iteration | null {
+  if (initialSelectedId) {
+    const hit = list.find((item) => item.id === initialSelectedId);
+    if (hit) return hit;
+  }
+  return list[0] ?? null;
+}
+
 type Props = {
   items?: Iteration[];
   /** `/api/theme-sessions` rows for the bottom season selector. */
   seasons?: SeasonThumb[];
   selectedSeasonId?: string | null;
   onSeasonSelect?: (seasonId: string) => void;
+  /** Focus this slide on mount / deck rebuild (e.g. return from motion play). */
+  initialSelectedId?: string | null;
   /** canonicalThemeKey → movie_sticker MP4 (VideoScratch only; not on items). */
   sceneVideoByThemeKey?: Record<string, string> | null;
   /** canonicalThemeKey → movie_sticker_poster still for <video poster>. */
@@ -160,6 +173,7 @@ export function VideoInfluencer({
   seasons = [],
   selectedSeasonId = null,
   onSeasonSelect,
+  initialSelectedId = null,
   sceneVideoByThemeKey = null,
   scenePosterByThemeKey = null,
   stageBackdropSrc,
@@ -174,9 +188,11 @@ export function VideoInfluencer({
   onPlayTimes,
 }: Props) {
   const useSeasonThumbs = seasons.length > 0;
-  const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
+  const [focused, setFocused] = useState<Iteration | null>(() =>
+    pickInitialItem(items, initialSelectedId),
+  );
   const [selectedId, setSelectedId] = useState<string | null>(
-    items[0]?.id ?? null,
+    () => pickInitialItem(items, initialSelectedId)?.id ?? null,
   );
   const [posterTick, setPosterTick] = useState(0);
   const [seasonsCollapsed, setSeasonsCollapsed] = useState(true);
@@ -197,8 +213,9 @@ export function VideoInfluencer({
   const [deckGate, setDeckGate] = useState(deckIdKey);
   if (deckGate !== deckIdKey) {
     setDeckGate(deckIdKey);
-    setFocused(items[0] ?? null);
-    setSelectedId(items[0]?.id ?? null);
+    const next = pickInitialItem(items, initialSelectedId);
+    setFocused(next);
+    setSelectedId(next?.id ?? null);
   }
 
   const activeIndex = Math.max(

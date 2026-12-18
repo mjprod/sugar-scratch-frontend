@@ -6,7 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useMarkPageReady } from "@/shared/ui/usePageReady";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Paths } from "@/routes/Paths";
 import { CreatorHeader } from "@/components/creator/CreatorHeader";
 import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel";
@@ -278,6 +278,7 @@ function CreatorScreenInner({
         collection.cards.length > 0),
   );
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { authed, requireAuth, openPurchase, inventoryRevision } = useAuth();
   const registerPlay = useRegisterCardPlayOutcome();
   const playLaunchRef = useRef(false);
@@ -302,9 +303,16 @@ function CreatorScreenInner({
   const handoffTimersRef = useRef<number[]>([]);
   const handoffLockRef = useRef(false);
   const paneSwipeRef = useRef<{ x: number; y: number } | null>(null);
-  const [scratchMode, setScratchMode] = useState<ScratchMode>("turbo");
+  /** Game exit can ask for VideoScratch or TurboScratch + a theme (`?scratch=&theme=`). */
+  const returnThemeRef = useRef(searchParams.get("theme")?.trim() || "");
+  const returnScratchRef = useRef(searchParams.get("scratch")?.trim() || "");
+  const [scratchMode, setScratchMode] = useState<ScratchMode>(() =>
+    returnScratchRef.current === "video" ? "video" : "turbo",
+  );
   /** Mounted carousel mode — lags scratchMode so we can fade out before swap. */
-  const [shownMode, setShownMode] = useState<ScratchMode>("turbo");
+  const [shownMode, setShownMode] = useState<ScratchMode>(() =>
+    returnScratchRef.current === "video" ? "video" : "turbo",
+  );
   const [carouselVisible, setCarouselVisible] = useState(true);
 
   function clearHandoffTimers() {
@@ -564,6 +572,41 @@ function CreatorScreenInner({
     }
     return map;
   }, [themeMotionSlides]);
+
+  /** Slide to focus after returning from a motion card on that theme. */
+  const focusCarouselItemId = useMemo(() => {
+    const wanted = canonicalThemeKey(returnThemeRef.current);
+    if (!wanted) return null;
+    const slide = themeMotionSlides.find(
+      (entry) => canonicalThemeKey(entry.themeId) === wanted,
+    );
+    return slide?.item.id ?? null;
+  }, [themeMotionSlides]);
+
+  // Drop one-shot return query once we've read it (keeps the URL clean).
+  useEffect(() => {
+    const scratch = returnScratchRef.current;
+    if (
+      !returnThemeRef.current &&
+      scratch !== "video" &&
+      scratch !== "turbo"
+    ) {
+      return;
+    }
+    if (
+      !searchParams.get("theme") &&
+      searchParams.get("scratch") !== "video" &&
+      searchParams.get("scratch") !== "turbo" &&
+      !searchParams.get("card")
+    ) {
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("theme");
+    next.delete("scratch");
+    next.delete("card");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const locationLabel = useMemo(() => {
     const city = model?.influencerCity?.trim() || "";
@@ -874,6 +917,7 @@ function CreatorScreenInner({
                     seasons={seasonThumbs}
                     selectedSeasonId={selectedSeasonId}
                     onSeasonSelect={setSelectedSeasonId}
+                    initialSelectedId={focusCarouselItemId}
                     sceneVideoByThemeKey={themeMovies}
                     scenePosterByThemeKey={themeMoviePosters}
                     stageBackdropLabel={creatorName}
@@ -891,6 +935,7 @@ function CreatorScreenInner({
                     seasons={seasonThumbs}
                     selectedSeasonId={selectedSeasonId}
                     onSeasonSelect={setSelectedSeasonId}
+                    initialSelectedId={focusCarouselItemId}
                     stageBackdropLabel={creatorName}
                     avatarUrl={avatarUrl || undefined}
                     avatarProgress={avatarProgress}

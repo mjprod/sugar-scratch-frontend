@@ -111,12 +111,25 @@ function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
   return Math.min(Math.max(p, 0), slides.length - 1);
 }
 
+function pickInitialItem(
+  list: Iteration[],
+  initialSelectedId?: string | null,
+): Iteration | null {
+  if (initialSelectedId) {
+    const hit = list.find((item) => item.id === initialSelectedId);
+    if (hit) return hit;
+  }
+  return list[0] ?? null;
+}
+
 type Props = {
   items?: Iteration[];
   /** `/api/theme-sessions` rows for the bottom season selector. */
   seasons?: SeasonThumb[];
   selectedSeasonId?: string | null;
   onSeasonSelect?: (seasonId: string) => void;
+  /** Focus this slide on mount / deck rebuild (e.g. return from motion play). */
+  initialSelectedId?: string | null;
   stageBackdropSrc?: string;
   stageBackdropSrc2x?: string;
   stageBackdropLabel?: string;
@@ -143,6 +156,7 @@ export function InfluencerCarsousel02({
   seasons = [],
   selectedSeasonId = null,
   onSeasonSelect,
+  initialSelectedId = null,
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel = "Demo",
@@ -155,10 +169,12 @@ export function InfluencerCarsousel02({
   onPlayTimes,
 }: Props) {
   const useSeasonThumbs = seasons.length > 0;
-  const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
+  const [focused, setFocused] = useState<Iteration | null>(() =>
+    pickInitialItem(items, initialSelectedId),
+  );
   /** Drives MobileCssCarousel.slideTo when a thumb is tapped. */
   const [selectedId, setSelectedId] = useState<string | null>(
-    items[0]?.id ?? null,
+    () => pickInitialItem(items, initialSelectedId)?.id ?? null,
   );
   /** Bumps after /api/themes so scene posters re-resolve. */
   const [posterTick, setPosterTick] = useState(0);
@@ -180,8 +196,9 @@ export function InfluencerCarsousel02({
   const [deckGate, setDeckGate] = useState(deckIdKey);
   if (deckGate !== deckIdKey) {
     setDeckGate(deckIdKey);
-    setFocused(items[0] ?? null);
-    setSelectedId(items[0]?.id ?? null);
+    const next = pickInitialItem(items, initialSelectedId);
+    setFocused(next);
+    setSelectedId(next?.id ?? null);
   }
 
   const activeIndex = Math.max(

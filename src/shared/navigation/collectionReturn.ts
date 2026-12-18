@@ -12,8 +12,9 @@ type GameReturnOptions = {
 };
 
 /**
- * Influencer play exits back to the theme page when theme is present, else the
- * creator page with the card still open. Falls back to /collection for bag exits.
+ * Creator+theme exits to the creator carousel on that theme:
+ * photo-scratch slots → TurboScratch (`scratch=turbo`), motion → VideoScratch.
+ * Creator-only exits open the creator page. Else /collection.
  */
 export function collectionReturnHref(
   modelOrOptions?: string | null | GameReturnOptions,
@@ -39,13 +40,15 @@ export function collectionReturnHref(
   const motionCardId = cardId
     ? motionCardIdFromPhotoScratchId(cardId)
     : "";
+  // Photo slots keep a `_slot_XX` suffix; motion play uses the bare card id.
+  const fromPhotoScratch = Boolean(cardId) && motionCardId !== cardId;
 
   if (creatorId && themeId) {
-    const href = Paths.creatorTheme(creatorId, themeId);
-    if (!motionCardId) return href;
     const params = new URLSearchParams();
-    params.set("card", motionCardId);
-    return `${href}?${params.toString()}`;
+    params.set("theme", themeId);
+    params.set("scratch", fromPhotoScratch ? "turbo" : "video");
+    if (motionCardId) params.set("card", motionCardId);
+    return `${Paths.creator(creatorId)}?${params.toString()}`;
   }
 
   if (creatorId) {
