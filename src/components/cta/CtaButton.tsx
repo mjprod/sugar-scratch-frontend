@@ -12,6 +12,7 @@ import {
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import BorderGlow from "@/components/ui/BorderGlow";
 import { ChunkErrorBoundary } from "@/components/ui/ChunkErrorBoundary";
+import { SQUIRCLE_AURORA_STOPS } from "./auroraPalette";
 
 // Aurora pulls in ogl (WebGL); keep it out of the entry chunk.
 const Aurora = lazy(() => import("./Aurora"));
@@ -211,12 +212,7 @@ export type CtaButtonProps = {
   className?: string;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children">;
 
-const DEFAULT_AURORA: [string, string, string, string] = [
-  "#aa3c6b",
-  "#ea2e89",
-  "#42001b",
-  "#933e4c",
-];
+const DEFAULT_AURORA = SQUIRCLE_AURORA_STOPS;
 const DEFAULT_GLOW_COLORS: [string, string, string] = ["#aa085f", "#e00083", "#eb6a00"];
 
 const DEFAULT_WIDTH = 292;

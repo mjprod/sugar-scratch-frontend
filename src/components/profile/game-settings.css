@@ -90,7 +90,7 @@
 }
 
 .game-settings-switch.is-on {
-  background: #d4145a;
+  background: var(--color-rose-deep);
 }
 
 .game-settings-switch-knob {

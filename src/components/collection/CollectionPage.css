@@ -1274,7 +1274,7 @@ body[data-theme="v8"] .mc-model-progress-fill {
   height: 100%;
   min-height: 9px;
   border-radius: 60px 0 0 60px;
-  background: linear-gradient(90deg, #aa004f, rgba(170, 0, 79, 0.5));
+  background: linear-gradient(90deg, var(--color-rose-dark), color-mix(in srgb, var(--color-rose-dark) 50%, transparent));
   box-shadow:
     inset 1px 1px 0px -1px #ffffff,
     inset 1px 1px 0px -0.5px #ff79b7,

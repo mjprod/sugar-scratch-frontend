@@ -6,7 +6,7 @@ import {
   McpPhotoCell,
   type McpPhotoCellState,
 } from "@/components/creator/McpPhotoCell";
-import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
+import { CtaButton, ctaButtonPropsFromTemplate, SQUIRCLE_AURORA_STOPS } from "@/components/cta";
 import {
   LockStatusBanner,
   type LockStatus,
@@ -793,7 +793,7 @@ export function ComponentLabPage() {
                 cornerRadius={12}
                 strokeWidth={2}
                 auroraBaseColor="#42001b"
-                auroraColorStops={["#aa3c6b", "#ea2e89", "#42001b", "#933e4c"]}
+                auroraColorStops={SQUIRCLE_AURORA_STOPS}
                 auroraRotation={45}
                 glowColors={["#aa085f", "#e00083", "#eb6a00"]}
                 glowColor="326 90 30"
