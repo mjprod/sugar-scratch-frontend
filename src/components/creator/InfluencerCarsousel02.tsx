@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
 import { SeasonsCircleButton } from "@/components/creator/SeasonsCircleButton";
 import { useSeasonsMorph } from "@/components/creator/useSeasonsMorph";
@@ -188,7 +188,14 @@ export function InfluencerCarsousel02({
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const thumbsRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLDivElement | null>(null);
+  const [thumbsScroller, setThumbsScroller] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const setThumbsRef = useCallback((node: HTMLDivElement | null) => {
+    thumbsRef.current = node;
+    setThumbsScroller(node);
+  }, []);
   const deckIdKey = itemsIdKey(items);
   // Season swap: snap selection during render (before children effects) so
   // MobileCssCarousel can't promote a stale activeIndex into selectedId and
@@ -246,7 +253,7 @@ export function InfluencerCarsousel02({
 
   // Edge fade only when the other-seasons strip overflows.
   useEffect(() => {
-    const scroller = thumbsRef.current;
+    const scroller = thumbsScroller;
     if (!scroller) return;
 
     const syncFade = () => {
@@ -271,13 +278,14 @@ export function InfluencerCarsousel02({
       ro.disconnect();
     };
   }, [
+    thumbsScroller,
     useSeasonThumbs ? seasons.length : items.length,
     seasonsCollapsed,
   ]);
 
   // Mouse/pen drag-to-scroll (touch already pans via overflow-x + touch-action).
   useEffect(() => {
-    const scroller = thumbsRef.current;
+    const scroller = thumbsScroller;
     if (!scroller) return;
 
     let dragging = false;
@@ -334,7 +342,7 @@ export function InfluencerCarsousel02({
       scroller.removeEventListener("pointerup", onUp);
       scroller.removeEventListener("pointercancel", onUp);
     };
-  }, []);
+  }, [thumbsScroller]);
 
   useEffect(() => {
     const root = rootRef.current;
