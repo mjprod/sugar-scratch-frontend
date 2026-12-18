@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
 import { SeasonsCircleButton } from "@/components/creator/SeasonsCircleButton";
 import { useSeasonsMorph } from "@/components/creator/useSeasonsMorph";
@@ -205,7 +205,14 @@ export function VideoInfluencer({
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const thumbsRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLDivElement | null>(null);
+  const [thumbsScroller, setThumbsScroller] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const setThumbsRef = useCallback((node: HTMLDivElement | null) => {
+    thumbsRef.current = node;
+    setThumbsScroller(node);
+  }, []);
   const deckIdKey = itemsIdKey(items);
   // Season swap: snap selection during render (before children effects) so
   // MobileCssCarousel can't promote a stale activeIndex into selectedId and
@@ -290,7 +297,7 @@ export function VideoInfluencer({
 
   // Edge fade only when the other-seasons strip overflows.
   useEffect(() => {
-    const scroller = thumbsRef.current;
+    const scroller = thumbsScroller;
     if (!scroller) return;
 
     const syncFade = () => {
@@ -315,12 +322,13 @@ export function VideoInfluencer({
       ro.disconnect();
     };
   }, [
+    thumbsScroller,
     useSeasonThumbs ? seasons.length : items.length,
     seasonsCollapsed,
   ]);
 
   useEffect(() => {
-    const scroller = thumbsRef.current;
+    const scroller = thumbsScroller;
     if (!scroller) return;
 
     let dragging = false;
@@ -375,7 +383,7 @@ export function VideoInfluencer({
       scroller.removeEventListener("pointerup", onUp);
       scroller.removeEventListener("pointercancel", onUp);
     };
-  }, []);
+  }, [thumbsScroller]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -655,7 +663,7 @@ export function VideoInfluencer({
                               aria-hidden="true"
                             />
                             <div
-                              ref={thumbsRef}
+                              ref={setThumbsRef}
                               className="influencer-carsousel-02__thumbs-others"
                             >
                               {others.map((season) => (
@@ -731,7 +739,7 @@ export function VideoInfluencer({
                               aria-hidden="true"
                             />
                             <div
-                              ref={thumbsRef}
+                              ref={setThumbsRef}
                               className="influencer-carsousel-02__thumbs-others"
                             >
                               {others.map((item) => {
