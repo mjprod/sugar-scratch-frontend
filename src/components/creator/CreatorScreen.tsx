@@ -346,14 +346,23 @@ function CreatorScreenInner({
     () => themeMotionSlides.map((slide) => slide.item),
     [themeMotionSlides],
   );
-  const girlSceneVideos = useMemo(
-    () => sceneMediaForGirl(themeMovies, model?.theme_movie_stickers),
-    [themeMovies, model?.theme_movie_stickers],
+  const girlSceneMedia = useMemo(
+    () =>
+      sceneMediaForGirl(
+        themeMovies,
+        themeMoviePosters,
+        model?.theme_movie_stickers,
+        model?.theme_movie_sticker_posters,
+      ),
+    [
+      themeMovies,
+      themeMoviePosters,
+      model?.theme_movie_stickers,
+      model?.theme_movie_sticker_posters,
+    ],
   );
-  const girlScenePosters = useMemo(
-    () => sceneMediaForGirl(themeMoviePosters, model?.theme_movie_sticker_posters),
-    [themeMoviePosters, model?.theme_movie_sticker_posters],
-  );
+  const girlSceneVideos = girlSceneMedia.videos;
+  const girlScenePosters = girlSceneMedia.posters;
   const themeIdByCardId = useMemo(() => {
     const map = new Map<string, string>();
     for (const slide of themeMotionSlides) {

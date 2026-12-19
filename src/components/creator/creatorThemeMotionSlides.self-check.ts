@@ -118,6 +118,17 @@ assert(
   "never synthesises art-folder stem as theme id",
 );
 
+assert(
+  themeKeyedMedia({
+    police: "public/models/juliana/themes/police/movie-sticker.mp4",
+  }).police === "/models/juliana/themes/police/movie-sticker.mp4",
+  "themeKeyedMedia normalizes girl sticker paths",
+);
+assert(
+  themeKeyedMedia({ police: "   " }).police === undefined,
+  "empty girl URL does not map",
+);
+
 const movies = themeMoviesFromCatalog([
   {
     id: "police",
@@ -138,22 +149,56 @@ assert(
   movies.fire === "/themes/firegirl/movie-sticker.mp4?v=1",
   "firegirl movie_sticker keyed as fire",
 );
-const girlMovies = sceneMediaForGirl(movies, {
-  police: "/models/juliana/themes/police/movie-sticker.mp4",
-  firegirl: "/models/juliana/themes/firegirl/movie-sticker.mp4",
-});
+const themePosters = {
+  police: "/themes/police/movie-sticker-poster.webp",
+  fire: "/themes/firegirl/movie-sticker-poster.webp",
+};
+const pairedGirl = sceneMediaForGirl(
+  movies,
+  themePosters,
+  {
+    police: "/models/juliana/themes/police/movie-sticker.mp4",
+    firegirl: "/models/juliana/themes/firegirl/movie-sticker.mp4",
+  },
+  {
+    police: "/models/juliana/themes/police/movie-sticker-poster.webp",
+  },
+);
 assert(
-  girlMovies.police === "/models/juliana/themes/police/movie-sticker.mp4",
+  pairedGirl.videos.police === "/models/juliana/themes/police/movie-sticker.mp4",
   "girl movie replaces the shared theme clip",
 );
 assert(
-  girlMovies.fire === "/models/juliana/themes/firegirl/movie-sticker.mp4",
+  pairedGirl.videos.fire === "/models/juliana/themes/firegirl/movie-sticker.mp4",
   "girl firegirl movie keyed as fire",
 );
 assert(
-  sceneMediaForGirl(movies, {}).nurse === undefined &&
-    sceneMediaForGirl(movies, {}).police === movies.police,
+  pairedGirl.posters.police ===
+    "/models/juliana/themes/police/movie-sticker-poster.webp",
+  "girl poster pairs with girl movie",
+);
+assert(
+  pairedGirl.posters.fire === undefined,
+  "girl movie without poster drops shared still for that theme",
+);
+const themeOnly = sceneMediaForGirl(movies, themePosters, {}, {});
+assert(
+  themeOnly.videos.nurse === undefined && themeOnly.videos.police === movies.police,
   "theme movie remains when the girl has none",
+);
+assert(
+  themeOnly.posters.police === themePosters.police,
+  "theme poster remains when the girl has no movie",
+);
+const orphanPoster = sceneMediaForGirl(
+  movies,
+  themePosters,
+  {},
+  { nurse: "/models/juliana/themes/nurse/movie-sticker-poster.webp" },
+);
+assert(
+  orphanPoster.posters.nurse === undefined,
+  "girl poster without girl movie does not replace shared still",
 );
 const turboSlides = buildProfileThemeMotionSlides(juliDeck, stickers);
 assert(

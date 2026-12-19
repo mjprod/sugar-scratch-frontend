@@ -122,14 +122,35 @@ export function themeKeyedMedia(
   return map;
 }
 
+export type GirlSceneMediaMaps = {
+  videos: Record<string, string>;
+  posters: Record<string, string>;
+};
+
 /**
- * Theme clip fills gaps. A girl's own movie for that theme replaces it.
+ * Shared theme movie_sticker + poster per key. When the girl has her own movie
+ * for a theme, that clip and only her poster (if any) win — never a shared poster
+ * from a different clip. Orphan girl posters without a girl movie are ignored.
  */
 export function sceneMediaForGirl(
-  themeMedia: Record<string, string>,
-  girlMedia: Record<string, string> | null | undefined,
-): Record<string, string> {
-  return { ...themeMedia, ...themeKeyedMedia(girlMedia) };
+  themeVideos: Record<string, string>,
+  themePosters: Record<string, string>,
+  girlVideos: Record<string, string> | null | undefined,
+  girlPosters: Record<string, string> | null | undefined,
+): GirlSceneMediaMaps {
+  const videos = { ...themeVideos };
+  const posters = { ...themePosters };
+  const girlMovieByKey = themeKeyedMedia(girlVideos);
+  const girlPosterByKey = themeKeyedMedia(girlPosters);
+
+  for (const [key, movie] of Object.entries(girlMovieByKey)) {
+    videos[key] = movie;
+    const poster = girlPosterByKey[key];
+    if (poster) posters[key] = poster;
+    else delete posters[key];
+  }
+
+  return { videos, posters };
 }
 
 /** @deprecated use themeStickersFromCatalog */
