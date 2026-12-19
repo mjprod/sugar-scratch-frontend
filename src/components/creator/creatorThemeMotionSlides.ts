@@ -2,6 +2,7 @@ import {
   packItemToIteration,
   type Iteration,
 } from "@/features/packs/types";
+import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import { canonicalThemeKey } from "@/services/collection";
 
 /** Profile coverflow theme order. */
@@ -102,6 +103,54 @@ export function themeMoviePostersFromCatalog(
   themes: ThemeCatalogMediaRow[],
 ): Record<string, string> {
   return themeMediaFromCatalog(themes, "movie_sticker_poster");
+}
+
+/** theme_id → URL, keyed by canonicalThemeKey. Later keys do not replace earlier ones. */
+export function themeKeyedMedia(
+  byThemeId: Record<string, string> | null | undefined,
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  if (!byThemeId) return map;
+  for (const [themeId, url] of Object.entries(byThemeId)) {
+    const trimmed = url?.trim() || "";
+    if (!trimmed) continue;
+    const normalized = normalizeMediaUrl(trimmed);
+    if (!normalized) continue;
+    const key = canonicalThemeKey(themeId);
+    if (key && !map[key]) map[key] = normalized;
+  }
+  return map;
+}
+
+export type GirlSceneMediaMaps = {
+  videos: Record<string, string>;
+  posters: Record<string, string>;
+};
+
+/**
+ * Shared theme movie_sticker + poster per key. When the girl has her own movie
+ * for a theme, that clip and only her poster (if any) win — never a shared poster
+ * from a different clip. Orphan girl posters without a girl movie are ignored.
+ */
+export function sceneMediaForGirl(
+  themeVideos: Record<string, string>,
+  themePosters: Record<string, string>,
+  girlVideos: Record<string, string> | null | undefined,
+  girlPosters: Record<string, string> | null | undefined,
+): GirlSceneMediaMaps {
+  const videos = { ...themeVideos };
+  const posters = { ...themePosters };
+  const girlMovieByKey = themeKeyedMedia(girlVideos);
+  const girlPosterByKey = themeKeyedMedia(girlPosters);
+
+  for (const [key, movie] of Object.entries(girlMovieByKey)) {
+    videos[key] = movie;
+    const poster = girlPosterByKey[key];
+    if (poster) posters[key] = poster;
+    else delete posters[key];
+  }
+
+  return { videos, posters };
 }
 
 /** @deprecated use themeStickersFromCatalog */
