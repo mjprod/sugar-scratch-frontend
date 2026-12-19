@@ -261,6 +261,7 @@ export function VideoInfluencer({
   useEffect(() => {
     const root = scenesRef.current;
     if (!root) return;
+    let cancelled = false;
     const videos = root.querySelectorAll<HTMLVideoElement>(
       "video[data-scene-index]",
     );
@@ -274,7 +275,9 @@ export function VideoInfluencer({
           return;
         }
         void video.play().catch(() => {
-          if (posterless) paintPosterlessVideoFrame(video);
+          if (!cancelled && video.paused && posterless) {
+            paintPosterlessVideoFrame(video);
+          }
         });
         return;
       }
@@ -288,6 +291,9 @@ export function VideoInfluencer({
         }
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [activeIndex, items.length, prefersReducedMotion, sceneVideoByThemeKey]);
 
   useEffect(() => {
