@@ -1,0 +1,90 @@
+.glass-badge-debug {
+  position: fixed;
+  z-index: 9999;
+  top: 4.5rem;
+  right: 0.75rem;
+  width: 15.5rem;
+  max-height: min(70vh, 28rem);
+  overflow: auto;
+  padding: 0.65rem 0.75rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid oklch(1 0 0 / 0.18);
+  background: oklch(0.18 0.02 280 / 0.92);
+  color: #f5f0ff;
+  font-size: 11px;
+  line-height: 1.25;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px oklch(0 0 0 / 0.4);
+  pointer-events: auto;
+}
+
+.glass-badge-debug__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 0.55rem;
+}
+
+.glass-badge-debug__head strong {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.glass-badge-debug__head span {
+  opacity: 0.55;
+  font-family: ui-monospace, monospace;
+}
+
+.glass-badge-debug__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.glass-badge-debug__row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.glass-badge-debug__row span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-family: ui-monospace, monospace;
+}
+
+.glass-badge-debug__row em {
+  font-style: normal;
+  opacity: 0.85;
+}
+
+.glass-badge-debug__row input[type="range"] {
+  width: 100%;
+  accent-color: #c9a0ff;
+}
+
+.glass-badge-debug__actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+
+.glass-badge-debug__actions button {
+  flex: 1;
+  appearance: none;
+  border: 1px solid oklch(1 0 0 / 0.16);
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.4rem;
+  background: oklch(1 0 0 / 0.08);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.glass-badge-debug__actions button:active {
+  background: oklch(1 0 0 / 0.16);
+}

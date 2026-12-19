@@ -945,7 +945,7 @@
 }
 
 .scm-tick--collected {
-  background: linear-gradient(180deg, #aa004f, rgba(170, 0, 79, 0.5));
+  background: linear-gradient(180deg, var(--color-rose-dark), color-mix(in srgb, var(--color-rose-dark) 50%, transparent));
   box-shadow:
     inset 1px 1px 0 -1px #ffffff,
     inset 1px 1px 0 -0.5px #ff79b7,

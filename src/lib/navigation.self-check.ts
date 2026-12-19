@@ -125,8 +125,16 @@ assert(
     creatorId: "juliana",
     themeId: "nurse",
     cardId: "motion-1",
-  }) === "/creator/juliana/theme/nurse?card=motion-1",
-  "game exit with theme returns to creator theme on that card",
+  }) === "/creator/juliana?theme=nurse&scratch=video&card=motion-1",
+  "motion exit with theme returns to video carousel on that theme",
+);
+assert(
+  collectionReturnHref({
+    creatorId: "juliana",
+    themeId: "nurse",
+    cardId: "motion-1_slot_01",
+  }) === "/creator/juliana?theme=nurse&scratch=turbo&card=motion-1",
+  "photo-scratch exit with theme returns to turbo carousel on that theme",
 );
 assert(
   collectionReturnHref({
@@ -138,8 +146,14 @@ assert(
 assert(
   gameReturnHrefFromSearch(
     "?model=m1&card=c1&creator=juliana&theme=nurse",
-  ) === "/creator/juliana/theme/nurse?card=c1",
-  "game search with theme exits to theme page on that card",
+  ) === "/creator/juliana?theme=nurse&scratch=video&card=c1",
+  "motion search with theme exits to video carousel on that theme",
+);
+assert(
+  gameReturnHrefFromSearch(
+    "?model=m1&card=c1_slot_03&creator=juliana&theme=nurse",
+  ) === "/creator/juliana?theme=nurse&scratch=turbo&card=c1",
+  "photo-scratch search with theme exits to turbo carousel on that theme",
 );
 
 console.log("v8 navigation self-check passed");

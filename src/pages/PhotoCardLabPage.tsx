@@ -6,11 +6,8 @@ import scratchCss from "@/features/game/scratch/styles.css?inline";
 import { Paths } from "@/routes/Paths";
 import "@/features/game/game.css";
 
-/**
- * Juliana motion id → first published photo slot (`juliana_1_slot_01`).
- * Same resolve path production uses for theme → photo play.
- */
-const LAB_CARD = "juliana_1";
+/** Demo EuroGirl police photo slot — same card as /photo-scratch?card=demo_wg2_police_slot_01. */
+const LAB_CARD = "demo_wg2_police_slot_01";
 
 /**
  * /photo-card-lab — real photo scratch for front-end work. Stays on the result

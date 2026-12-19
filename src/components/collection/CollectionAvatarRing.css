@@ -49,7 +49,7 @@ body[data-theme="v8"] .mc-model-avatar-ring {
 }
 
 body[data-theme="v8"] .mc-model-avatar-ring-track {
-  stroke: rgba(170, 0, 79, 0.18);
+  stroke: color-mix(in srgb, var(--color-rose-dark) 18%, transparent);
   stroke-width: 5;
 }
 
@@ -73,7 +73,7 @@ body[data-theme="v8"] .mc-model-avatar-ring-glow {
 }
 
 body[data-theme="v8"] .mc-model-avatar-ring-arc {
-  stroke: #aa004f;
+  stroke: var(--color-rose-dark);
   stroke-width: 5;
 }
 

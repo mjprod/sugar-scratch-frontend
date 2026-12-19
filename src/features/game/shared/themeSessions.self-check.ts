@@ -2,6 +2,7 @@ import {
   deckScopeForSeason,
   pickInitialSeasonId,
   seasonThumbFromSession,
+  sortSessionsForThumbs,
   type ThemeSessionInfo,
 } from "./themeSessions";
 
@@ -45,6 +46,17 @@ const sessions: ThemeSessionInfo[] = [
 assert(pickInitialSeasonId(sessions) === "xms", "picks running season");
 assert(pickInitialSeasonId(sessions.slice(0, 2)) === "summer", "picks custom");
 assert(pickInitialSeasonId([]) === null, "empty → null");
+
+assert(
+  sortSessionsForThumbs(sessions).map((s) => s.id).join(",") ===
+    "xms,default,summer",
+  "live season first in thumbs",
+);
+assert(
+  sortSessionsForThumbs(sessions.slice(0, 2)).map((s) => s.id).join(",") ===
+    "default,summer",
+  "no live → keep sort_order",
+);
 
 assert(
   seasonThumbFromSession(sessions[1]!).posterUrl ===

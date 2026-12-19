@@ -46,6 +46,7 @@ export const SURFACE_KIND: Record<string, NavSurfaceKind> = {
   "game-ui": "immersive",
   "photo-scratch": "immersive",
   "photo-card-lab": "immersive",
+  "video-card-lab": "immersive",
   "recommend-intro": "immersive",
   "personalize-swipe": "immersive",
   "personalize-complete": "immersive",

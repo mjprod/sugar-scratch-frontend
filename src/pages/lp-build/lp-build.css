@@ -982,7 +982,7 @@
   left: 3px;
   height: 13px;
   border-radius: 60px;
-  background: linear-gradient(to left, #d4145a 0%, rgb(212 20 90 / 0%) 100%);
+  background: linear-gradient(to left, var(--color-rose-deep) 0%, color-mix(in srgb, var(--color-rose-deep) 0%, transparent) 100%);
   pointer-events: none;
 }
 
@@ -1085,7 +1085,7 @@
   height: 39px;
   padding: 8px 8px 8px 4px;
   border-radius: 8px;
-  background: linear-gradient(180deg, #d4145a 29.487%, #390015 100%);
+  background: linear-gradient(180deg, var(--color-rose-deep) 29.487%, #390015 100%);
   color: #fff;
   font-family: "DM Sans", system-ui, sans-serif;
   font-style: normal;

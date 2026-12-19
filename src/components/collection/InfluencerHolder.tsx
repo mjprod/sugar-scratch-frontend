@@ -16,6 +16,8 @@ export type InfluencerHolderProps = {
   index?: number;
   /** Stable id for returning to this row after a creator-page hop. */
   creatorId?: string;
+  /** One short word on the card's top-right corner. */
+  badge?: string;
 };
 
 function UltraStarIcon() {
@@ -41,6 +43,7 @@ export function InfluencerHolder({
   onClick,
   index,
   creatorId,
+  badge,
 }: InfluencerHolderProps) {
   return (
     <button
@@ -64,9 +67,14 @@ export function InfluencerHolder({
       aria-label={
         progressPending
           ? `${name}, loading collection progress`
-          : `${name}, ${progress.owned} of ${progress.total} cards`
+          : `${name}, ${progress.owned} of ${progress.total} cards${badge ? `, ${badge}` : ""}`
       }
     >
+      {badge ? (
+        <span className="mc-model-card-badge absolute top-2 right-2 z-[3]">
+          {badge}
+        </span>
+      ) : null}
       <span className="mc-model-card-glow" aria-hidden="true">
         <span className="mc-model-card-glow-blob mc-model-card-glow-blob--a" />
         <span className="mc-model-card-glow-blob mc-model-card-glow-blob--b" />

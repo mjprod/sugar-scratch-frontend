@@ -290,6 +290,7 @@ textarea:focus-visible {
   mask-repeat: no-repeat;
   -webkit-mask-mode: alpha;
   mask-mode: alpha;
+  transition: opacity 320ms ease;
 }
 
 /* Border ring only — can be masked without touching the bg image. */
@@ -310,6 +311,30 @@ textarea:focus-visible {
   mask-repeat: no-repeat;
   -webkit-mask-mode: alpha;
   mask-mode: alpha;
+  transition: opacity 320ms ease;
+}
+
+/* After the symbols are revealed, drop the reddish dock plate before the
+   slots fly left. Stay gone through the flight and the left rail. */
+.top-symbol-bar.is-cleared::before,
+.top-symbol-bar.is-cleared::after,
+.top-symbol-bar.is-dock-exiting::before,
+.top-symbol-bar.is-dock-exiting::after,
+.top-symbol-bar.is-force-revealed::before,
+.top-symbol-bar.is-force-revealed::after,
+.top-symbol-bar.is-phase-docked::before,
+.top-symbol-bar.is-phase-docked::after {
+  opacity: 0;
+}
+
+/* Showcase brings the plate back. Later than the force-revealed hide, which
+   stays on after the symbols are already shown. Existing 320ms opacity
+   transitions on ::before / ::after carry the fade. */
+.top-symbol-bar.is-phase-showcase::before {
+  opacity: var(--bar-image-opacity);
+}
+.top-symbol-bar.is-phase-showcase::after {
+  opacity: 1;
 }
 
 /* Lab outline: show plate (::before) vs border (::after) bounds while tuning. */
@@ -335,27 +360,6 @@ html[data-bar-plate-outline="1"] .symbol-bar::after {
 .symbol-slot * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-}
-
-/* Docked bar inside top-chrome center cell: flow layout, not absolute.
-   Center cell is already sized to exactly 6 slots — fill it, don't grow. */
-.stage-game__top-chrome-center .symbol-bar:not(.is-phase-center):not(.is-phase-showcase),
-.stage-game__top-chrome-center .top-symbol-bar.is-phase-docked {
-  --bar-icon-gap: var(--game-top-bar-gap, 3px);
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  right: auto !important;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  margin-inline: 0;
-  transform: none !important;
-  animation: none !important;
-  gap: var(--bar-icon-gap);
-  padding: var(--game-top-bar-pad-y, 7px) var(--game-top-bar-pad-x, 8px);
-  overflow: hidden;
 }
 
 /* Fallback if a docked bar is still stage-absolute (non-chrome hosts). */
@@ -772,7 +776,7 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   }
 }
 
-/* Match-6 top bar: starts mid-screen (scratchable), docks to top after reveal. */
+/* Match-6 top bar: starts mid-screen (scratchable), docks left under pause. */
 .top-symbol-bar {
   gap: 8px;
   padding: 10px 14px;
@@ -970,28 +974,29 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
 }
 
 .top-symbol-bar.is-phase-docked {
-  /* Stage-absolute dock: same 6-slot width as the chrome center spacer so
-     pause/mute gutters stay put while this bar flies mid → top.
-     Override .symbol-bar left/right/margin so centering is left:50% only. */
-  --top-bar-dock-top: var(
-    --game-top-hud,
-    calc(max(12px, env(safe-area-inset-top, 0px)) + 1.5dvh)
+  /* Left rail under pause: column stack (icons stay upright after the fly tip). */
+  --top-bar-dock-top: calc(
+    var(--game-top-hud, calc(max(12px, env(safe-area-inset-top, 0px)) + 1.5dvh)) +
+      var(--game-hud-btn, 48px) + 8px
   );
+  --top-bar-dock-left: var(--game-hud-edge, 24px);
   position: absolute !important;
   top: var(--top-bar-dock-top) !important;
-  left: 50% !important;
+  left: var(--top-bar-dock-left) !important;
   right: auto !important;
   box-sizing: border-box;
-  width: var(--game-top-bar-width, fit-content) !important;
-  max-width: min(
-    var(--game-top-bar-width, 100%),
-    calc(
-      100% - (2 * var(--game-hud-edge, 24px)) - (2 * var(--game-hud-btn, 48px)) -
-        (2 * var(--game-dock-clear, 4px))
-    )
-  ) !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: fit-content !important;
+  max-width: none !important;
+  height: auto !important;
   margin: 0 !important;
-  transform: translateX(-50%) translateY(0) scale(1);
+  /* Identity transforms so later animations don't create a stacking jump. */
+  translate: 0;
+  rotate: 0deg;
+  scale: 1;
+  transform: none;
   gap: var(--game-top-bar-gap, 3px);
   padding: var(--game-top-bar-pad-y, 7px) var(--game-top-bar-pad-x, 8px);
   pointer-events: none;
@@ -1000,7 +1005,9 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   animation: none;
   background: transparent;
   border: 0 !important;
-  box-shadow: 0 10px 24px rgb(0 0 0 / 25%);
+  /* No drop shadow — the left dock should not read as a capsule outline.
+     Beats .symbol-bar.is-symbols-complete, which otherwise restores the shadow. */
+  box-shadow: none;
   overflow: hidden;
   z-index: 9;
   opacity: 1;
@@ -1034,6 +1041,97 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   syntax: "<time>";
   inherits: true;
   initial-value: 0s;
+}
+
+@property --dock-spin-stagger {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 0s;
+}
+
+/* Pre-tip: icons spin to −90° (world-upright after the bar tips CW). */
+@keyframes top-bar-dock-symbol-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-90deg);
+  }
+}
+
+/* Showcase reverse: icons unspin −90° → 0° after the bar untips. */
+@keyframes top-bar-dock-symbol-unspin {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.top-symbol-bar.is-dock-symbol-spin .top-symbol-slot,
+.top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  animation-fill-mode: both;
+  animation-delay: var(--dock-spin-stagger);
+}
+
+.top-symbol-bar.is-dock-symbol-spin .top-symbol-slot {
+  animation-name: top-bar-dock-symbol-spin;
+}
+
+.top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot {
+  animation-name: top-bar-dock-symbol-unspin;
+}
+
+@supports (animation-delay: calc(sibling-index() * 0.1s)) {
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot {
+    --dock-spin-stagger: calc((sibling-index() - 1) * 40ms);
+  }
+  /* Reverse stagger: right → left (true reverse of dock pre-spin). */
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot {
+    --dock-spin-stagger: calc((sibling-count() - sibling-index()) * 40ms);
+  }
+}
+
+@supports not (animation-delay: calc(sibling-index() * 0.1s)) {
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(1) {
+    --dock-spin-stagger: 0ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(2) {
+    --dock-spin-stagger: 40ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(3) {
+    --dock-spin-stagger: 80ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(4) {
+    --dock-spin-stagger: 120ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(5) {
+    --dock-spin-stagger: 160ms;
+  }
+  .top-symbol-bar.is-dock-symbol-spin .top-symbol-slot:nth-child(6) {
+    --dock-spin-stagger: 200ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(6) {
+    --dock-spin-stagger: 0ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(5) {
+    --dock-spin-stagger: 40ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(4) {
+    --dock-spin-stagger: 80ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(3) {
+    --dock-spin-stagger: 120ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(2) {
+    --dock-spin-stagger: 160ms;
+  }
+  .top-symbol-bar.is-dock-symbol-unspin .top-symbol-slot:nth-child(1) {
+    --dock-spin-stagger: 200ms;
+  }
 }
 
 /* Dormant cascade starts when is-dormant lands (after FLIP), so short stagger.
@@ -1185,44 +1283,33 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   }
 }
 
-/* End-of-card: fly dock → center and pulse the finds. */
+/* End-of-card: settled after reverse-dock rAF (untip → unspin → scale in). */
 .top-symbol-bar.is-phase-showcase {
   top: 50%;
-  transform: translateY(-50%) scale(1.04);
+  left: 50%;
+  right: auto;
+  flex-direction: row;
+  translate: -50% -50%;
+  rotate: 0deg;
+  transform: none;
+  /* Same footprint as the center reveal row. */
+  gap: var(--game-center-gap, 0.55rem);
+  padding: var(--game-center-pad-y, 0.7rem) var(--game-center-pad-x, 0.9rem);
+  max-width: min(92cqw, calc(100% - 1.5rem));
   pointer-events: none;
   cursor: default;
   transition: none;
   z-index: 9;
   /* Beat game-over / stage filters — symbols must stay crisp. */
   filter: none !important;
-  animation: top-bar-showcase-fly 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
   box-shadow:
     0 18px 48px oklch(0 0 0 / 0.55),
+    0 0 0 1px oklch(0.898 0.124 88.45 / 0.55),
     0 0 52px oklch(0.865 0.116 75.55 / 0.35);
   border: 0 !important;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-
-@keyframes top-bar-showcase-fly {
-  0% {
-    top: max(12px, env(safe-area-inset-top));
-    transform: translateY(0) scale(0.94);
-    box-shadow:
-      0 8px 24px oklch(0 0 0 / 0.35),
-      0 0 0 1px oklch(1 0 0 / 0.12);
-  }
-  55% {
-    transform: translateY(-54%) scale(1.08);
-  }
-  100% {
-    top: 50%;
-    transform: translateY(-50%) scale(1.04);
-    box-shadow:
-      0 18px 48px oklch(0 0 0 / 0.55),
-      0 0 0 1px oklch(0.898 0.124 88.45 / 0.55),
-      0 0 52px oklch(0.865 0.116 75.55 / 0.35);
-  }
 }
 
 .top-symbol-bar.is-phase-showcase .top-symbol-slot.is-dormant {
@@ -1246,15 +1333,26 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   animation: none;
 }
 
+/* Slots leave the bar box while they fly into the left dock. */
+.top-symbol-bar.is-slot-docking {
+  overflow: visible !important;
+}
+
+.top-symbol-bar.is-slot-docking .top-symbol-slot {
+  position: relative;
+}
+
+/* Pulse after the slot flight (~700ms — keep in sync with
+   SHOWCASE_REVERSE_ENTRANCE_MS in TopSymbolBar.tsx). */
 .top-symbol-bar.is-phase-showcase
   .top-symbol-slot.is-matched.is-pulsing
   .game-symbol-lottie {
-  animation: top-bar-slot-found-pulse 700ms ease-in-out 720ms infinite;
+  animation: top-bar-slot-found-pulse 700ms ease-in-out 700ms infinite;
 }
 
 @supports (animation-delay: calc(sibling-index() * 0.1s)) {
   .top-symbol-bar.is-phase-showcase .top-symbol-slot.is-matched.is-pulsing {
-    --pulse-stagger: calc(720ms + (sibling-index() - 1) * 60ms);
+    --pulse-stagger: calc(700ms + (sibling-index() - 1) * 60ms);
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing
@@ -1267,32 +1365,32 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(1)
     .game-symbol-lottie {
-    animation-delay: 720ms;
+    animation-delay: 700ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(2)
     .game-symbol-lottie {
-    animation-delay: 780ms;
+    animation-delay: 760ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(3)
     .game-symbol-lottie {
-    animation-delay: 840ms;
+    animation-delay: 820ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(4)
     .game-symbol-lottie {
-    animation-delay: 900ms;
+    animation-delay: 880ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(5)
     .game-symbol-lottie {
-    animation-delay: 960ms;
+    animation-delay: 940ms;
   }
   .top-symbol-bar.is-phase-showcase
     .top-symbol-slot.is-matched.is-pulsing:nth-child(6)
     .game-symbol-lottie {
-    animation-delay: 1020ms;
+    animation-delay: 1000ms;
   }
 }
 
@@ -1310,7 +1408,8 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   }
 }
 
-.top-symbol-bar.is-phase-center .top-symbol-slot {
+.top-symbol-bar.is-phase-center .top-symbol-slot,
+.top-symbol-bar.is-phase-showcase .top-symbol-slot {
   width: var(--game-center-slot, 2.75rem);
   height: var(--game-center-slot, 2.75rem);
   flex: 0 0 var(--game-center-slot, 2.75rem);
@@ -1542,6 +1641,10 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   /* No gold completion ring on the top bar plate. */
   border-color: transparent;
   box-shadow: 0 10px 24px rgb(0 0 0 / 25%);
+}
+
+.top-symbol-bar.is-phase-docked.is-symbols-complete:not(.is-fully-revealed) {
+  box-shadow: none;
 }
 
 .auto-scratch-hint {
@@ -1813,7 +1916,8 @@ html[data-pp-lottie-outline="1"] .pack-progress__icon {
   pointer-events: none;
   text-align: center;
   transform: none;
-  transform-origin: top center;
+  /* Bottom-left toast: grows up out of the HUD corner. */
+  transform-origin: bottom left;
   /* Same Apple anticipate → overshoot settle as homepage anchored dialogs. */
   animation: scratch-feedback-in 480ms both;
   box-sizing: border-box;
@@ -1961,23 +2065,23 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
 }
 
-/* Mirrors coverflow-buy-confirm-enter / coverflow-confirm-enter (homepage). */
+/* Mirrors coverflow-buy-confirm-enter, flipped to rise from below (bottom HUD). */
 @keyframes scratch-feedback-in {
   0% {
     opacity: 0;
-    transform: translateY(-8px) scale(0.84);
+    transform: translateY(8px) scale(0.84);
     animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
   }
 
   16% {
     opacity: 0.75;
-    transform: translateY(-11px) scale(0.76);
+    transform: translateY(11px) scale(0.76);
     animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   58% {
     opacity: 1;
-    transform: translateY(4px) scale(1.06);
+    transform: translateY(-4px) scale(1.06);
     animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
@@ -1996,13 +2100,13 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 
   18% {
     opacity: 1;
-    transform: translateY(5px) scale(1.06);
+    transform: translateY(-5px) scale(1.06);
     animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   100% {
     opacity: 0;
-    transform: translateY(-10px) scale(0.78);
+    transform: translateY(10px) scale(0.78);
   }
 }
 
@@ -2074,7 +2178,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   --intro-reveal-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   position: absolute;
   inset: 0;
-  z-index: 20;
+  /* Above stage chrome (20); under Ready/Go (40) so stills play behind it. */
+  z-index: 35;
   background: oklch(0 0 0);
   overflow: hidden;
   pointer-events: none;
@@ -2112,6 +2217,8 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 }
 
 .photo-scratch-intro-video video,
+.photo-scratch-intro-backdrop,
+.photo-scratch-intro-still,
 .photo-scratch-intro-freeze {
   position: absolute;
   inset: 0;
@@ -2119,6 +2226,34 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   height: 100%;
   object-fit: cover;
   pointer-events: none;
+}
+
+.photo-scratch-intro-backdrop {
+  z-index: 0;
+}
+
+/* Stills sit on the shared card backdrop; anchor feet to center-bottom. */
+.photo-scratch-intro-still {
+  z-index: 1;
+  object-fit: contain;
+  object-position: center bottom;
+  transform: translateY(100px) scale(1.3);
+  transform-origin: center bottom;
+}
+
+/* Camera flash between demo police intro stills — opacity toggle avoids
+   unmount gaps that can show the black intro shell for a frame. */
+.photo-scratch-intro-photo-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #fff;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.photo-scratch-intro-photo-flash.is-on {
+  opacity: 1;
 }
 
 .photo-scratch-intro-freeze {
@@ -2355,6 +2490,7 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   left: auto;
   z-index: 1;
   transform: translateY(-50%) rotate(25deg);
+  transform-origin: center center;
   pointer-events: none;
   isolation: isolate;
 }
@@ -2362,9 +2498,210 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
 .photo-fire-rush {
   display: grid;
   place-items: center;
+  width: var(--photo-pop-size, 207px);
+  height: var(--photo-pop-size, 207px);
+  background: transparent;
+  /* Nudge below the shared fever/POP COINS slot. */
+  top: calc((var(--photo-pop-chrome-bottom) + 100%) / 2 - 37% + 3dvh);
 }
 
-/* Discrete +50deg every 0.15s — POP COINS bubble-collect only (not fever Lottie). */
+/* Fever out → POP COINS in: CSS only (composited; no GL teardown mid-swap). */
+.photo-fire-rush.is-leaving {
+  z-index: 2;
+  animation: photo-slot-leave 420ms both;
+}
+
+.photo-bubble-collect-timer.is-entering {
+  z-index: 1;
+  animation: photo-slot-enter 520ms both;
+}
+
+/*
+ * Leave: wind-up opposite the exit (grow + lift), then shrink away.
+ * Enter: dip smaller first (anticipation), then overshoot into place.
+ * Base pose always includes translateY(-50%) rotate(25deg).
+ */
+@keyframes photo-slot-leave {
+  0% {
+    opacity: 1;
+    transform: translateY(-50%) rotate(25deg) scale(1);
+    animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
+  }
+
+  26% {
+    opacity: 1;
+    transform: translateY(calc(-50% - 7px)) rotate(25deg) scale(1.1);
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(calc(-50% + 16px)) rotate(25deg) scale(0.7);
+  }
+}
+
+@keyframes photo-slot-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(calc(-50% + 18px)) rotate(25deg) scale(0.62);
+    animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
+  }
+
+  18% {
+    opacity: 0.7;
+    transform: translateY(calc(-50% + 20px)) rotate(25deg) scale(0.56);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  62% {
+    opacity: 1;
+    transform: translateY(calc(-50% - 5px)) rotate(25deg) scale(1.08);
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(-50%) rotate(25deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-bubble-collect-timer.is-sets-cleared .pop-coins-count {
+    animation: none;
+  }
+
+  .photo-fire-rush.is-leaving,
+  .photo-bubble-collect-timer.is-entering {
+    animation: none;
+  }
+}
+
+/* Fever Mode V8 stage (from fever-mode-integration.html) — fills the slot. */
+.photo-fire-rush .fever-mode-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+}
+
+.photo-fire-rush .fever-mode-canvas {
+  width: 94%;
+  height: 94%;
+  object-fit: contain;
+  display: block;
+  background: transparent;
+  transform: translateZ(0);
+}
+
+.photo-fire-rush .fever-mode-art {
+  position: absolute;
+  width: 94%;
+  height: 94%;
+  pointer-events: none;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  container-type: inline-size;
+  --off: 0;
+  --offtext: #77747d;
+  --offbolt: #57565e;
+}
+
+.photo-fire-rush .fever-mode-art svg {
+  width: 16cqw;
+  height: 16cqw;
+  margin: 0 auto 0;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px #ff431f);
+}
+
+.photo-fire-rush .fever-mode-art .word {
+  font: bold italic 13cqw / 0.92 Arial, sans-serif;
+  letter-spacing: -0.065em;
+  padding-right: 0.06em;
+  -webkit-text-stroke: 0.06cqw #fff8;
+  filter: drop-shadow(0 2px 1px #000);
+  font-size: 13cqw;
+}
+
+.photo-fire-rush .fever-mode-art .fever {
+  background: linear-gradient(#fff 12%, #eee 43%, #99919a 92%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.photo-fire-rush .fever-mode-art .mode {
+  background: linear-gradient(#ffe3f4, #ff469b 45%, #d70057 95%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.1cqw #ff95c9;
+  filter: drop-shadow(0 0 6px #ff006e);
+}
+
+.photo-fire-rush .fever-mode-art.missed .word {
+  background: none;
+  color: var(--offtext);
+  -webkit-text-stroke: 0.06cqw #ffffff22;
+  filter: drop-shadow(0 2px 1px #000);
+}
+
+.photo-fire-rush .fever-mode-art.missed svg {
+  filter: none;
+}
+
+.photo-fire-rush .fever-mode-art.missed svg path {
+  fill: var(--offbolt);
+  stroke: var(--offtext);
+}
+
+.photo-fire-rush .fever-mode-art.missed .mode {
+  font-size: 11.7cqw;
+}
+
+.photo-fire-rush .fever-mode-art.missed .fever {
+  font-size: 13cqw;
+}
+
+.photo-fire-rush .fever-mode-art .bolt-shape {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+.photo-fire-rush .fever-mode-art .bolt-sparks {
+  pointer-events: none;
+}
+
+.photo-fire-rush .fever-mode-art.missed .bolt-sparks {
+  display: none;
+}
+
+.photo-fire-rush .fever-mode-art.strobe-off .mode {
+  font-size: 13cqw;
+}
+
+.photo-fire-rush .fever-mode-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #aaa;
+  font: 14px system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.photo-fire-rush .fever-mode-error[hidden] {
+  display: none;
+}
+
+/* Discrete +50deg every 0.15s — POP COINS bubble-collect only (not fever). */
 @keyframes fever-hue-shift {
   0%,
   12.499% {
@@ -2403,100 +2740,270 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   }
 }
 
-.photo-fire-rush__lottie,
-.photo-fire-rush__lottie canvas {
-  display: block;
-  /* Match DotLottie width/height props — set --photo-pop-size on the host. */
-  width: var(--photo-pop-size, 230px) !important;
-  height: var(--photo-pop-size, 230px) !important;
-  max-width: none;
-  max-height: none;
-  pointer-events: none;
-  transform: translateZ(0);
+/* `?debug=1` / video-card-lab — photo fever tools + motion stage stepper. */
+.photo-scratch-debug {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 72px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
 }
 
-.photo-fire-rush__count {
+.photo-scratch-debug__btn {
+  margin: 0;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 10px;
+  background: rgb(20 16 24 / 0.82);
+  color: #fff;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  text-align: left;
+}
+
+.photo-scratch-debug__btn[aria-pressed="true"] {
+  border-color: rgb(255 255 255 / 0.85);
+  background: rgb(255 255 255 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+.photo-scratch-debug__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.photo-scratch-debug__btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.photo-scratch-debug__btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.photo-debug-timer-stopped {
   display: grid;
   place-items: center;
-  min-width: var(--photo-pop-size, 230px);
-  min-height: var(--photo-pop-size, 230px);
-  font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
-  font-size: clamp(1.1rem, 5vw, 1.4rem);
-  font-weight: 900;
-  line-height: 1;
+  width: var(--photo-pop-size, 207px);
+  height: var(--photo-pop-size, 207px);
+  font: 900 1rem/1 "Arial Black", system-ui, sans-serif;
+  letter-spacing: 0.06em;
   color: #fff4e8;
-  text-shadow:
-    0 0 18px rgb(255 120 40 / 0.7),
-    0 2px 0 rgb(40 20 0 / 0.55);
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.45);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .photo-fire-rush__count {
-    animation: photo-fire-rush-pop 0.22s ease-out;
-  }
-}
-
-@keyframes photo-fire-rush-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.photo-fire-mode-badge {
+/* Lab `?debug=1`: Restart without the win/lose overlay. */
+.photo-scratch-debug-restart {
   position: absolute;
-  left: max(10px, env(safe-area-inset-left, 0px));
-  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 10px);
-  z-index: 36;
-  padding: 0.4rem 0.7rem;
-  border-radius: 999px;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  width: min(280px, calc(100% - 48px));
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+/* Completed color-set symbols parked under the pause control. */
+.photo-set-parked {
+  --park-stroke: #ff0068;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 37;
+  display: grid;
+  place-items: center;
+  /* Circle stays 34px; icon is smaller inside. */
+  width: 34px;
+  height: 34px;
   pointer-events: none;
-  background: linear-gradient(
-    135deg,
-    oklch(0.72 0.19 45),
-    oklch(0.58 0.22 30)
-  );
-  color: oklch(0.99 0.01 80);
-  font-family: "Arial Black", "Helvetica Neue", Helvetica, sans-serif;
-  font-size: 0.78rem;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 2px oklch(0.2 0.05 40 / 0.55);
-  box-shadow:
-    0 0 16px oklch(0.65 0.2 40 / 0.45),
-    0 2px 0 oklch(0.35 0.1 35 / 0.35);
-  animation: photo-fire-mode-pop 0.35s ease-out;
 }
 
-@keyframes photo-fire-mode-pop {
+/* Group-color disc + ring — matches the bubble set the symbol came from. */
+.photo-set-parked::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2.5px solid var(--park-stroke);
+  background: color-mix(in srgb, var(--park-stroke) 25%, transparent);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  animation: photo-park-circle-in 360ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+.photo-set-parked__icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+  /* Circle lands first (~200ms), then icon scales in with overshoot. */
+  animation: photo-park-icon-in 420ms cubic-bezier(0.22, 1.35, 0.36, 1) 200ms
+    both;
+}
+
+.photo-set-parked__label {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  z-index: 1;
+  transform: translateY(-50%);
+  color: #fff;
+  -webkit-text-stroke: 1px var(--park-stroke);
+  paint-order: stroke fill;
+  font: 900 var(--text-headline, 1.125rem) / 1 "Arial Black", Arial, sans-serif;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  animation: photo-park-label-in 360ms cubic-bezier(0.22, 1.2, 0.36, 1) 260ms
+    both;
+}
+
+@keyframes photo-park-circle-in {
   0% {
-    transform: scale(0.7);
     opacity: 0;
+    transform: scale(0.35);
   }
-  100% {
-    transform: scale(1);
+
+  58% {
     opacity: 1;
+    transform: scale(1.16);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
-/* After scratch: PhotoCountdown (POP COINS) — layout shared with .photo-fire-rush. */
+@keyframes photo-park-icon-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
 
-/* Fire-mode hue — wrapper filter shifts countdown canvases + digits. */
+  62% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes photo-park-label-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) translateX(-4px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-set-parked::before,
+  .photo-set-parked__icon,
+  .photo-set-parked__label {
+    animation: none;
+  }
+}
+
+/* Fever wisps — mid-viewport band; stack: bg (0) → wisps (1) → woman (2). */
+.photo-scratch-stage .fever-wisps-canvas {
+  position: absolute !important;
+  bottom: 25dvh !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 50dvh !important;
+  z-index: 1;
+  pointer-events: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  display: block !important;
+}
+
+/* After scratch: POP COINS — nudged ~5% stage-height lower. */
+.photo-bubble-collect-timer {
+  display: grid;
+  place-items: center;
+  width: var(--photo-pop-size, 207px);
+  height: var(--photo-pop-size, 207px);
+  background: transparent;
+  top: calc((var(--photo-pop-chrome-bottom) + 100%) / 2 - 32%);
+}
+
+/* Fire-mode hue — wrapper filter shifts the whole PopCoins stage.
+   Keep photo-slot-enter when both classes are present (don't clobber handoff). */
 @media (prefers-reduced-motion: no-preference) {
-  .photo-bubble-collect-timer.is-hue-animating {
+  .photo-bubble-collect-timer.is-hue-animating:not(.is-entering) {
     /* 8 × 0.15s steps of +50deg → full loop */
     animation: fever-hue-shift 1.2s linear infinite;
+  }
+
+  .photo-bubble-collect-timer.is-entering.is-hue-animating {
+    animation:
+      photo-slot-enter 520ms both,
+      fever-hue-shift 1.2s linear 520ms infinite;
+  }
+
+  /* All groups popped — pulse digits only (lettering/arc stay put; no clip). */
+  .photo-bubble-collect-timer.is-sets-cleared .pop-coins-count {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: photo-pop-digits-pulse 1.1s ease-in-out infinite;
+  }
+
+  /* Fever bubbles: pulse filter saturation 100% → 200% → 100%. */
+  .photo-scratch-stage .bubble-pop-canvas.is-fever-sat {
+    animation: fever-bubble-sat 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes photo-pop-digits-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+/* Digit pulse can grow past the stage box — don't clip the reels. */
+.photo-bubble-collect-timer.is-sets-cleared .photo-countdown,
+.photo-bubble-collect-timer.is-sets-cleared .pop-coins-stage {
+  overflow: visible;
+}
+
+@keyframes fever-bubble-sat {
+  0%,
+  100% {
+    filter: saturate(1);
+  }
+  50% {
+    filter: saturate(2);
   }
 }
 
 .photo-bubble-collect-timer.is-hue-animating .photo-countdown,
-.photo-bubble-collect-timer.is-hue-animating .photo-countdown canvas {
-  /* Let the wrapper filter own the hue; avoid double-filtering canvases. */
+.photo-bubble-collect-timer.is-hue-animating .photo-countdown canvas,
+.photo-bubble-collect-timer.is-hue-animating .pop-coins-art {
+  /* Let the wrapper filter own the hue; avoid double-filtering. */
   filter: none;
 }
 
@@ -2631,6 +3138,22 @@ html[data-toast-plate-outline="1"] .scratch-frame-progress__feedback::after {
   animation-duration: var(--match-anticipate-ms);
   animation-delay: var(--match-delay-ms);
   animation-timing-function: cubic-bezier(0.22, 0.9, 0.28, 1);
+}
+
+/* Bubble-set complete: skip anticipation, sit on the mesh until travel takes over. */
+.flying-coin.is-match-fly.is-set-fly {
+  animation: none;
+  transform: translate(var(--coin-from-x), var(--coin-from-y))
+    translate(-50%, -50%);
+  opacity: 1;
+}
+
+.flying-coin.is-match-fly.is-set-fly .flying-coin-spin {
+  animation: none;
+}
+
+.flying-coin.is-match-fly.is-set-fly .flying-coin-face {
+  animation: none;
 }
 
 /* Virtual camera / rig — orbits so layered planes parallax. Spans both phases,
@@ -3878,6 +4401,116 @@ dd {
   pointer-events: none;
 }
 
+/* Scratch hunt: white dot lands first, then the icon bounces in. */
+@keyframes photo-symbol-dot-in {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes photo-symbol-dot-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes photo-symbol-bounce-in {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  75% {
+    transform: scale(0.88);
+  }
+  90% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.body-symbol-dot,
+.match-reveal-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.45);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.12),
+    0 1px 3px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+}
+
+/* Motion match: the dot marks the reveal spot until MatchFlight's coin pops
+   (--match-reveal-dot-ms later). Lives in the stage, above the scratch layer. */
+.match-reveal-dot {
+  z-index: 12;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .body-symbol-marker.is-revealed .body-symbol-dot {
+    animation:
+      photo-symbol-dot-in 180ms cubic-bezier(0.34, 1.2, 0.5, 1) both,
+      photo-symbol-dot-out 140ms ease-in 160ms forwards;
+  }
+
+  .match-reveal-dot {
+    animation:
+      photo-symbol-dot-in 180ms cubic-bezier(0.34, 1.2, 0.5, 1)
+        var(--match-delay-ms, 0ms) both,
+      photo-symbol-dot-out 140ms ease-in
+        calc(var(--match-delay-ms, 0ms) + var(--match-reveal-dot-ms, 160ms))
+        forwards;
+  }
+
+  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-icon {
+    animation: photo-symbol-bounce-in 420ms cubic-bezier(0.34, 1.2, 0.5, 1)
+      both;
+  }
+
+  .body-symbol-marker.is-revealed .body-symbol-icon.is-delayed {
+    animation: photo-symbol-bounce-in 420ms cubic-bezier(0.34, 1.2, 0.5, 1)
+      160ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body-symbol-marker.is-revealed .body-symbol-dot {
+    animation: none;
+    opacity: 0;
+  }
+
+  .photo-scratch-stage .body-symbol-marker.is-revealed .body-symbol-icon,
+  .body-symbol-marker.is-revealed .body-symbol-icon.is-delayed {
+    animation: none;
+  }
+}
+
 /* On-stage coaching — body-symbol hunt, then color-set taps. */
 .stage-coach {
   position: absolute;
@@ -3959,9 +4592,29 @@ dd {
 }
 
 .photo-scratch-stage {
-  --bubble-size: 64px;
-  --bubble-ring-size: 52px;
+  --bubble-size: 58px;
+  /* Hit pad > drawn bubble (~GL radius ≈ stage short-side); misses felt tight at 58. */
+  --bubble-hit-size: 76px;
+  --bubble-ring-size: 47px;
   --bubble-ring-width: 3px;
+}
+
+/* Shared Bubble Pop WebGL — fills the stage; game owns hit targets.
+   Below body-symbol-marker (6) / is-color (8) so icons sit over bubbles. */
+.photo-scratch-stage .bubble-pop-canvas {
+  position: absolute !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 5;
+  pointer-events: none !important;
+  background: transparent;
+  display: block !important;
+  /* Beat any leaked `.stage canvas` contain / centering transforms. */
+  transform: translateZ(0) !important;
+  -webkit-transform: translateZ(0) !important;
 }
 
 .photo-scratch-stage .bubble-hit,
@@ -3969,9 +4622,10 @@ dd {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: var(--bubble-size);
-  height: var(--bubble-size);
-  margin: calc(var(--bubble-size) / -2) 0 0 calc(var(--bubble-size) / -2);
+  width: var(--bubble-hit-size, var(--bubble-size));
+  height: var(--bubble-hit-size, var(--bubble-size));
+  margin: calc(var(--bubble-hit-size, var(--bubble-size)) / -2) 0 0
+    calc(var(--bubble-hit-size, var(--bubble-size)) / -2);
   z-index: 2;
 }
 

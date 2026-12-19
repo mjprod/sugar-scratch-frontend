@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
+import { SeasonsCircleButton } from "@/components/creator/SeasonsCircleButton";
+import { useSeasonsMorph } from "@/components/creator/useSeasonsMorph";
 import { ProgressAvatar } from "@/components/progress-avatar/ProgressAvatar";
 import {
   fetchThemes,
@@ -110,22 +111,38 @@ function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
   return Math.min(Math.max(p, 0), slides.length - 1);
 }
 
+function pickInitialItem(
+  list: Iteration[],
+  initialSelectedId?: string | null,
+): Iteration | null {
+  if (initialSelectedId) {
+    const hit = list.find((item) => item.id === initialSelectedId);
+    if (hit) return hit;
+  }
+  return list[0] ?? null;
+}
+
 type Props = {
   items?: Iteration[];
   /** `/api/theme-sessions` rows for the bottom season selector. */
   seasons?: SeasonThumb[];
   selectedSeasonId?: string | null;
   onSeasonSelect?: (seasonId: string) => void;
+  /** Focus this slide on mount / deck rebuild (e.g. return from motion play). */
+  initialSelectedId?: string | null;
   stageBackdropSrc?: string;
   stageBackdropSrc2x?: string;
   stageBackdropLabel?: string;
   /** Creator avatar for the glass-dock plate left of Play CTAs. */
   avatarUrl?: string;
   avatarProgress?: number;
+  /** Shared handoff with the profile-pane avatar ring. */
+  avatarMotion?: "exit" | "enter" | "awaiting" | null;
   onAvatarTap?: () => void;
   /** Break past padded shell to the viewport edges (creator profile). */
   viewportBleed?: boolean;
   onView?: (item: Iteration) => void;
+  onPlayTimes?: (item: Iteration, times: 1 | 6) => void;
 };
 
 /**
@@ -139,30 +156,57 @@ export function InfluencerCarsousel02({
   seasons = [],
   selectedSeasonId = null,
   onSeasonSelect,
+  initialSelectedId = null,
   stageBackdropSrc,
   stageBackdropSrc2x,
   stageBackdropLabel = "Demo",
   avatarUrl,
   avatarProgress,
+  avatarMotion = null,
   onAvatarTap,
   viewportBleed = false,
   onView,
+  onPlayTimes,
 }: Props) {
   const useSeasonThumbs = seasons.length > 0;
-  const [focused, setFocused] = useState<Iteration | null>(items[0] ?? null);
+  const [focused, setFocused] = useState<Iteration | null>(() =>
+    pickInitialItem(items, initialSelectedId),
+  );
   /** Drives MobileCssCarousel.slideTo when a thumb is tapped. */
   const [selectedId, setSelectedId] = useState<string | null>(
-    items[0]?.id ?? null,
+    () => pickInitialItem(items, initialSelectedId)?.id ?? null,
   );
   /** Bumps after /api/themes so scene posters re-resolve. */
   const [posterTick, setPosterTick] = useState(0);
-  const [seasonsCollapsed, setSeasonsCollapsed] = useState(false);
+  const [seasonsCollapsed, setSeasonsCollapsed] = useState(true);
   const seasonsDrawerId = useId();
+  const seasonsMorph = useSeasonsMorph(!seasonsCollapsed, {
+    // Live thumb → separator → other thumbs (document order).
+    itemSelector:
+      ".influencer-carsousel-02__thumb, .influencer-carsousel-02__thumbs-sep",
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const scenesRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const thumbsRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLDivElement | null>(null);
+  const [thumbsScroller, setThumbsScroller] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const setThumbsRef = useCallback((node: HTMLDivElement | null) => {
+    thumbsRef.current = node;
+    setThumbsScroller(node);
+  }, []);
   const deckIdKey = itemsIdKey(items);
+  // Season swap: snap selection during render (before children effects) so
+  // MobileCssCarousel can't promote a stale activeIndex into selectedId and
+  // fight slideTo(0) ↔ slideTo(n) forever.
+  const [deckGate, setDeckGate] = useState(deckIdKey);
+  if (deckGate !== deckIdKey) {
+    setDeckGate(deckIdKey);
+    const next = pickInitialItem(items, initialSelectedId);
+    setFocused(next);
+    setSelectedId(next?.id ?? null);
+  }
 
   const activeIndex = Math.max(
     0,
@@ -171,6 +215,7 @@ export function InfluencerCarsousel02({
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   const kickRef = useRef<() => void>(() => undefined);
+  const snapSceneRef = useRef<(index: number) => void>(() => undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,19 +227,10 @@ export function InfluencerCarsousel02({
     };
   }, []);
 
-  // Reset focus only when the deck's ids change (season swap) — not when the
-  // same themes come back with new sticker/poster object references.
+  // Hard-snap the background strip — don't spring from the previous season's index.
   useEffect(() => {
-    setFocused((current) => {
-      if (current && items.some((item) => item.id === current.id)) return current;
-      return items[0] ?? null;
-    });
-    setSelectedId((current) =>
-      current && items.some((item) => item.id === current)
-        ? current
-        : (items[0]?.id ?? null),
-    );
-  }, [deckIdKey, items]);
+    snapSceneRef.current(activeIndexRef.current);
+  }, [deckIdKey]);
 
   const scenes = useMemo(() => {
     void posterTick;
@@ -213,24 +249,43 @@ export function InfluencerCarsousel02({
     kickRef.current();
   }, [activeIndex]);
 
-  // Keep the active thumb visible while the carousel moves.
+  // Active season is pinned left — only the "others" strip scrolls.
+
+  // Edge fade only when the other-seasons strip overflows.
   useEffect(() => {
-    const scroller = thumbsRef.current;
+    const scroller = thumbsScroller;
     if (!scroller) return;
-    // Skip while the user is dragging the strip.
-    if (scroller.classList.contains("is-dragging")) return;
-    const active = scroller.querySelector<HTMLElement>(
-      ".influencer-carsousel-02__thumb.is-active",
-    );
-    if (!active) return;
-    const left =
-      active.offsetLeft - (scroller.clientWidth - active.clientWidth) / 2;
-    scroller.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
-  }, [activeIndex]);
+
+    const syncFade = () => {
+      const max = scroller.scrollWidth - scroller.clientWidth;
+      const canScroll = max > 1;
+      scroller.classList.toggle(
+        "has-fade-left",
+        canScroll && scroller.scrollLeft > 1,
+      );
+      scroller.classList.toggle(
+        "has-fade-right",
+        canScroll && scroller.scrollLeft < max - 1,
+      );
+    };
+
+    syncFade();
+    scroller.addEventListener("scroll", syncFade, { passive: true });
+    const ro = new ResizeObserver(syncFade);
+    ro.observe(scroller);
+    return () => {
+      scroller.removeEventListener("scroll", syncFade);
+      ro.disconnect();
+    };
+  }, [
+    thumbsScroller,
+    useSeasonThumbs ? seasons.length : items.length,
+    seasonsCollapsed,
+  ]);
 
   // Mouse/pen drag-to-scroll (touch already pans via overflow-x + touch-action).
   useEffect(() => {
-    const scroller = thumbsRef.current;
+    const scroller = thumbsScroller;
     if (!scroller) return;
 
     let dragging = false;
@@ -287,7 +342,7 @@ export function InfluencerCarsousel02({
       scroller.removeEventListener("pointerup", onUp);
       scroller.removeEventListener("pointercancel", onUp);
     };
-  }, []);
+  }, [thumbsScroller]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -382,6 +437,23 @@ export function InfluencerCarsousel02({
       if (!raf) raf = window.requestAnimationFrame(frame);
     };
     kickRef.current = kick;
+    snapSceneRef.current = (index: number) => {
+      pos = index;
+      vel = 0;
+      lastWrapX = null;
+      lastT = 0;
+      idleFrames = 0;
+      paint();
+      setBlur(scenes, 0);
+      const wrapper = root.querySelector<HTMLElement>(
+        ".mobile-css-carousel .swiper-wrapper",
+      );
+      if (cardBlur) setBlur(wrapper, 0);
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
 
     const onDown = (event: PointerEvent) => {
       if (!(event.target as Element).closest?.(".mobile-css-carousel")) return;
@@ -408,6 +480,7 @@ export function InfluencerCarsousel02({
       root.removeEventListener("click", kick, true);
       if (raf) window.cancelAnimationFrame(raf);
       kickRef.current = () => undefined;
+      snapSceneRef.current = () => undefined;
     };
   }, []);
 
@@ -471,37 +544,9 @@ export function InfluencerCarsousel02({
           })}
         </div>
       </div>
-      <div className="home-featured-coverflow-frame">
-        {items.length === 0 ? (
-          <p className="influencer-carsousel-02__empty" role="status">
-            No themes in this season yet
-          </p>
-        ) : (
-          <MobileCoverFlow
-            items={items}
-            selectedId={selectedId}
-            glow="oklch(0.798 0.104 207.84)"
-            buying={false}
-            addedToPocket={false}
-            flat
-            stageBackdropSrc={stageBackdropSrc}
-            stageBackdropSrc2x={stageBackdropSrc2x}
-            stageBackdropLabel={stageBackdropLabel}
-            slideCta="view"
-            viewCssTone="gold"
-            onSelect={setSelectedId}
-            onDeselect={() => undefined}
-            onFocusChange={(item) => {
-              setFocused(item);
-              if (item) setSelectedId(item.id);
-            }}
-            onBuy={() => undefined}
-            onView={onView}
-          />
-        )}
-      </div>
       {/* Figma 432:1729 — thumb strip; CSS overflow-x scrolls any count. */}
       <div
+        ref={seasonsMorph.plateRef}
         className={[
           "influencer-carsousel-02__thumbs",
           seasonsCollapsed ? "is-collapsed" : "",
@@ -509,31 +554,13 @@ export function InfluencerCarsousel02({
           .filter(Boolean)
           .join(" ")}
       >
-        <ProgressAvatar
-          className="influencer-carsousel-02__progress-avatar"
-          src={avatarUrl || "/img/placeholder.webp"}
-          progress={avatarProgress ?? 0}
-          onClick={onAvatarTap}
-        />
-        <button
-          type="button"
-          className="influencer-carsousel-02__thumbs-toggle is-seasons"
-          aria-expanded={!seasonsCollapsed}
-          aria-controls={seasonsDrawerId}
-          aria-label={seasonsCollapsed ? "Show seasons" : "Hide seasons"}
-          onClick={() => setSeasonsCollapsed((collapsed) => !collapsed)}
-        >
-          <ChevronDown className="size-5" strokeWidth={2.2} aria-hidden="true" />
-          <span
-            className="influencer-carsousel-02__thumbs-handle-label"
-            aria-hidden="true"
-          >
-            <span className="influencer-carsousel-02__thumbs-handle-label-text">
-              Seasons
-            </span>
-          </span>
-        </button>
         <div
+          ref={seasonsMorph.glassRef}
+          className="influencer-carsousel-02__thumbs-glass"
+          aria-hidden="true"
+        />
+        <div
+          ref={seasonsMorph.contentRef}
           id={seasonsDrawerId}
           className="influencer-carsousel-02__thumbs-drawer"
           {...(seasonsCollapsed ? { inert: true } : {})}
@@ -546,80 +573,216 @@ export function InfluencerCarsousel02({
               Seasons
             </span>
             <div
-              ref={thumbsRef}
               className="influencer-carsousel-02__thumbs-row"
               role="tablist"
               aria-label={useSeasonThumbs ? "Seasons" : "Themes"}
             >
               {useSeasonThumbs
-                ? seasons.map((season) => {
-                    const active = season.id === selectedSeasonId;
+                ? (() => {
+                    const live =
+                      seasons.find((s) => s.id === selectedSeasonId) ??
+                      seasons[0];
+                    if (!live) return null;
+                    const others = seasons.filter((s) => s.id !== live.id);
                     return (
-                      <button
-                        key={season.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-label={season.label}
-                        className={[
-                          "influencer-carsousel-02__thumb",
-                          active ? "is-active" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => {
-                          if (thumbsRef.current?.dataset.dragMoved === "1") {
-                            return;
-                          }
-                          onSeasonSelect?.(season.id);
-                        }}
-                      >
-                        <img
-                          src={season.posterUrl || "/img/placeholder.webp"}
-                          alt=""
-                          decoding="async"
-                          draggable={false}
-                        />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={true}
+                          aria-label={live.label}
+                          className="influencer-carsousel-02__thumb is-active"
+                          onClick={() => onSeasonSelect?.(live.id)}
+                        >
+                          <img
+                            src={live.posterUrl || "/img/placeholder.webp"}
+                            alt=""
+                            decoding="async"
+                            draggable={false}
+                          />
+                        </button>
+                        {others.length > 0 ? (
+                          <>
+                            <span
+                              className="influencer-carsousel-02__thumbs-sep"
+                              role="separator"
+                              aria-hidden="true"
+                            />
+                            <div
+                              ref={setThumbsRef}
+                              className="influencer-carsousel-02__thumbs-others"
+                            >
+                              {others.map((season) => (
+                                <button
+                                  key={season.id}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={false}
+                                  aria-label={season.label}
+                                  className="influencer-carsousel-02__thumb"
+                                  onClick={() => {
+                                    if (
+                                      thumbsRef.current?.dataset.dragMoved ===
+                                      "1"
+                                    ) {
+                                      return;
+                                    }
+                                    onSeasonSelect?.(season.id);
+                                  }}
+                                >
+                                  <img
+                                    src={
+                                      season.posterUrl ||
+                                      "/img/placeholder.webp"
+                                    }
+                                    alt=""
+                                    decoding="async"
+                                    draggable={false}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        ) : null}
+                      </>
                     );
-                  })
-                : items.map((item, i) => {
-                    const active = item.id === (focused ?? items[0])?.id;
+                  })()
+                : (() => {
+                    const liveId = (focused ?? items[0])?.id;
+                    const live = items.find((item) => item.id === liveId);
+                    if (!live) return null;
+                    const liveIndex = items.findIndex(
+                      (item) => item.id === live.id,
+                    );
+                    const others = items.filter((item) => item.id !== live.id);
                     return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-label={item.name}
-                        className={[
-                          "influencer-carsousel-02__thumb",
-                          active ? "is-active" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => {
-                          if (thumbsRef.current?.dataset.dragMoved === "1") {
-                            return;
-                          }
-                          setSelectedId(item.id);
-                          setFocused(item);
-                        }}
-                      >
-                        <img
-                          src={
-                            thumbPosters[i] ?? seasonPosterForItem(item)
-                          }
-                          alt=""
-                          decoding="async"
-                          draggable={false}
-                        />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={true}
+                          aria-label={live.name}
+                          className="influencer-carsousel-02__thumb is-active"
+                          onClick={() => {
+                            setSelectedId(live.id);
+                            setFocused(live);
+                          }}
+                        >
+                          <img
+                            src={
+                              thumbPosters[liveIndex] ??
+                              seasonPosterForItem(live)
+                            }
+                            alt=""
+                            decoding="async"
+                            draggable={false}
+                          />
+                        </button>
+                        {others.length > 0 ? (
+                          <>
+                            <span
+                              className="influencer-carsousel-02__thumbs-sep"
+                              role="separator"
+                              aria-hidden="true"
+                            />
+                            <div
+                              ref={setThumbsRef}
+                              className="influencer-carsousel-02__thumbs-others"
+                            >
+                              {others.map((item) => {
+                                const i = items.findIndex(
+                                  (entry) => entry.id === item.id,
+                                );
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={false}
+                                    aria-label={item.name}
+                                    className="influencer-carsousel-02__thumb"
+                                    onClick={() => {
+                                      if (
+                                        thumbsRef.current?.dataset
+                                          .dragMoved === "1"
+                                      ) {
+                                        return;
+                                      }
+                                      setSelectedId(item.id);
+                                      setFocused(item);
+                                    }}
+                                  >
+                                    <img
+                                      src={
+                                        thumbPosters[i] ??
+                                        seasonPosterForItem(item)
+                                      }
+                                      alt=""
+                                      decoding="async"
+                                      draggable={false}
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </>
+                        ) : null}
+                      </>
                     );
-                  })}
+                  })()}
             </div>
           </div>
         </div>
+      </div>
+      <div className="home-featured-coverflow-frame">
+        {items.length === 0 ? (
+          <p className="influencer-carsousel-02__empty" role="status">
+            No themes in this season yet
+          </p>
+        ) : (
+          <MobileCoverFlow
+            key={deckIdKey || "empty"}
+            items={items}
+            selectedId={selectedId}
+            glow="oklch(0.798 0.104 207.84)"
+            buying={false}
+            addedToPocket={false}
+            flat
+            stageBackdropSrc={stageBackdropSrc}
+            stageBackdropSrc2x={stageBackdropSrc2x}
+            stageBackdropLabel={stageBackdropLabel}
+            slideCta="view"
+            seasonsOpen={!seasonsCollapsed}
+            onPlayMenuOpen={() => setSeasonsCollapsed(true)}
+            viewCssTone="gold"
+            dockLeading={
+              <ProgressAvatar
+                className="influencer-carsousel-02__progress-avatar"
+                src={avatarUrl || "/img/placeholder.webp"}
+                progress={avatarProgress ?? 0}
+                motionPhase={avatarMotion}
+                onClick={onAvatarTap}
+              />
+            }
+            dockTrailing={
+              <SeasonsCircleButton
+                expanded={!seasonsCollapsed}
+                controlsId={seasonsDrawerId}
+                buttonRef={seasonsMorph.buttonRef}
+                onClick={() => setSeasonsCollapsed((collapsed) => !collapsed)}
+              />
+            }
+            onSelect={setSelectedId}
+            onDeselect={() => undefined}
+            onFocusChange={(item) => {
+              setFocused(item);
+              if (item) setSelectedId(item.id);
+            }}
+            onBuy={() => undefined}
+            onView={onView}
+            onPlayTimes={onPlayTimes}
+          />
+        )}
       </div>
     </div>
   );

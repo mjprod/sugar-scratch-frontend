@@ -58,6 +58,7 @@ import { BuyButton } from '@/features/reveal/components/BuyButton'
 import {
   CtaButton,
   ctaButtonPropsFromTemplate,
+  SQUIRCLE_AURORA_STOPS,
 } from '@/shared/ui/cta'
 import { DiamondLottie } from '@/components/ui/DiamondLottie'
 import { notifyCartRemoveIntent } from '@/services/cart'
@@ -2831,7 +2832,7 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
                     cornerRadius={12} /* 0.75rem */
                     // Force red squircle plate (coverflow used to pin gold hex chrome).
                     auroraBaseColor="#42001b"
-                    auroraColorStops={['#aa3c6b', '#ea2e89', '#42001b', '#933e4c']}
+                    auroraColorStops={SQUIRCLE_AURORA_STOPS}
                     auroraRotation={45}
                     glowColors={['#aa085f', '#e00083', '#eb6a00']}
                     glowColor="326 90 30"
@@ -2957,7 +2958,7 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
 	        strokeWidth={1}
 	        cornerRadius={999}
 	        auroraBaseColor="#42001b"
-	        auroraColorStops={['#aa3c6b', '#ea2e89', '#42001b', '#933e4c']}
+	        auroraColorStops={SQUIRCLE_AURORA_STOPS}
 	        glowColors={['#aa085f', '#e00083', '#eb6a00']}
 	        glowColor="326 90 30"
 	        strokeColor="rgba(170, 8, 95, 0.42)"

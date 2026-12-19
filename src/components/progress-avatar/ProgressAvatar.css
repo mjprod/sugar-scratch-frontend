@@ -1,4 +1,4 @@
-/* Progress pill + layered avatar ring (lab / creator seasons plate). */
+/* Avatar thumbnail + progress ring (lab / creator seasons plate). */
 
 .progress-avatar {
   position: relative;
@@ -7,32 +7,31 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: auto;
-  min-width: max-content;
-  height: 2.25rem;
+  width: 3.65rem;
+  height: 3.65rem;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 60px;
+  border-radius: 50%;
   color: #fff;
   cursor: pointer;
   background: transparent;
+  overflow: visible;
   -webkit-tap-highlight-color: transparent;
   appearance: none;
   -webkit-appearance: none;
 }
 
-/* Absolute face — sits on the left, layered above the pill chrome. */
 .progress-avatar__face {
   position: absolute;
-  left: -9%;
-  top: 21%;
+  inset: 0;
   z-index: 2;
   display: grid;
   place-items: center;
-  width: 3.65rem;
-  height: 3.65rem;
-  padding: var(--space-2, 0.5rem);
+  width: 100%;
+  height: 100%;
+  /* Thin glass rim — keep the photo close to the ring edge. */
+  padding: var(--space-1, 0.25rem);
   box-sizing: border-box;
   overflow: visible;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -40,7 +39,6 @@
   background: rgba(0, 0, 0, 0.3);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  transform: translateY(-60%);
   pointer-events: none;
 }
 
@@ -98,64 +96,11 @@ body[data-theme="v8"] .progress-avatar__wrap .mc-model-avatar-ring,
   );
 }
 
-/* Glass pill chrome — fades independently of the face. */
-.progress-avatar__pill {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  box-sizing: border-box;
-  width: auto;
-  min-width: max-content;
-  height: 2.25rem;
-  padding: 0 0 0 0.85rem;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 60px;
-  background-image: linear-gradient(
-    120deg,
-    rgba(170, 170, 170, 0.25) 10%,
-    rgba(68, 68, 68, 0.1) 29%,
-    rgb(0 0 0 / 72%) 50%,
-    rgba(169, 169, 169, 0.25) 85%
-  );
-  opacity: 1;
-  transition: opacity 280ms ease;
-  pointer-events: none;
-}
-
-/* Invisible spacer — wider than a chevron so Progress reads roomier. */
-.progress-avatar__pill > svg {
-  display: block;
-  flex: 0 0 auto;
-  visibility: hidden;
-  width: 2.5rem;
-  min-width: 2.5rem;
-}
-
-.progress-avatar__label {
-  display: block;
-  flex: 0 0 auto;
-  width: 5rem;
-  margin: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.progress-avatar__label-text {
-  display: block;
-  width: max-content;
-  max-width: none;
-  font-size: var(--text-body, 0.9375rem);
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.01em;
-  color: oklch(1 0 0 / 0.85);
-  white-space: nowrap;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
+/* Collect-page load-in freezes dashoffset via fill-mode — keep the var live. */
+.progress-avatar .mc-model-avatar-ring-glow,
+.progress-avatar .mc-model-avatar-ring-arc,
+.progress-avatar .mc-model-avatar-ring-core {
+  animation: none;
 }
 
 @supports not (
@@ -163,5 +108,67 @@ body[data-theme="v8"] .progress-avatar__wrap .mc-model-avatar-ring,
 ) {
   .progress-avatar__face {
     background: rgba(0, 0, 0, 0.72);
+  }
+}
+
+/* Shared handoff with profile-pane avatar — animate the face, keep hit box. */
+@keyframes progress-avatar-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* Anticipation — swell before shrinking away */
+  18% {
+    opacity: 1;
+    transform: scale(1.08);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.75, 0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+@keyframes progress-avatar-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.progress-avatar.is-exiting,
+.progress-avatar.is-awaiting {
+  pointer-events: none;
+}
+
+/* Held invisible while the pane slides, before enter springs in. */
+.progress-avatar.is-awaiting .progress-avatar__face {
+  opacity: 0;
+  transform: scale(0);
+}
+
+.progress-avatar.is-exiting .progress-avatar__face {
+  animation: progress-avatar-exit 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.progress-avatar.is-entering .progress-avatar__face {
+  animation: progress-avatar-enter 420ms cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-avatar.is-exiting .progress-avatar__face,
+  .progress-avatar.is-entering .progress-avatar__face,
+  .progress-avatar.is-awaiting .progress-avatar__face {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }

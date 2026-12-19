@@ -5,16 +5,24 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
 } from "react";
+import { useSeasonsMorph } from "@/components/creator/useSeasonsMorph";
 import { EffectCoverflow } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperClass } from "swiper/types";
-import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, X } from "lucide-react";
 import {
   CtaButton,
   ctaButtonPropsFromTemplate,
 } from "@/shared/ui/cta";
 import { CoinLottie } from "@/components/ui/CoinLottie";
+import { GlassBadge } from "@/components/liquid-glass/glass-badge";
+import {
+  BADGE_FX_DEFAULTS,
+  useBadgeDebug,
+} from "@/features/packs/GlassBadgeDebugPanel";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import { LockStatusBanner } from "@/components/lock-status/LockStatusBanner";
 import {
@@ -671,6 +679,7 @@ export function MobileCssCarousel({
   onFocusChange,
   onSelect,
   onView,
+  onPlayTimes,
   buyDisabled = false,
   influencerBackdrop = false,
   selectedId = null,
@@ -688,6 +697,10 @@ export function MobileCssCarousel({
   notForSaleMotionIds = null,
   motionTheme = "police",
   onUnlock,
+  dockLeading = null,
+  dockTrailing = null,
+  seasonsOpen = false,
+  onPlayMenuOpen,
 }: {
   items: Iteration[];
   onReady?: () => void;
@@ -700,6 +713,8 @@ export function MobileCssCarousel({
   viewCssTone?: "default" | "black" | "red" | "gold" | "purple";
   /** Profile coverflow: View Now instead of Buy Pack. */
   onView?: (item: Iteration) => void;
+  /** Flat Play Now chooser — 1× / 6×. Falls back to onView when omitted. */
+  onPlayTimes?: (item: Iteration, times: 1 | 6) => void;
   /** Compact resume strip: tap active pack (or play) instead of Buy Pack. */
   onSelect?: (item: Iteration) => void;
   buyDisabled?: boolean;
@@ -721,6 +736,14 @@ export function MobileCssCarousel({
   stageBackdropLabel?: string;
   /** Profile / theme: View Now or Play on the active slide instead of Buy Pack. */
   slideCta?: "buy" | "view" | "play";
+  /** Optional control left of the shared Play / View glass plate (e.g. ProgressAvatar). */
+  dockLeading?: ReactNode;
+  /** Optional control right of the shared Play / View glass plate. */
+  dockTrailing?: ReactNode;
+  /** Parent seasons drawer open — closes the play chooser so only one menu shows. */
+  seasonsOpen?: boolean;
+  /** Fired when Play Now opens the 1×/6× chooser — parent should collapse seasons. */
+  onPlayMenuOpen?: () => void;
   /**
    * Theme Free Play toggle — CTA says Free Play for every motion while on.
    * Pink owned ring still uses ownedFreePlayIds (unlocked only).
@@ -750,6 +773,8 @@ export function MobileCssCarousel({
   const onFocusChangeRef = useRef(onFocusChange);
   const onSelectRef = useRef(onSelect);
   const onViewRef = useRef(onView);
+  const onPlayTimesRef = useRef(onPlayTimes);
+  const onPlayMenuOpenRef = useRef(onPlayMenuOpen);
   const onUnlockRef = useRef(onUnlock);
   const lockedMotionIdsRef = useRef(lockedMotionIds);
   const buyDisabledRef = useRef(buyDisabled);
@@ -775,6 +800,22 @@ export function MobileCssCarousel({
   const [pocketTick, setPocketTick] = useState(0);
   const [buyConfirmOpen, setBuyConfirmOpen] = useState(false);
   const [buyConfirmLeaving, setBuyConfirmLeaving] = useState(false);
+  const [playMenuOpen, setPlayMenuOpen] = useState(false);
+  /** Spring recess / restore on Play Now while the 1×/6× menu is up. */
+  const [playCtaMotion, setPlayCtaMotion] = useState<
+    "idle" | "recess" | "restore"
+  >("idle");
+  const badgeDebug = useBadgeDebug();
+  const badgeFx = badgeDebug.enabled
+    ? badgeDebug.fx
+    : BADGE_FX_DEFAULTS;
+  const playMenuId = "mobile-css-carousel-play-menu";
+  const playMorph = useSeasonsMorph(playMenuOpen, {
+    // Title first, then 1× / 6× — document order drives the stagger.
+    itemSelector:
+      ".mobile-css-carousel__play-menu-close, .mobile-css-carousel__play-menu-title, .mobile-css-carousel__play-menu-opt",
+    labelSelector: null,
+  });
   const [buyQuantity, setBuyQuantity] = useState(1);
   const [confirmingAdd, setConfirmingAdd] = useState(false);
   const buyConfirmOpenRef = useRef(false);
@@ -796,6 +837,8 @@ export function MobileCssCarousel({
   onFocusChangeRef.current = onFocusChange;
   onSelectRef.current = onSelect;
   onViewRef.current = onView;
+  onPlayTimesRef.current = onPlayTimes;
+  onPlayMenuOpenRef.current = onPlayMenuOpen;
   onUnlockRef.current = onUnlock;
   lockedMotionIdsRef.current = lockedMotionIds;
   buyDisabledRef.current = buyDisabled;
@@ -1195,6 +1238,48 @@ export function MobileCssCarousel({
     attachActiveVideo();
   }, [attachActiveVideo, lockedMotionIds]);
 
+  // Seasons drawer wins — don't leave play chooser stacked on top.
+  useEffect(() => {
+    if (seasonsOpen) setPlayMenuOpen(false);
+  }, [seasonsOpen]);
+
+  // Play Now slot — keyed spring in both directions (open recess / close restore).
+  useEffect(() => {
+    if (playMenuOpen) {
+      setPlayCtaMotion("recess");
+      return;
+    }
+    setPlayCtaMotion((motion) => (motion === "recess" ? "restore" : motion));
+  }, [playMenuOpen]);
+
+  // Play 1× / 6× chooser — dismiss on outside tap or Escape.
+  useEffect(() => {
+    if (!playMenuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPlayMenuOpen(false);
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (playMorph.plateRef.current?.contains(target)) return;
+      if (playMorph.buttonRef.current?.contains(target)) return;
+      // Keep menu open while scrubbing badge FX debug sliders.
+      if (
+        target instanceof Element &&
+        target.closest(".glass-badge-debug")
+      ) {
+        return;
+      }
+      setPlayMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, [playMenuOpen, playMorph.plateRef, playMorph.buttonRef]);
+
   const syncPlayback = useCallback(
     (next: number) => {
       activeIndexRef.current = next;
@@ -1205,6 +1290,7 @@ export function MobileCssCarousel({
       setBuyConfirmOpen(false);
       setBuyConfirmLeaving(false);
       setBuyQuantity(1);
+      setPlayMenuOpen(false);
       fadeGlowTo(glowColorForItem(items[next]));
     },
     [fadeGlowTo, items],
@@ -1555,6 +1641,26 @@ export function MobileCssCarousel({
     },
   });
 
+  /** Flat photo/video scratch: one tap = one slide. No hold-to-scroll. */
+  const bindArrowStep = (dir: -1 | 1) => ({
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation();
+      const swiper = swiperRef.current;
+      if (!swiper || swiper.destroyed) return;
+      const last = itemsRef.current.length - 1;
+      const current = swiper.activeIndex;
+      const dest = Math.max(0, Math.min(last, current + dir));
+      if (dest === current) return;
+      swiper.slideTo(dest, 360);
+    },
+    onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+    },
+  });
+
+  const arrowPrevBind = flat ? bindArrowStep(-1) : bindArrowHold(holdPrev);
+  const arrowNextBind = flat ? bindArrowStep(1) : bindArrowHold(holdNext);
+
   const stageGlowClass = compact
     ? ""
     : glowPhase === "prep"
@@ -1670,6 +1776,8 @@ export function MobileCssCarousel({
           slidesOffsetAfter={compact && items.length > 1 ? 116 : 0}
           speed={720}
           resistanceRatio={0.85}
+          /* Creator flat: only claim near-horizontal swipes (vertical = no-op). */
+          {...(flat ? { touchAngle: 22 } : {})}
           watchSlidesProgress={useCoverflow || flat}
           {...(useCoverflow
             ? {
@@ -1758,7 +1866,7 @@ export function MobileCssCarousel({
           }}
           preventClicks={false}
           preventClicksPropagation={false}
-          noSwipingSelector=".mobile-css-carousel__hud, .mobile-css-carousel__glass-dock, .mobile-css-carousel__glass-plate, .mobile-css-carousel__glass-plate-btn, .mcp-photo-play-cta-css-wrap, .coverflow-buy-pack-cta, .coverflow-buy-confirm, .coverflow-cart-remove-confirm, .cta-button, .mc-popular-arrow"
+          noSwipingSelector=".mobile-css-carousel__hud, .mobile-css-carousel__glass-dock, .mobile-css-carousel__glass-plate, .mobile-css-carousel__glass-plate-btn, .mobile-css-carousel__play-menu, .mcp-photo-play-cta-css-wrap, .coverflow-buy-pack-cta, .coverflow-buy-confirm, .coverflow-cart-remove-confirm, .cta-button, .mc-popular-arrow"
         >
           {items.map((item, index) => {
             void pocketTick;
@@ -1852,127 +1960,236 @@ export function MobileCssCarousel({
         (slideCta === "view" || slideCta === "play") &&
         items[activeIndex] ? (
           <div className="mobile-css-carousel__glass-dock swiper-no-swiping">
+            {dockLeading}
             <div className="mobile-css-carousel__glass-plate swiper-no-swiping">
-              <div className="mobile-css-carousel__glass-plate-cta">
-                <span
+              <div
+                ref={playMorph.plateRef}
+                id={playMenuId}
+                className={[
+                  "mobile-css-carousel__play-menu",
+                  playMenuOpen ? "" : "is-collapsed",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                <div
+                  ref={playMorph.glassRef}
+                  className="mobile-css-carousel__play-menu-glass influencer-carsousel-02__thumbs-glass"
+                  aria-hidden="true"
+                />
+                <div
+                  ref={playMorph.contentRef}
+                  className="mobile-css-carousel__play-menu-drawer"
+                  {...(playMenuOpen ? {} : { inert: true })}
+                >
+                  <div className="mobile-css-carousel__play-menu-inner">
+                    <button
+                      type="button"
+                      className="mobile-css-carousel__play-menu-close swiper-no-swiping"
+                      aria-label="Close"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setPlayMenuOpen(false);
+                      }}
+                    >
+                      <X aria-hidden="true" strokeWidth={2.5} />
+                    </button>
+                    <p className="mobile-css-carousel__play-menu-title">
+                      Ready to Play?
+                    </p>
+                    {([1, 6] as const).map((times) => (
+                      <div
+                        key={times}
+                        className={[
+                          "mobile-css-carousel__play-menu-opt",
+                          times === 1
+                            ? "mobile-css-carousel__play-menu-opt--compact"
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      >
+                        <CtaButton
+                          forceCss
+                          cssTone={times === 1 ? "black" : viewCssTone}
+                          fillParent
+                          type="button"
+                          label={`Play ${times}×`}
+                          costAmount={
+                            viewCssTone === "purple"
+                              ? times === 1
+                                ? "2"
+                                : "10"
+                              : times === 1
+                                ? "10K"
+                                : "50K"
+                          }
+                          costIcon={
+                            viewCssTone === "purple" ? (
+                              <DiamondLottie
+                                className="mcp-photo-play-cta-css__diamond"
+                                size={16}
+                                animated
+                                eager
+                                aria-hidden
+                              />
+                            ) : (
+                              <CoinLottie
+                                className="mcp-photo-play-cta-css__coin"
+                                size={18}
+                                eager
+                                aria-hidden
+                              />
+                            )
+                          }
+                          labelColor={
+                            times === 1
+                              ? "#f0f0f0"
+                              : viewCssTone === "purple"
+                                ? "#f0e4ff"
+                                : viewCssTone === "gold"
+                                  ? "#fff4d6"
+                                  : viewCssTone === "red"
+                                    ? "#ffe8e4"
+                                    : viewCssTone === "default"
+                                      ? "#ffe0e8"
+                                      : "#f0f0f0"
+                          }
+                          strokeWidth={1}
+                          cornerRadius={12}
+                          className="mobile-css-carousel__play-menu-opt-btn swiper-no-swiping"
+                          aria-label={
+                            viewCssTone === "purple"
+                              ? times === 1
+                                ? "Play 1 time for 2 diamonds"
+                                : "Play 6 times for 10 diamonds"
+                              : times === 1
+                                ? "Play 1 time for 10K coins"
+                                : "Play 6 times for 50K coins"
+                          }
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            const active = items[activeIndex];
+                            setPlayMenuOpen(false);
+                            if (!active) return;
+                            if (onPlayTimesRef.current) {
+                              onPlayTimesRef.current(active, times);
+                              return;
+                            }
+                            onViewRef.current?.(active);
+                          }}
+                        />
+                        {/* WebGL glass — mount only while open so the engine
+                            isn't drawing a hidden badge. */}
+                        {times === 6 && playMenuOpen ? (
+                          <GlassBadge
+                            className={[
+                              "mobile-css-carousel__play-menu-badge",
+                              viewCssTone === "gold"
+                                ? "is-gold"
+                                : viewCssTone === "purple"
+                                  ? "is-purple"
+                                  : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            style={{ width: `${badgeFx.widthRem}rem` }}
+                            dotColor={
+                              viewCssTone === "gold" ? "#ffffff" : "#c9a0ff"
+                            }
+                            speed={badgeFx.speed}
+                            tint={badgeFx.tint}
+                            refract={badgeFx.refract}
+                            magnify={badgeFx.magnify}
+                            dispersion={badgeFx.dispersion}
+                            blurCenter={badgeFx.blurCenter}
+                            blurEdge={badgeFx.blurEdge}
+                            frost={badgeFx.frost}
+                            padX={badgeFx.padX}
+                          >
+                            UNLOCKS FREE PLAY
+                          </GlassBadge>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div
+                ref={playMorph.buttonRef as Ref<HTMLDivElement>}
+                className="mobile-css-carousel__glass-plate-cta"
+              >
+                <div
                   className={[
-                    "mobile-css-carousel__unlock-callout",
-                    viewCssTone === "purple"
-                      ? "is-purple"
-                      : viewCssTone === "gold"
-                        ? "is-gold"
-                        : "",
+                    "mobile-css-carousel__glass-plate-cta-motion",
+                    playCtaMotion === "recess" ? "is-play-cta-recess" : "",
+                    playCtaMotion === "restore" ? "is-play-cta-restore" : "",
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  aria-hidden="true"
-                >
-                  Unlocks Theme
-                  <br />
-                  Free Play
-                </span>
-                <CtaButton
-                  forceCss
-                  cssTone={viewCssTone}
-                  fillParent
-                  type="button"
-                  label={
-                    <>
-                      <span className="mobile-css-carousel__glass-plate-play-mult">
-                        PLAY 6x
-                      </span>
-                      <span className="mobile-css-carousel__glass-plate-price">
-                        <span className="mobile-css-carousel__glass-plate-price-coin">
-                          {viewCssTone === "purple" ? (
-                            <DiamondLottie size={10} animated aria-hidden />
-                          ) : (
-                            <CoinLottie size={16} aria-hidden />
-                          )}
-                        </span>
-                        <span className="mobile-css-carousel__glass-plate-price-digits">
-                          {viewCssTone === "purple" ? "25" : "60K"}
-                        </span>
-                      </span>
-                    </>
-                  }
-                  costAmount={null}
-                  labelColor={
-                    viewCssTone === "purple"
-                      ? "#f0e4ff"
-                      : viewCssTone === "gold"
-                        ? "#fff4d6"
-                        : viewCssTone === "red"
-                          ? "#ffe8e4"
-                          : viewCssTone === "default"
-                            ? "#ffe0e8"
-                            : "#f0f0f0"
-                  }
-                  strokeWidth={1}
-                  cornerRadius={16}
-                  className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
-                  aria-label={
-                    viewCssTone === "purple" ? "Play 6x, 25" : "Play 6x, 60K"
-                  }
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    const active = items[activeIndex];
-                    if (!active) return;
-                    if (slideCta === "view") onViewRef.current?.(active);
-                    else onSelect?.(active);
+                  onAnimationEnd={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (
+                      event.animationName !==
+                      "mobile-css-carousel-play-now-restore"
+                    ) {
+                      return;
+                    }
+                    setPlayCtaMotion("idle");
                   }}
-                />
+                >
+                  <CtaButton
+                    forceCss
+                    cssTone={viewCssTone}
+                    fillParent
+                    type="button"
+                    label="Play Now"
+                    leadingIcon={
+                      viewCssTone === "purple" ? (
+                        <DiamondLottie size={13} animated eager aria-hidden />
+                      ) : (
+                        /* eager: skip still WebP — it fills the box and reads huge
+                           vs the padded Diamond Coin Lottie. */
+                        <CoinLottie size={18} eager aria-hidden />
+                      )
+                    }
+                    costAmount={null}
+                    labelColor={
+                      viewCssTone === "purple"
+                        ? "#f0e4ff"
+                        : viewCssTone === "gold"
+                          ? "#fff4d6"
+                          : viewCssTone === "red"
+                            ? "#ffe8e4"
+                            : viewCssTone === "default"
+                              ? "#ffe0e8"
+                              : "#f0f0f0"
+                    }
+                    strokeWidth={1}
+                    cornerRadius={999}
+                    className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
+                    aria-label="Play Now"
+                    aria-expanded={playMenuOpen}
+                    aria-controls={playMenuId}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (slideCta === "play") {
+                        const active = items[activeIndex];
+                        if (active) onSelect?.(active);
+                        return;
+                      }
+                      if (playMenuOpen) {
+                        setPlayMenuOpen(false);
+                        return;
+                      }
+                      onPlayMenuOpenRef.current?.();
+                      setPlayMenuOpen(true);
+                    }}
+                  />
+                </div>
               </div>
-              <CtaButton
-                forceCss
-                cssTone={viewCssTone}
-                fillParent
-                type="button"
-                label={
-                  <>
-                    <span className="mobile-css-carousel__glass-plate-play-mult">
-                      PLAY 1x
-                    </span>
-                    <span className="mobile-css-carousel__glass-plate-price">
-                      <span className="mobile-css-carousel__glass-plate-price-coin">
-                        {viewCssTone === "purple" ? (
-                          <DiamondLottie size={10} animated aria-hidden />
-                        ) : (
-                          <CoinLottie size={16} aria-hidden />
-                        )}
-                      </span>
-                      <span className="mobile-css-carousel__glass-plate-price-digits">
-                        {viewCssTone === "purple" ? "5" : "10K"}
-                      </span>
-                    </span>
-                  </>
-                }
-                costAmount={null}
-                labelColor={
-                  viewCssTone === "purple"
-                    ? "#f0e4ff"
-                    : viewCssTone === "gold"
-                      ? "#fff4d6"
-                      : viewCssTone === "red"
-                        ? "#ffe8e4"
-                        : viewCssTone === "default"
-                          ? "#ffe0e8"
-                          : "#f0f0f0"
-                }
-                strokeWidth={1}
-                cornerRadius={16}
-                className="mobile-css-carousel__glass-plate-btn swiper-no-swiping"
-                aria-label={
-                  viewCssTone === "purple" ? "Play 1x, 5" : "Play 1x, 10K"
-                }
-                onClick={(event) => {
-                  event.stopPropagation();
-                  const active = items[activeIndex];
-                  if (!active) return;
-                  if (slideCta === "view") onViewRef.current?.(active);
-                  else onSelect?.(active);
-                }}
-              />
             </div>
+            {dockTrailing}
           </div>
         ) : null}
         <div ref={focusRef} className="mobile-css-carousel__focus is-parked">
@@ -2066,7 +2283,7 @@ export function MobileCssCarousel({
                 slideCta === "view" ? "Previous themes" : "Previous packs"
               }
               disabled={activeIndex <= 0}
-              {...bindArrowHold(holdPrev)}
+              {...arrowPrevBind}
             >
               <ChevronLeft className="size-5" aria-hidden />
             </button>
@@ -2075,13 +2292,14 @@ export function MobileCssCarousel({
               className="mc-popular-arrow is-next glass glass-strength-50 glass-chromatic-50 glass-blur-1 glass-saturation-150 glass-brightness-35 glass-surface"
               aria-label={slideCta === "view" ? "Next themes" : "Next packs"}
               disabled={activeIndex >= items.length - 1}
-              {...bindArrowHold(holdNext)}
+              {...arrowNextBind}
             >
               <ChevronRight className="size-5" aria-hidden />
             </button>
           </>
         ) : null}
       </div>
+      {badgeDebug.panel}
     </div>
   );
 }

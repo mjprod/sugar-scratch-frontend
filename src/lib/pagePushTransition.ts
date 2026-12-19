@@ -20,11 +20,13 @@ export function isScratchGamePath(pathname: string): boolean {
     path === "/game-ui" ||
     path === "/photo-scratch" ||
     path === "/photo-card-lab" ||
+    path === "/video-card-lab" ||
     path === "/audio-test" ||
     path.startsWith("/game/") ||
     path.startsWith("/game-ui/") ||
     path.startsWith("/photo-scratch/") ||
     path.startsWith("/photo-card-lab/") ||
+    path.startsWith("/video-card-lab/") ||
     path.startsWith("/audio-test/")
   );
 }

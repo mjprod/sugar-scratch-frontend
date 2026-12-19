@@ -56,6 +56,12 @@ body[data-theme="v8"] {
   --color-champagne: oklch(0.767 0.139 91.06);
   --color-rose: oklch(0.639 0.256 9.89);
   --color-berry: oklch(0.606 0.219 292.72);
+
+  /* Consolidated legacy hex pinks — kept as hex for pixel-exact fidelity.
+     JS mirror (WebGL aurora can't resolve var()): src/components/cta/auroraPalette.ts */
+  --color-rose-deep: #d4145a;   /* oklch(0.562 0.217 8.97) */
+  --color-rose-dark: #aa004f;   /* oklch(0.475 0.191 4.35) */
+  --color-rose-bright: #ea2e89; /* oklch(0.627 0.230 357.46) */
   --color-social: oklch(0.609 0.182 257.29);
   --color-danger: oklch(0.637 0.208 25.33);
   --color-success: oklch(0.773 0.153 163.22);
@@ -596,7 +602,7 @@ body[data-theme="v8"] .home-site-footer-tagline {
 }
 
 body[data-theme="v8"] .home-site-footer-tagline .is-pink {
-  color: #d4145a;
+  color: var(--color-rose-deep);
 }
 
 @media (max-width: 820px) {
@@ -1315,29 +1321,6 @@ body[data-theme="v8"] .category-leaderboard-play .cta-button__title {
     display: block;
   }
 }
-
-/* Store — secondary page shell + package grid */
-body[data-theme="v8"] .store-page .app-page-shell-inner {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap);
-}
-
-@media (min-width: 821px) {
-  body[data-theme="v8"] .app-layout--hud .app-page-shell.store-page {
-    padding-top: var(--app-diamond-offset);
-    padding-bottom: var(--space-12);
-  }
-}
-
-@media (max-width: 1023px) {
-  body[data-theme="v8"] .app-page-shell.store-page {
-    padding-top: calc(var(--app-diamond-offset) + var(--gap));
-    padding-bottom: var(--app-footer-offset);
-  }
-}
-
-/* Mobile: orphan last pack spans full width when odd count */
 
 /* Subtle diamond utility highlight while Store is open */
 body[data-theme="v8"] .top-nav-resource--store-active {
@@ -5939,131 +5922,8 @@ body[data-theme="v8"] .auth7-onboard-panel--complete .auth2-primary-cta {
 }
 
 /* --------------------------------------------------------------------------
- * Recommendation Intro — viewport-fit card (scroll body only as fallback)
+ * Inbox — HUD utility (page chrome lives in InboxScreen.css)
  * ----------------------------------------------------------------------- */
-
-body[data-theme="v8"] .auth7-onboard-shell--intro {
-  justify-content: stretch;
-  overflow: hidden;
-  height: 100%;
-  max-height: 100dvh;
-  padding-top: max(var(--space-3), env(safe-area-inset-top, 0px));
-  /* Actions own the chrome clearance (same dvh offset as the bottom nav). */
-  padding-bottom: 0;
-}
-
-body[data-theme="v8"] .auth7-intro-card {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  width: 100%;
-  max-width: 420px;
-  margin: 0 auto;
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-body[data-theme="v8"] .auth7-onboard-shell--intro .auth7-onboard-header {
-  flex-shrink: 0;
-  margin-bottom: var(--space-2-5);
-  padding: var(--space-1-5) var(--space-1) 0;
-}
-
-body[data-theme="v8"] .auth7-onboard-shell--intro .auth2-logo-img,
-body[data-theme="v8"] .auth7-onboard-shell--swipe .auth2-logo-img {
-  height: 3rem;
-}
-
-body[data-theme="v8"] .auth7-onboard-shell--intro .auth7-onboard-main {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  justify-content: stretch;
-}
-
-body[data-theme="v8"] .auth7-onboard-shell--intro .auth7-onboard-main>* {
-  min-height: 0;
-  height: 100%;
-}
-
-body[data-theme="v8"] .auth7-intro-dir-marks svg {
-  width: 0.95rem;
-  height: 0.95rem;
-}
-
-@media (min-width: 821px) {
-  body[data-theme="v8"] .auth7-onboard-shell--intro {
-    max-width: none;
-    width: 100%;
-    min-height: 100dvh;
-    align-items: center;
-    justify-content: center;
-    padding: var(--space-4) var(--space-6);
-    background:
-      radial-gradient(ellipse 55% 45% at 50% 35%, oklch(0.639 0.256 9.89 / 0.14), transparent 70%),
-      oklch(0.13 0.005 285.67);
-  }
-
-  body[data-theme="v8"] .auth7-intro-card {
-    flex: 0 1 auto;
-    max-width: 480px;
-    height: min(53rem, calc(100dvh - 32px));
-    max-height: min(53rem, calc(100dvh - 32px));
-    padding: var(--space-4-5) var(--space-8) 0;
-    border-radius: 28px;
-    border: 1px solid oklch(1 0 0 / 0.1);
-    background:
-      linear-gradient(165deg, oklch(0.217 0.036 298.74 / 0.96), oklch(0.153 0.011 294.27 / 0.98));
-    box-shadow:
-      0 24px 64px oklch(0 0 0 / 0.45),
-      0 0 0 1px oklch(0.628 0.23 297.02 / 0.06) inset;
-  }
-}
-
-@media (min-width: 1024px) {
-  body[data-theme="v8"] .auth7-intro-card {
-    max-width: 500px;
-    padding: 20px 36px 28px;
-  }
-}
-
-/* --------------------------------------------------------------------------
- * Inbox — notification hub
- * ----------------------------------------------------------------------- */
-
-body[data-theme="v8"] .inbox-page {
-  width: 100%;
-  min-height: 0;
-  background: oklch(0.13 0.005 285.67);
-  position: relative;
-}
-
-/* Desktop Inbox sits below the liquid top nav so Back + filter stay visible. */
-@media (min-width: 821px) {
-  body[data-theme="v8"] .app-layout--hud .app-page-shell.inbox-page {
-    padding-top: var(--app-diamond-offset);
-    padding-bottom: var(--space-12);
-  }
-
-  body[data-theme="v8"] .inbox-page .subpage-header {
-    position: static;
-  }
-
-  body[data-theme="v8"] .inbox-header-filter .inbox-filter {
-    width: auto;
-    padding: 0 var(--space-3);
-    border-radius: 999px;
-    justify-content: flex-start;
-  }
-}
-
-/* Mobile Inbox keeps the liquid bottom dock — clear the footer chrome. */
-@media (max-width: 820.98px) {
-  body[data-theme="v8"] .app-page-shell.inbox-page {
-    padding-bottom: var(--app-footer-offset);
-  }
-}
 
 body[data-theme="v8"][data-guest] .top-nav-mobile:not(.is-logout-reveal) .top-nav-resources,
 body[data-theme="v8"][data-guest] .top-nav-mobile:not(.is-logout-reveal) .inbox-utility-btn.inbox-utility-btn--ghost {
@@ -6191,35 +6051,6 @@ body[data-theme="v8"] .inbox-utility-badge--pack.is-bumping {
     animation: none;
     box-shadow: 0 0 8px oklch(0.66 0.3 5.67 / 0.55);
   }
-}
-
-body[data-theme="v8"] .inbox-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-height: 34px;
-  min-width: 34px;
-  padding: 0 var(--space-3);
-  border-radius: 999px;
-  border: 1px solid oklch(1 0 0 / 0.12);
-  background: oklch(1 0 0 / 0.04);
-  color: oklch(1 0 0 / 0.62);
-  font-size: var(--text-title);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-body[data-theme="v8"] .inbox-header-filter .inbox-filter {
-  padding: 0;
-  width: 40px;
-  justify-content: center;
-  border-radius: 12px;
-}
-
-body[data-theme="v8"] .inbox-filter.is-active {
-  border-color: oklch(0.639 0.256 9.89 / 0.55);
-  background: oklch(0.639 0.256 9.89 / 0.16);
-  color: oklch(0.86 0.08 354.31);
 }
 
 /* --------------------------------------------------------------------------
@@ -7582,164 +7413,7 @@ body[data-theme="v8"] .pack-added-toast__copy {
   }
 }
 
-body[data-theme="v8"] .search-cancel svg {
-  width: 1.15rem;
-  height: 1.15rem;
-}
-
-body[data-theme="v8"] .search-slot-real {
-  position: absolute;
-  inset: 0 auto auto 0;
-  right: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-body[data-theme="v8"] .search-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-body[data-theme="v8"] .search-section-header .ready-reveal-group-arrows {
-  margin-left: auto;
-}
-
-body[data-theme="v8"] .search-chip {
-  height: 36px;
-  padding: 0 var(--space-4);
-  border-radius: 18px;
-  border: 1px solid oklch(1 0 0 / 0.12);
-  background: oklch(1 0 0 / 0.05);
-  color: oklch(0.92 0 0);
-  font-size: var(--text-body);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-body[data-theme="v8"] .search-creator-scroll,
-body[data-theme="v8"] .search-pack-scroll {
-  display: flex;
-  gap: var(--space-4);
-  overflow-x: auto;
-  padding-bottom: var(--space-1);
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-body[data-theme="v8"] .search-creator-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  flex: 0 0 auto;
-  width: 88px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  scroll-snap-align: start;
-  text-align: center;
-}
-
-body[data-theme="v8"] .search-creator-avatar {
-  display: block;
-  flex-shrink: 0;
-  overflow: hidden;
-  border-radius: 50%;
-  background: oklch(1 0 0 / 0.08);
-  border: 1px solid oklch(1 0 0 / 0.1);
-}
-
-body[data-theme="v8"] .search-creator-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-body[data-theme="v8"] .search-pack-card {
-  display: flex;
-  gap: var(--space-3);
-  flex: 0 0 auto;
-  width: min(280px, 78vw);
-  min-height: 120px;
-  padding: var(--space-2-5);
-  border-radius: 12px;
-  border: 1px solid oklch(1 0 0 / 0.1);
-  background: oklch(1 0 0 / 0.04);
-  color: inherit;
-  text-align: left;
-  scroll-snap-align: start;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-body[data-theme="v8"] .search-pack-card:hover {
-  background: oklch(1 0 0 / 0.07);
-  border-color: oklch(1 0 0 / 0.16);
-}
-
-body[data-theme="v8"] .search-pack-art {
-  position: relative;
-  width: 72px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  overflow: hidden;
-  background: oklch(1 0 0 / 0.08);
-  aspect-ratio: 3 / 4;
-}
-
-body[data-theme="v8"] .search-pack-art img,
-body[data-theme="v8"] .search-pack-art video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-body[data-theme="v8"] .search-pack-diamond canvas,
-body[data-theme="v8"] .search-pack-diamond svg {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-}
-
-body[data-theme="v8"] .search-filter-chip {
-  height: 36px;
-  padding: 0 var(--space-4-5);
-  border-radius: 18px;
-  border: 1px solid oklch(1 0 0 / 0.12);
-  background: oklch(1 0 0 / 0.04);
-  color: oklch(1 0 0 / 0.65);
-  font-size: var(--text-caption);
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-body[data-theme="v8"] .search-filter-chip.is-active {
-  border-color: transparent;
-  background: oklch(0.68 0.2 350);
-  color: white;
-}
-
-body[data-theme="v8"] .search-skeleton {
-  display: block;
-  flex-shrink: 0;
-  border-radius: 8px;
-  background: oklch(1 0 0 / 0.08);
-  animation: search-pulse 1.2s ease-in-out infinite;
-}
-
-body[data-theme="v8"] .search-skeleton-title {
-  height: 16px;
-  border-radius: 6px;
-}
-
-body[data-theme="v8"] .search-pack-card.is-skeleton {
-  border-color: oklch(1 0 0 / 0.06);
-  background: oklch(1 0 0 / 0.03);
-}
-
+/* Shared by SearchScreen + Collection skeletons (keyframes stay global). */
 @keyframes search-pulse {
 
   0%,
@@ -7967,7 +7641,7 @@ body[data-theme="v8"] .explore-creators-avatar {
 body[data-theme="v8"] .explore-creators-avatar.is-fallback {
   background: linear-gradient(
     160deg,
-    rgba(170, 0, 79, 0.45),
+    color-mix(in srgb, var(--color-rose-dark) 45%, transparent),
     rgba(20, 10, 24, 0.9)
   );
 }
@@ -8327,10 +8001,10 @@ body[data-theme="v8"] .home-v2 .player-welcome-bar {
   background-image:
     linear-gradient(
       45deg,
-      rgba(170, 0, 79, 0.41) 0%,
+      color-mix(in srgb, var(--color-rose-dark) 41%, transparent) 0%,
       rgba(68, 0, 32, 0.175) 23.558%,
       rgba(0, 0, 0, 0.5) 50.001%,
-      rgba(169, 0, 79, 0.41) 84.617%
+      color-mix(in srgb, var(--color-rose-dark) 41%, transparent) 84.617%
     ),
     linear-gradient(90deg, #000, #000);
   overflow: visible;
@@ -8897,7 +8571,7 @@ body[data-theme="v8"] .home-v2 .explore-creators-avatar {
 body[data-theme="v8"] .home-v2 .explore-creators-avatar.is-fallback {
   background: linear-gradient(
     160deg,
-    rgba(170, 0, 79, 0.45),
+    color-mix(in srgb, var(--color-rose-dark) 45%, transparent),
     rgba(20, 10, 24, 0.9)
   );
 }

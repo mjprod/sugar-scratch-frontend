@@ -1,6 +1,9 @@
-import { ChevronDown } from "lucide-react";
+import { useRef } from "react";
 import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
+import { useIdleRingTease } from "@/components/progress-avatar/useIdleRingTease";
 import "./ProgressAvatar.css";
+
+export type ProgressAvatarMotion = "exit" | "enter" | "awaiting";
 
 type Props = {
   src: string;
@@ -9,10 +12,12 @@ type Props = {
   onClick?: () => void;
   ariaLabel?: string;
   className?: string;
+  /** Shared handoff with the profile-pane avatar ring. */
+  motionPhase?: ProgressAvatarMotion | null;
 };
 
 /**
- * Progress control — glass pill with layered avatar + CollectionAvatarRing.
+ * Progress control — avatar thumbnail + CollectionAvatarRing.
  */
 export function ProgressAvatar({
   src,
@@ -20,24 +25,36 @@ export function ProgressAvatar({
   onClick,
   ariaLabel = "Progress",
   className,
+  motionPhase = null,
 }: Props) {
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const { ringPercent, idleTeased } = useIdleRingTease(
+    progress,
+    wrapRef,
+    motionPhase !== "exit" && motionPhase !== "awaiting",
+  );
+
   return (
     <button
       type="button"
-      className={["progress-avatar", className].filter(Boolean).join(" ")}
+      className={[
+        "progress-avatar",
+        motionPhase === "exit" ? "is-exiting" : "",
+        motionPhase === "enter" ? "is-entering" : "",
+        motionPhase === "awaiting" ? "is-awaiting" : "",
+        idleTeased ? "is-idle-nudge" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       aria-label={ariaLabel}
       onClick={onClick}
+      disabled={motionPhase === "exit" || motionPhase === "awaiting"}
     >
       <span className="progress-avatar__face" aria-hidden="true">
-        <span className="progress-avatar__wrap">
-          <CollectionAvatarRing percent={progress} />
+        <span ref={wrapRef} className="progress-avatar__wrap">
+          <CollectionAvatarRing percent={ringPercent} />
           <img src={src} alt="" decoding="async" draggable={false} />
-        </span>
-      </span>
-      <span className="progress-avatar__pill" aria-hidden="true">
-        <ChevronDown className="size-5" strokeWidth={2.2} aria-hidden="true" />
-        <span className="progress-avatar__label">
-          <span className="progress-avatar__label-text">Progress</span>
         </span>
       </span>
     </button>

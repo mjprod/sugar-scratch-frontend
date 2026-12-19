@@ -8,13 +8,24 @@ const COIN_STILL_SRC = "/images/coin.webp";
 /** CSS zoom on the player — pass the same value as extraScale so the canvas stays sharp. */
 const COIN_LOTTIE_ZOOM = 1.6;
 
-function StaticCoinMark() {
+/**
+ * Still mark. `optical` matches the live Lottie coin size (art has padding +
+ * scale(COIN_LOTTIE_ZOOM); a full-bleed still reads ~2× too big as preload).
+ */
+function StaticCoinMark({ optical = false }: { optical?: boolean }) {
+  const edge = optical ? "62%" : "100%";
   return (
     <img
       src={COIN_STILL_SRC}
       alt=""
       draggable={false}
-      style={{ width: "100%", height: "100%", display: "block", objectFit: "contain" }}
+      style={{
+        width: edge,
+        height: edge,
+        display: "block",
+        objectFit: "contain",
+        margin: "auto",
+      }}
     />
   );
 }
@@ -78,7 +89,7 @@ export function CoinLottie({
     >
       {animated ? (
         <DeferredLottie
-          fallback={eager ? null : <StaticCoinMark />}
+          fallback={eager ? null : <StaticCoinMark optical />}
           src={COIN_LOTTIE_SRC}
           autoplay={autoplay}
           loop={loop}

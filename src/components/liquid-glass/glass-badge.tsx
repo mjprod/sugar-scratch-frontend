@@ -1,0 +1,280 @@
+import { useEffect, useRef, type CSSProperties } from 'react'
+
+import { drawAround, drawDom } from './dom-snapshot'
+import { GlassStyles } from './glass-layer'
+import { getGlassEngine, rgbCss, surfaceColorOf, type GlassView, type Rgb } from './engine'
+
+export type GlassBadgeProps = {
+  children: string
+  /** Separator colour (CSS). Default: the text colour. */
+  dotColor?: string
+  /** Loops per second at rest. */
+  speed?: number
+  /** Opacity of the tint over the backdrop (0–1). */
+  tint?: number
+  /** Lens bend strength. Kit default ≈ 19.8 (`22 * optics`). */
+  refract?: number
+  /** Center zoom through the lens. */
+  magnify?: number
+  /** RGB split at the rim. */
+  dispersion?: number
+  /** Softness at the lens center. */
+  blurCenter?: number
+  /** Softness toward the rim. */
+  blurEdge?: number
+  /** Frost overlay on the glass. */
+  frost?: number
+  /** Extra capture padding on the x-axis (wider refraction sample). */
+  padX?: number
+  className?: string
+  style?: CSSProperties
+}
+
+const OPTION_UNITS = 80
+const OPTICS = (OPTION_UNITS * 1.35) / 120
+const DEFAULT_REFRACT = 22 * OPTICS
+
+export function GlassBadge({
+  children,
+  dotColor,
+  speed = 0.4,
+  tint = 0.82,
+  refract = DEFAULT_REFRACT,
+  magnify = 0.1,
+  dispersion = 0.12,
+  blurCenter = 0,
+  blurEdge = 2.2,
+  frost = 0,
+  padX = 6,
+  className = '',
+  style,
+}: GlassBadgeProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const host = canvas?.parentElement
+    const ctx = canvas?.getContext('2d')
+    const engine = getGlassEngine()
+    if (!canvas || !host || !ctx || !engine) return
+
+    let w = 0
+    let h = 0
+    let surface: Rgb = [1, 1, 1]
+    let paint = 'blue'
+    let ink = 'white'
+    let dot = 'white'
+    let font = '600 12px sans-serif'
+    let offset = 0
+    let still = false
+    const snap = { canvas: document.createElement('canvas'), small: document.createElement('canvas'), stale: true, at: 0 }
+
+    const measure = () => {
+      w = host.offsetWidth
+      h = host.offsetHeight
+      const s = engine.resolveColor(surfaceColorOf(host.parentElement))
+      surface = [s[0], s[1], s[2]]
+      const had = 'glassReady' in host.dataset
+      if (had) delete host.dataset.glassReady
+      const st = getComputedStyle(host)
+      const p = engine.resolveColor(st.backgroundColor)
+      if (had) host.dataset.glassReady = ''
+      paint = rgbCss([p[0], p[1], p[2]])
+      ink = st.color
+      dot = dotColor ?? st.color
+      font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`
+      snap.stale = true
+    }
+
+    const view: GlassView = {
+      canvas,
+      ctx,
+      dirty: true,
+      visible: false,
+      step: (dt, reduced) => {
+        still = reduced
+        if (reduced || !view.visible) return false
+        offset += dt * speed
+        return true
+      },
+      lens: (refresh) => {
+        if (refresh || !w) measure()
+        if (w < 2 || h < 2) return null
+        const px = padX
+        const padTop = 8
+        const padBottom = Math.round(h * 0.9 + 6)
+        const box = host.getBoundingClientRect()
+        return {
+          left: -px,
+          top: -padTop,
+          width: w + 2 * px,
+          height: h + padTop + padBottom,
+          unit: h / OPTION_UNITS,
+          cx: px + w / 2,
+          cy: padTop + h / 2,
+          hx: w / 2,
+          hy: h / 2,
+          radius: 999,
+          bodyX: 0,
+          bevel: OPTION_UNITS * 0.42,
+          shadow: 0.1,
+          shadowSoftness: 30 * OPTICS,
+          shadowOffset: 12 * OPTICS,
+          strength: 1,
+          color: surface,
+          surface,
+          edgeClear: 0,
+          refraction: {
+            paint: (back) => {
+              const dpr = back.getTransform().a
+              back.translate(px, padTop)
+              // What sits behind the badge, painted at a quarter resolution: a cheap blur.
+              const now = performance.now()
+              const W = back.canvas.width
+              const H = back.canvas.height
+              if (snap.stale || now - snap.at > 500) {
+                snap.stale = false
+                snap.at = now
+                const sw = Math.max(1, Math.round(W / 4))
+                const sh = Math.max(1, Math.round(H / 4))
+                snap.small.width = sw
+                snap.small.height = sh
+                const sc = snap.small.getContext('2d')
+                if (sc) {
+                  sc.setTransform(dpr / 4, 0, 0, dpr / 4, (px * dpr) / 4, (padTop * dpr) / 4)
+                  sc.fillStyle = rgbCss(surface)
+                  sc.fillRect(-px, -padTop, W, H)
+                  const root = host.offsetParent ?? document.body
+                  drawDom(sc, root, {
+                    origin: { left: box.left, top: box.top },
+                    region: { left: box.left - px, top: box.top - padTop, right: box.right + px, bottom: box.bottom + padBottom },
+                    skip: (el) => el === host,
+                    onStale: () => {
+                      snap.stale = true
+                      view.dirty = true
+                      engine.wake()
+                    },
+                  })
+                }
+              }
+              back.save()
+              back.setTransform(1, 0, 0, 1, 0, 0)
+              back.imageSmoothingQuality = 'high'
+              back.drawImage(snap.small, 0, 0, W, H)
+              back.restore()
+              back.globalAlpha = tint
+              back.fillStyle = paint
+              back.fillRect(-px, -padTop, w + 2 * px, h + padTop + padBottom)
+              back.globalAlpha = 1
+              back.font = font
+              back.textBaseline = 'middle'
+              back.fillStyle = ink
+              const mid = h / 2 + 0.5
+              if (still) {
+                back.textAlign = 'center'
+                back.fillText(children, w / 2, mid)
+                return
+              }
+              const tw = back.measureText(children).width + 12
+              back.textAlign = 'left'
+              for (let x = -((offset % 1) * tw) - tw; x < w + tw; x += tw) {
+                back.fillStyle = ink
+                back.fillText(children, x + 6, mid)
+                back.fillStyle = dot
+                back.fillRect(x - 2, h / 2 - 1.5, 4, 4)
+              }
+            },
+            refract,
+            magnify,
+            dispersion,
+            blurCenter,
+            blurEdge,
+            frost,
+          },
+          cursorLight: true,
+          pointerLight: true,
+          // What the rim of a clear badge mirrors: the page around it. A badge in its own
+          // colour (`tint` above a clear button's 0.6) mirrors nothing.
+          reflection:
+            tint > 0.6
+              ? undefined
+              : {
+                  height: h,
+                  paint: (around, reach) => {
+                    drawAround(around, document.body, { left: box.left - px, top: box.top - padTop, width: w + 2 * px, height: h + padTop + padBottom }, reach, {
+                      skip: (el) => el === host || el.hasAttribute('data-glass-skip'),
+                      onStale: dirty,
+                    })
+                  },
+                },
+          screenX: box.left + w / 2,
+          screenY: box.top + h / 2,
+        }
+      },
+      drawn: () => {
+        host.dataset.glassReady = ''
+      },
+      lost: () => {
+        delete host.dataset.glassReady
+      },
+    }
+
+    const dirty = () => {
+      view.dirty = true
+      engine.wake()
+    }
+    const io = new IntersectionObserver(([entry]) => {
+      view.visible = entry.isIntersecting
+      dirty()
+    })
+    io.observe(host)
+    const ro = new ResizeObserver(dirty)
+    ro.observe(host)
+    const parent = host.offsetParent
+    if (parent) ro.observe(parent)
+    engine.add(view)
+    return () => {
+      engine.remove(view)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      io.disconnect()
+      ro.disconnect()
+      delete host.dataset.glassReady
+    }
+  }, [children, dotColor, speed, tint, refract, magnify, dispersion, blurCenter, blurEdge, frost, padX])
+
+  return (
+    <span
+      data-glass-host=""
+      style={style}
+      className={`pointer-events-none inline-flex h-[22px] w-16 items-center overflow-visible rounded-full bg-[#3291FF] text-xs leading-none font-semibold tracking-[-0.01em] [:where(&)]:text-white ${className}`}
+    >
+      <GlassStyles />
+      <canvas
+        ref={canvasRef}
+        aria-hidden
+        style={{ position: 'absolute', maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
+      />
+      <span className="sr-only">{children}</span>
+      {/* CSS fallback until the glass draws (and without WebGL2). */}
+      <span
+        aria-hidden
+        data-glass-fallback=""
+        className="flex w-full overflow-hidden rounded-full [mask-image:linear-gradient(to_right,transparent,#000_18%,#000_82%,transparent)] motion-reduce:hidden"
+      >
+        <span data-glass-marquee="" className="flex w-max shrink-0 items-center">
+          {Array.from({ length: 4 }, (_, i) => (
+            <span key={i} className="flex items-center">
+              <span className="px-1">{children}</span>
+              <span className="size-1" style={{ background: dotColor ?? 'currentColor' }} />
+            </span>
+          ))}
+        </span>
+      </span>
+      <span aria-hidden data-glass-fallback="" className="hidden w-full text-center motion-reduce:block">
+        {children}
+      </span>
+    </span>
+  )
+}
+
+export default GlassBadge

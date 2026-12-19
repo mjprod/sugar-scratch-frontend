@@ -4,6 +4,7 @@
  * domain is what lets purgeRouteMemory blank src + load() and lose WebGL.
  */
 import { Paths } from "../../../routes/Paths";
+import { gameReturnHrefFromSearch } from "../../../shared/navigation/collectionReturn";
 import {
   beginPhotoPhase,
   clearGameSession,
@@ -101,11 +102,13 @@ export function nextMotionCardId(session: GameSession): string | null {
 
 /**
  * Last motion card is done. Photo wins open photo scratch; a finished hand
- * banks any unsettled rewards and goes to Collection. Bare `/game` has no hub.
+ * banks rewards and returns to the creator video carousel (theme in search)
+ * or Collection when there is no creator return.
  */
 export function hrefAfterFinishedMotionHand(
   session: GameSession | null,
   wallet: MotionHandExitWallet,
+  search: string = "",
 ): string {
   if (session?.phase === "photo_reveal" && session.wonPhotoIds.length > 0) {
     const started = beginPhotoPhase() ?? session;
@@ -120,7 +123,7 @@ export function hrefAfterFinishedMotionHand(
   if (!settled && session) {
     clearGameSession(gameSessionStorageKey(session));
   }
-  return Paths.collection;
+  return gameReturnHrefFromSearch(search);
 }
 
 /** After the win / no-win hold: next motion card, or the hand exit above. */
@@ -139,5 +142,5 @@ export async function resolveMotionWinExitHref(
     return `${Paths.game}?${params.toString()}`;
   }
   const finished = await finishMotionHand();
-  return hrefAfterFinishedMotionHand(finished, wallet);
+  return hrefAfterFinishedMotionHand(finished, wallet, search);
 }

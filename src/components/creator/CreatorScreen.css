@@ -34,6 +34,7 @@ body[data-theme="v8"] .cpv2-pane {
 }
 
 body[data-theme="v8"] .cpv2-pane > .cpv2-shell {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
@@ -41,15 +42,22 @@ body[data-theme="v8"] .cpv2-pane > .cpv2-shell {
 }
 
 body[data-theme="v8"] .cpv2-pane--profile {
-  overflow-x: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  /* Identity dock is absolute on the shell — pane itself doesn't scroll. */
+  overflow: hidden;
+  overscroll-behavior: none;
   touch-action: pan-y;
+}
+
+body[data-theme="v8"] .cpv2-pane--profile > .cpv2-shell {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 body[data-theme="v8"] .cpv2-pane--carousel {
   position: relative;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body[data-theme="v8"] .cpv2-pane-chrome {
@@ -59,7 +67,7 @@ body[data-theme="v8"] .cpv2-pane-chrome {
   width: 100%;
   /* Extra air under the nav plate (shell padding already clears the HUD). */
   margin-top: calc(var(--space-2) + 1dvh);
-  touch-action: pan-y;
+  touch-action: manipulation;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -135,6 +143,12 @@ body[data-theme="v8"] .cpv2-toast {
   font-size: 13px;
   text-align: center;
   pointer-events: none;
+}
+
+body[data-theme="v8"] .cpv2-toast.is-error {
+  border-color: oklch(0.62 0.2 25 / 0.55);
+  background: oklch(0.42 0.16 25 / 0.94);
+  color: oklch(0.97 0.02 25);
 }
 
 @media (min-width: 1024px) {

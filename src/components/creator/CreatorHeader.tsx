@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ChevronRight, Instagram } from "lucide-react";
 import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
+import { useIdleRingTease } from "@/components/progress-avatar/useIdleRingTease";
 
 const GLASS_PILL =
   "glass glass-strength-50 glass-chromatic-50 glass-blur-1 glass-saturation-150 glass-brightness-35 glass-surface";
@@ -60,6 +61,7 @@ function ProfileIdentity({
   avatarSrc,
   avatarProgress,
   onAvatarTap,
+  avatarMotion,
 }: {
   name: string;
   username: string;
@@ -68,18 +70,31 @@ function ProfileIdentity({
   /** When set, shows CollectionAvatarRing (same as carousel dock plate). */
   avatarProgress?: number;
   onAvatarTap?: () => void;
+  /** Shared handoff with the carousel dock ProgressAvatar. */
+  avatarMotion?: "exit" | "enter" | "awaiting" | null;
 }) {
   const withRing = avatarProgress != null;
+  const avatarRef = useRef<HTMLDivElement>(null);
+  const { ringPercent, idleTeased } = useIdleRingTease(
+    avatarProgress ?? 0,
+    avatarRef,
+    withRing && avatarMotion !== "exit" && avatarMotion !== "awaiting",
+  );
   const avatar = (
     <div
+      ref={avatarRef}
       className={[
         "cpv2-profile-identity__avatar",
         withRing ? "has-progress-ring" : "",
+        avatarMotion === "exit" ? "is-exiting" : "",
+        avatarMotion === "enter" ? "is-entering" : "",
+        avatarMotion === "awaiting" ? "is-awaiting" : "",
+        idleTeased ? "is-idle-nudge" : "",
       ]
         .filter(Boolean)
         .join(" ")}
     >
-      {withRing ? <CollectionAvatarRing percent={avatarProgress} /> : null}
+      {withRing ? <CollectionAvatarRing percent={ringPercent} /> : null}
       <img src={avatarSrc} alt="" decoding="async" />
     </div>
   );
@@ -149,7 +164,7 @@ function ProfileSocials({
                 rel="noreferrer"
                 aria-label="Instagram"
               >
-                <Instagram className="size-3.5" strokeWidth={1.8} />
+                <Instagram className="size-5" strokeWidth={1.8} />
               </a>
             </li>
           ) : null}
@@ -162,20 +177,7 @@ function ProfileSocials({
                 rel="noreferrer"
                 aria-label="TikTok"
               >
-                <TikTokIcon className="size-3.5" />
-              </a>
-            </li>
-          ) : null}
-          {xUrl ? (
-            <li>
-              <a
-                className="cpv2-profile-card-social"
-                href={socialHref(xUrl)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="X"
-              >
-                <XIcon className="size-3.5" />
+                <TikTokIcon className="size-5" />
               </a>
             </li>
           ) : null}
@@ -189,6 +191,19 @@ function ProfileSocials({
                 aria-label="OnlyFans"
               >
                 OF
+              </a>
+            </li>
+          ) : null}
+          {xUrl ? (
+            <li>
+              <a
+                className="cpv2-profile-card-social"
+                href={socialHref(xUrl)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="X"
+              >
+                <XIcon className="size-5" />
               </a>
             </li>
           ) : null}
@@ -223,6 +238,8 @@ type CreatorHeaderProps = {
   progressPlayId?: number;
   /** Collection progress 0–100 for the profile avatar ring. */
   avatarProgress?: number;
+  /** Shared handoff with the carousel dock ProgressAvatar. */
+  avatarMotion?: "exit" | "enter" | "awaiting" | null;
 };
 
 export function CreatorHeader({
@@ -244,6 +261,7 @@ export function CreatorHeader({
   children,
   progressPlayId = 0,
   avatarProgress,
+  avatarMotion = null,
 }: CreatorHeaderProps) {
   const location = locationLabel?.trim() || "";
   const avatarSrc = avatarUrl || "/img/placeholder.webp";
@@ -274,14 +292,6 @@ export function CreatorHeader({
 
   return (
     <div className="cpv2-profile-shell" data-variant="profile">
-      <ProfileIdentity
-        name={name}
-        username={username}
-        location={location}
-        avatarSrc={avatarSrc}
-        avatarProgress={avatarProgress}
-      />
-
       <div className="cpv2-profile-panel">
         <div className="cpv2-profile-panel-inner">
           <header
@@ -294,57 +304,59 @@ export function CreatorHeader({
           >
             <ProfileCardBackground coverUrl={coverUrl} />
 
-            <div className="cpv2-profile-card-toolbar">
-              <div className="cpv2-profile-card-actions">
-                {onToggleFollow ? (
-                  <button
-                    type="button"
-                    className={[
-                      "cpv2-profile-card-follow",
-                      following ? "is-following" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    aria-pressed={following}
-                    onClick={onToggleFollow}
-                  >
-                    {following ? "Following" : "Follow"}
-                  </button>
-                ) : null}
-              </div>
-
-              <button
-                type="button"
-                aria-label="Back to themes"
-                onClick={onBack}
-                className={`cpv2-profile-card-back ${GLASS_PILL}`}
-              >
-                <ChevronRight className="size-5" strokeWidth={2.2} />
-              </button>
-            </div>
-
-            <div className="cpv2-profile-card-body">
-              <div className="cpv2-profile-card-row">
-                <div
-                  className="cpv2-profile-identity-spacer"
-                  aria-hidden="true"
-                />
-                <ProfileSocials
-                  socialsPending={socialsPending}
-                  instagramUrl={instagramUrl}
-                  tiktokUrl={tiktokUrl}
-                  xUrl={xUrl}
-                  onlyfansUrl={onlyfansUrl}
-                />
-              </div>
-            </div>
-
             {children ? (
               <div key={progressPlayId} className="cpv2-profile-card-progress">
                 {children}
               </div>
             ) : null}
           </header>
+        </div>
+      </div>
+
+      {/* Absolute over the panel — stays put while seasons scroll underneath. */}
+      <div className="cpv2-profile-dock">
+        <div className="cpv2-profile-dock-actions">
+          {onToggleFollow ? (
+            <button
+              type="button"
+              className={[
+                "cpv2-profile-card-follow",
+                "cpv2-profile-dock-follow",
+                following ? "is-following" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-pressed={following}
+              onClick={onToggleFollow}
+            >
+              {following ? "Following" : "Follow"}
+            </button>
+          ) : null}
+          <ProfileSocials
+            socialsPending={socialsPending}
+            instagramUrl={instagramUrl}
+            tiktokUrl={tiktokUrl}
+            xUrl={xUrl}
+            onlyfansUrl={onlyfansUrl}
+          />
+        </div>
+        <div className="cpv2-profile-dock-row">
+          <ProfileIdentity
+            name={name}
+            username={username}
+            location={location}
+            avatarSrc={avatarSrc}
+            avatarProgress={avatarProgress}
+            avatarMotion={avatarMotion}
+          />
+          <button
+            type="button"
+            aria-label="Back to themes"
+            onClick={onBack}
+            className={`cpv2-profile-dock-back ${GLASS_PILL}`}
+          >
+            <ChevronRight className="size-5" strokeWidth={2.2} />
+          </button>
         </div>
       </div>
     </div>

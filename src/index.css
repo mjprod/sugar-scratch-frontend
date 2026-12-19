@@ -315,6 +315,12 @@
   --color-accent-strong: oklch(0.627 0.233 303.9);
   --color-champagne: oklch(0.767 0.139 91.06);
   --color-berry: oklch(0.606 0.219 292.72);
+
+  /* Consolidated legacy hex pinks — kept as hex for pixel-exact fidelity.
+     JS mirror (WebGL aurora can't resolve var()): src/components/cta/auroraPalette.ts */
+  --color-rose-deep: #d4145a;   /* oklch(0.562 0.217 8.97) */
+  --color-rose-dark: #aa004f;   /* oklch(0.475 0.191 4.35) */
+  --color-rose-bright: #ea2e89; /* oklch(0.627 0.230 357.46) */
   --color-social: oklch(0.609 0.182 257.29);
   --color-danger: oklch(0.637 0.208 25.33);
   --color-success: oklch(0.773 0.153 163.22);

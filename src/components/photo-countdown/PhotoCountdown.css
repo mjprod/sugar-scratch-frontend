@@ -1,34 +1,42 @@
-/* Keep display box = CSS `size`; bitmap stays size × devicePixelRatio. */
-.photo-countdown canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-  max-width: none !important;
-  max-height: none !important;
-  left: auto !important;
-  top: auto !important;
-  transform: none !important;
+/* Pop Coins stage — fills the PhotoCountdown / fever slot. */
+.photo-countdown {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.photo-countdown .pop-coins-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: transparent;
   pointer-events: none;
 }
 
-.photo-countdown__digits {
-  display: inline-flex;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000 18%,
-    #000 82%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000 18%,
-    #000 82%,
-    transparent 100%
-  );
+.photo-countdown .pop-coins-canvas,
+.photo-countdown .pop-coins-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+  background: transparent;
 }
 
-.photo-countdown__digits [data-place="2"] > span {
-  align-items: flex-end !important;
+.photo-countdown .pop-coins-canvas {
+  transform: translateZ(0);
+}
+
+.photo-countdown .pop-coins-art {
+  overflow: visible;
+}
+
+.photo-countdown .pop-coins-count {
+  font-variant-numeric: tabular-nums;
 }

@@ -105,17 +105,6 @@ function writeSessionPermission(permission: MotionPermission) {
   }
 }
 
-function readStoredEnabled(): boolean {
-  try {
-    const persisted = localStorage.getItem(ENABLED_KEY)
-    if (persisted === '1') return true
-    if (persisted === '0') return false
-    return sessionStorage.getItem(ENABLED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
 function writeStoredEnabled(enabled: boolean) {
   const value = enabled ? '1' : '0'
   try {
@@ -148,11 +137,8 @@ export function MotionProvider({ children }: { children: ReactNode }) {
     if (!needsOrientationPermission()) return 'granted'
     return readSessionPermission() ?? 'unknown'
   })
-  // User opt-in remembered across visits (all tilt consumers share this).
-  const [enabled, setEnabledState] = useState<boolean>(() => {
-    if (!supported) return false
-    return readStoredEnabled()
-  })
+  // Tilt removed app-wide for battery — never on, even if an old visit saved it.
+  const [enabled, setEnabledState] = useState(false)
   const [tiltConsumers, setTiltConsumers] = useState(0)
 
   const valuesRef = useRef<MotionValues>(DEFAULT_VALUES)
@@ -306,35 +292,10 @@ export function MotionProvider({ children }: { children: ReactNode }) {
         return true
       }
 
-      if (!supported) {
-        enabledRef.current = false
-        setEnabledState(false)
-        writeStoredEnabled(false)
-        return false
-      }
-
-      // Permission already in hand — flip the label in this click, not next frame.
-      if (permissionRef.current === 'granted') {
-        enabledRef.current = true
-        setEnabledState(true)
-        writeStoredEnabled(true)
-        return true
-      }
-
-      const granted = await requestPermission()
-      if (!granted) {
-        enabledRef.current = false
-        setEnabledState(false)
-        writeStoredEnabled(false)
-        return false
-      }
-
-      enabledRef.current = true
-      setEnabledState(true)
-      writeStoredEnabled(true)
-      return true
+      // Tilt is off for the whole app (battery).
+      return false
     },
-    [publish, requestPermission, supported]
+    [publish]
   )
 
   const toggleEnabled = useCallback(async (): Promise<boolean> => {

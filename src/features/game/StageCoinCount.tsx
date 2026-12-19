@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useWallet } from "@/contexts/WalletContext";
 import { formatBalance } from "@/lib/formatBalance";
 import { coinCountMountState } from "./modules/useScratchCoinBadge";
+import { GameCoinBar } from "./modules/GameCoinBar";
 
 /** Static dust mark — still frame (no Lottie runtime / canvas). */
 const COIN_WEBP_SRC = "/images/coin.webp";
@@ -10,6 +11,9 @@ const COUNT_BASE_MS = 720;
 /** How long the +N chip stays up. A timer, not animationend: the chip is portaled
  *  to body, and animationend there is not reliable (HMR, reduced motion). */
 const AWARD_CHIP_MS = 1400;
+/** Rise coins take about this long from the finger to the bar — land the
+ *  bounce, sparks and +N chip with them, not at launch. */
+export const COIN_LAND_DELAY_MS = 350;
 
 function easeOutCubic(t: number) {
   return 1 - Math.pow(1 - t, 3);
@@ -47,13 +51,14 @@ export type StageCoinCountProps = {
   popNonce?: number;
   /** Dust just awarded on this milestone — drives the floating +N chip. */
   awardAmount?: number;
+  /** Fever Mode multiplier on the bar (0 = off). */
+  feverMultiplier?: number;
 };
 
 /**
- * Coin HUD: static coin mark + live total with count-up.
+ * Coin HUD: approved WebGL gold CoinBar + live total with count-up.
  * Default floor = wallet coins; sessionDelta is an optional additive overlay.
  * sessionOnly=true → sessionDelta alone (photo card run).
- * Coin mark CSS-pops when popNonce advances — same DOM img (no remount flash).
  */
 export function StageCoinCount({
   sessionDelta = 0,
@@ -61,6 +66,7 @@ export function StageCoinCount({
   awardFloat = "above",
   popNonce = 0,
   awardAmount = 0,
+  feverMultiplier = 0,
 }: StageCoinCountProps) {
   const { coins } = useWallet();
   const target =
@@ -71,18 +77,24 @@ export function StageCoinCount({
   const [display, setDisplay] = useState(mount.display);
   const displayRef = useRef(mount.display);
   const animRef = useRef<number | null>(null);
-  const coinImgRef = useRef<HTMLImageElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [awardBox, setAwardBox] = useState<{ x: number; y: number } | null>(
     null,
   );
   const prevPopNonceRef = useRef(mount.prevPopNonce);
   const [flashAward, setFlashAward] = useState(0);
-  const [valuePopping, setValuePopping] = useState(false);
+  /** popNonce once the coins have reached the bar. */
+  const [landedNonce, setLandedNonce] = useState(mount.prevPopNonce);
+  const landTimersRef = useRef(new Set<number>());
 
-  // Chip is portaled to body: the badge shell animates transform for 980ms,
-  // which cancels a child's float for longer than the chip lasts. Track the
-  // pill's own rect — the shell's layout box ignores its centering transform.
+  useEffect(() => {
+    const timers = landTimersRef.current;
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+      timers.clear();
+    };
+  }, []);
+
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || flashAward <= 0) return;
@@ -102,39 +114,45 @@ export function StageCoinCount({
     };
   }, [flashAward, awardFloat]);
 
-  // Restart scale-pop on the same img node (avoids key-remount blank frame).
   useEffect(() => {
     const prev = prevPopNonceRef.current;
     prevPopNonceRef.current = popNonce;
     if (popNonce === prev || popNonce <= 0) return;
-
-    if (awardAmount > 0) {
-      setFlashAward(awardAmount);
-      setValuePopping(true);
-    }
-
-    if (prefersReducedMotion()) return;
-
-    const img = coinImgRef.current;
-    if (!img) return;
-
-    img.classList.remove("is-popping");
-    // Force reflow so the next add restarts the CSS animation.
-    void img.offsetWidth;
-    img.classList.add("is-popping");
+    // Not cancelled on the next bump: stacked AutoScratch awards each land.
+    const id = window.setTimeout(
+      () => {
+        landTimersRef.current.delete(id);
+        setLandedNonce(popNonce);
+        if (awardAmount > 0) setFlashAward(awardAmount);
+      },
+      prefersReducedMotion() ? 0 : COIN_LAND_DELAY_MS,
+    );
+    landTimersRef.current.add(id);
   }, [popNonce, awardAmount]);
 
   useEffect(() => {
     if (flashAward <= 0) return;
     const timer = window.setTimeout(() => setFlashAward(0), AWARD_CHIP_MS);
     return () => window.clearTimeout(timer);
-  }, [flashAward, popNonce]);
+  }, [flashAward, landedNonce]);
 
-  useEffect(() => {
-    if (!valuePopping || !prefersReducedMotion()) return;
-    const timer = window.setTimeout(() => setValuePopping(false), AWARD_CHIP_MS);
-    return () => window.clearTimeout(timer);
-  }, [valuePopping]);
+  // Restart CSS bounce each award (class toggle alone won't retrigger).
+  useLayoutEffect(() => {
+    if (flashAward <= 0) return;
+    const bar = rootRef.current?.querySelector(".game-coin-bar");
+    if (!(bar instanceof HTMLElement)) return;
+    bar.classList.remove("is-awarding");
+    void bar.offsetWidth;
+    bar.classList.add("is-awarding");
+    const clear = window.setTimeout(
+      () => bar.classList.remove("is-awarding"),
+      560,
+    );
+    return () => {
+      window.clearTimeout(clear);
+      bar.classList.remove("is-awarding");
+    };
+  }, [flashAward, landedNonce]);
 
   useEffect(() => {
     const from = displayRef.current;
@@ -181,12 +199,10 @@ export function StageCoinCount({
     };
   }, [target]);
 
-  const label = formatBalance(display);
-
   const awardChip =
     flashAward > 0 ? (
       <span
-        key={`${popNonce}-${flashAward}`}
+        key={`${landedNonce}-${flashAward}`}
         className={[
           "stage-game__coin-count-award",
           awardFloat === "below" ? "is-below" : "",
@@ -217,47 +233,18 @@ export function StageCoinCount({
     ) : null;
 
   return (
-    <div ref={rootRef} className="stage-game__coin-count">
+    <div ref={rootRef} className="stage-game__coin-bar-host">
       <span className="visually-hidden" aria-live="polite">
         {formatBalance(target)} coins
+        {feverMultiplier > 1 ? `, fever ×${feverMultiplier}` : ""}
         {flashAward > 0 ? `, plus ${flashAward}` : ""}
       </span>
-      <span className="stage-game__coin-count-icon" aria-hidden="true">
-        <img
-          ref={coinImgRef}
-          className="stage-game__coin-count-img"
-          src={COIN_WEBP_SRC}
-          alt=""
-          width={22}
-          height={22}
-          draggable={false}
-          decoding="async"
-          onAnimationEnd={(e) => {
-            if (e.target !== coinImgRef.current) return;
-            coinImgRef.current?.classList.remove("is-popping");
-          }}
-        />
-      </span>
-      <div className="stage-game__coin-count-copy">
-        <p
-          className={[
-            "stage-game__coin-count-value",
-            "tabular-nums",
-            valuePopping ? "is-popping" : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          data-text={label}
-          onAnimationEnd={(e) => {
-            if (e.target !== e.currentTarget) return;
-            if (!e.animationName.includes("coin-count-value-pop")) return;
-            setValuePopping(false);
-          }}
-        >
-          {label}
-        </p>
-        <p className="stage-game__coin-count-label">Coins</p>
-      </div>
+      <GameCoinBar
+        balance={display}
+        active
+        awardPulse={landedNonce}
+        feverMultiplier={feverMultiplier}
+      />
       {awardChip ? createPortal(awardChip, document.body) : null}
     </div>
   );

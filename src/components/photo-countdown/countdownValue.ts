@@ -1,33 +1,36 @@
-import { cubicBezier } from "motion/react";
+import {
+  POP_COINS_DURATION_S,
+  POP_COINS_FROM,
+  POP_COINS_TO,
+  popCoinsDigits,
+  popCoinsProgressFraction,
+  popCoinsReelValue,
+} from "./popCoins";
 
-/** CountUp `easing="easeOut"` — cubicBezier(0.33, 1, 0.68, 1). */
-const COUNTDOWN_EASE_OUT = cubicBezier(0.33, 1, 0.68, 1);
-
-/** PhotoCountdown defaults the collect HUD uses when from/to are omitted. */
-export const PHOTO_COUNTDOWN_FROM = 999;
-export const PHOTO_COUNTDOWN_TO = 100;
+/** PopCoins defaults the collect HUD uses when from/to are omitted. */
+export const PHOTO_COUNTDOWN_FROM = POP_COINS_FROM;
+export const PHOTO_COUNTDOWN_TO = POP_COINS_TO;
+export const PHOTO_COUNTDOWN_DURATION_S = POP_COINS_DURATION_S;
 
 /**
- * Value the rolling countdown digits track at `elapsedSec` into `durationSec`.
- * Same curve as CountUp easeOut: from + (to − from) × ease(t).
+ * Continuous reel value at `elapsedSec` (linear 999→100, matches PopCoins).
+ * `from`/`to` kept for call-site compat; PopCoins art is fixed 999→100.
  */
 export function countdownValue(
   elapsedSec: number,
-  durationSec: number,
-  from = PHOTO_COUNTDOWN_FROM,
-  to = PHOTO_COUNTDOWN_TO,
+  durationSec: number = POP_COINS_DURATION_S,
+  _from = PHOTO_COUNTDOWN_FROM,
+  _to = PHOTO_COUNTDOWN_TO,
 ): number {
-  const t =
-    durationSec > 0 ? Math.min(1, Math.max(0, elapsedSec / durationSec)) : 1;
-  return from + (to - from) * COUNTDOWN_EASE_OUT(t);
+  return popCoinsReelValue(popCoinsProgressFraction(elapsedSec, durationSec));
 }
 
-/** Whole-number countdown value for scoring (may not exactly match CountUp roll-mode digits). */
+/** Whole-number countdown value for scoring (PopCoins ceil display). */
 export function countdownDigits(
   elapsedSec: number,
-  durationSec: number,
-  from = PHOTO_COUNTDOWN_FROM,
-  to = PHOTO_COUNTDOWN_TO,
+  durationSec: number = POP_COINS_DURATION_S,
+  _from = PHOTO_COUNTDOWN_FROM,
+  _to = PHOTO_COUNTDOWN_TO,
 ): number {
-  return Math.round(countdownValue(elapsedSec, durationSec, from, to));
+  return popCoinsDigits(popCoinsProgressFraction(elapsedSec, durationSec));
 }

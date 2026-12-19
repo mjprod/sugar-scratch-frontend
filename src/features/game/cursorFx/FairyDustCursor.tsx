@@ -6,6 +6,7 @@ import {
   CURSOR_FX_BURST_SIZE_MUL,
   CURSOR_FX_EMIT_MODE,
   cursorFxBurstVelocity,
+  cursorFxRiseSteer,
   cursorFxSpawnVelocity,
   type CursorFxEmitMode,
 } from "../modules/cursorFxCelebrate";
@@ -36,8 +37,9 @@ interface FairyDustCursorProps {
     max: number;
   };
   /**
-   * `fall` = coins drop like symbols-foil flakes (product default).
-   * `fountain` = legacy upward fireworks burst.
+   * `rise` = float toward the top coin dock (product default).
+   * `fall` = drop like foil flakes.
+   * `fountain` = legacy left/right spray.
    */
   emitMode?: CursorFxEmitMode;
   /** When false, pointer-move spawning is disabled; bursts can still emit particles. */
@@ -58,6 +60,8 @@ interface FairyDustCursorProps {
    * identity freely without restarting the loop.
    */
   spawnGate?: () => boolean;
+  /** Rise mode: physics steps per frame, so 2 = coins reach the bar 2× faster. */
+  riseSpeedMul?: number;
 }
 
 interface Particle {
@@ -223,6 +227,7 @@ function FairyDustCursorImpl({
   burstSizeMul = CURSOR_FX_BURST_SIZE_MUL,
   spawnMinDistance = DEFAULT_SPAWN_MIN_DISTANCE,
   spawnGate,
+  riseSpeedMul = 1,
 }: FairyDustCursorProps) {
   const spawnGateRef = useRef(spawnGate);
   spawnGateRef.current = spawnGate;
@@ -257,6 +262,7 @@ function FairyDustCursorImpl({
     maxDevicePixelRatio,
     spawnMinDistance,
     burstSizeMul,
+    riseSpeedMul,
   });
   configRef.current = {
     colors,
@@ -270,6 +276,7 @@ function FairyDustCursorImpl({
     maxDevicePixelRatio,
     spawnMinDistance,
     burstSizeMul,
+    riseSpeedMul,
   };
 
   const resolvedTypes = useMemo(
@@ -369,6 +376,19 @@ function FairyDustCursorImpl({
     context.setTransform(overlayDpr, 0, 0, overlayDpr, 0, 0);
 
     const particles = particlesRef.current;
+    // Rise target: top coin bar centre in overlay coords (top-centre fallback).
+    const riseTarget = { x: width * 0.5, y: 0 };
+    const measureRiseTarget = () => {
+      const badge = (targetElement.closest(".stage") ?? document).querySelector(
+        ".stage-game__top-coin-badge",
+      );
+      if (!badge) return;
+      const b = badge.getBoundingClientRect();
+      const host = element ? targetElement.getBoundingClientRect() : { left: 0, top: 0 };
+      riseTarget.x = b.left + b.width / 2 - host.left;
+      riseTarget.y = b.top + b.height / 2 - host.top;
+    };
+    measureRiseTarget();
     let animationFrameId = 0;
     let running = false;
     let timeMs = 0;
@@ -401,8 +421,13 @@ function FairyDustCursorImpl({
       timeMs += dt;
       clearDirty();
 
-      const { particleSize: size, gravity: g, burstSizeMul: burstMul } =
-        configRef.current;
+      const {
+        particleSize: size,
+        gravity: g,
+        burstSizeMul: burstMul,
+        riseSpeedMul: riseMul,
+      } = configRef.current;
+      const steps = g < 0 ? Math.max(1, Math.round(riseMul)) : 1;
       // A coin can drift this far past the overlay before it is culled, so a
       // fast burst doesn't pop out the instant it crosses the edge.
       const cullPad = size * Math.max(1, burstMul) * 1.4 + 8;
@@ -415,9 +440,23 @@ function FairyDustCursorImpl({
 
       for (let i = 0; i < particles.length; i += 1) {
         const particle = particles[i];
-        particle.x += particle.vx;
-        particle.y += particle.vy;
-        particle.vy += g;
+        let arrived = false;
+        for (let s = 0; s < steps; s += 1) {
+          particle.x += particle.vx;
+          particle.y += particle.vy;
+          if (g < 0) {
+            const v = cursorFxRiseSteer(particle, riseTarget, -g);
+            if (!v) {
+              arrived = true;
+              break;
+            }
+            particle.vx = v.vx;
+            particle.vy = v.vy;
+          } else {
+            particle.vy += g;
+          }
+        }
+        if (arrived) continue;
 
         if (
           particle.x < -cullPad ||
@@ -527,6 +566,7 @@ function FairyDustCursorImpl({
       } = configRef.current;
       const want = countOverride ?? count;
       const spawnCount = Math.min(want, MAX_PARTICLES - particles.length);
+      if (spawnCount > 0 && particles.length === 0) measureRiseTarget();
 
       for (let i = 0; i < spawnCount; i += 1) {
         const type = types[Math.floor(Math.random() * types.length)];

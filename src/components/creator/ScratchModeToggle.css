@@ -24,6 +24,9 @@
     0 8px 24px oklch(0 0 0 / 0.28);
   pointer-events: auto;
   isolation: isolate;
+  /* Don't let hold+drag here rubber-band the iOS page. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
 }
 
 /* Creator carousel: match .cpv2-profile-bar width (full shell). */
@@ -84,7 +87,7 @@
   opacity: 0.85;
 }
 
-/* Inner plate — light fill only; frost lives on the outer shell. */
+/* Inner plate — light fill; mesh lives on the active option only. */
 .scratch-mode-toggle__inner {
   position: relative;
   z-index: 1;
@@ -136,6 +139,25 @@
   padding-right: 0.55rem;
 }
 
+/* Mesh clipped to the active left/right option, behind the logo. */
+.scratch-mode-toggle__mesh {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.scratch-mode-toggle__opt.is-turbo .scratch-mode-toggle__mesh {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 50%);
+  mask-image: linear-gradient(90deg, transparent, black 50%);
+}
+
+.scratch-mode-toggle__opt.is-video .scratch-mode-toggle__mesh {
+  -webkit-mask-image: linear-gradient(270deg, transparent, black 50%);
+  mask-image: linear-gradient(270deg, transparent, black 50%);
+}
+
 .scratch-mode-toggle__logo {
   position: relative;
   z-index: 1;
@@ -160,75 +182,33 @@
   transform: scale(1.15);
 }
 
+/* Active side grows under the switch so the mesh container reads toward center.
+   Logo stays on its original side and keeps the pre-widen size. */
+.scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__opt.is-video.is-active {
+  width: calc(100% + 3.35rem + 0.35rem);
+  margin-right: calc(-3.35rem - 0.35rem);
+  justify-content: flex-start;
+  padding-left: 0.55rem;
+}
+
+.scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__opt.is-turbo.is-active {
+  width: calc(100% + 3.35rem + 0.35rem);
+  margin-left: calc(-3.35rem - 0.35rem);
+  justify-content: flex-end;
+  padding-right: 0.55rem;
+}
+
+.scratch-mode-toggle__opt.is-active .scratch-mode-toggle__logo {
+  max-width: 7rem;
+}
+
 .scratch-mode-toggle__opt.is-active .scratch-mode-toggle__logo {
   filter: drop-shadow(0 0 6px oklch(1 0 0 / 0.28));
 }
 
-/* Mesh ball under the label — always painted so enter/exit can ease. */
-.scratch-mode-toggle__opt::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -88%;
-  z-index: 0;
-  width: 68%;
-  height: 118%;
-  border-radius: 50%;
-  /* VideoScratch */
-  background: #f0007387;
-  filter: blur(8px);
-  pointer-events: none;
-  opacity: 0;
-  transform: translateX(-50%) scale(0.55);
-  box-shadow: inset -12px 4px 10px #ff9900;
-  /* Exit: soft fade only; enter uses refraction keyframes below. */
-  transition: opacity 280ms ease;
-}
-
-.scratch-mode-toggle__opt.is-turbo::after {
-  left: 48%;
-  background: #007c98;
-  box-shadow: inset -7px 2px 10px #ff0082;
-}
-
-/* Grow + directional slide — delayed after the marble settles. */
-.scratch-mode-toggle__opt.is-active::after {
-  opacity: 0.95;
-  transform: translateX(-50%) scale(1);
-  animation: smt-mesh-in-video 520ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
-}
-
-.scratch-mode-toggle__opt.is-turbo.is-active::after {
-  animation-name: smt-mesh-in-turbo;
-}
-
-/* VideoScratch: enter from the right, settle leftward. */
-@keyframes smt-mesh-in-video {
-  0% {
-    opacity: 0;
-    transform: translateX(calc(-50% + 22%)) scale(0.2);
-  }
-  100% {
-    opacity: 0.95;
-    transform: translateX(-50%) scale(1);
-  }
-}
-
-/* TurboScratch: enter from the left, settle rightward. */
-@keyframes smt-mesh-in-turbo {
-  0% {
-    opacity: 0;
-    transform: translateX(calc(-50% - 22%)) scale(0.2);
-  }
-  100% {
-    opacity: 0.95;
-    transform: translateX(-50%) scale(1);
-  }
-}
-
 .scratch-mode-toggle__track {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   width: 3.35rem;
@@ -245,12 +225,20 @@
     inset 0 1px 3px oklch(0 0 0 / 0.65),
     inset 0 0 0 1px oklch(1 0 0 / 0.22);
   cursor: grab;
-  /* Horizontal drag; keep vertical page scroll. */
-  touch-action: pan-y;
+  /* Pointer drag owns the gesture — no vertical page scroll/bounce. */
+  touch-action: none;
   appearance: none;
   -webkit-appearance: none;
   -webkit-user-select: none;
   user-select: none;
+  overflow: visible;
+}
+
+/* Larger touch target without growing the painted track. */
+.scratch-mode-toggle__track::before {
+  content: "";
+  position: absolute;
+  inset: -0.7rem -0.85rem;
 }
 
 .scratch-mode-toggle__track.is-dragging {
@@ -281,11 +269,14 @@
   border-radius: 999px;
   box-sizing: border-box;
   pointer-events: none;
-  transform: translateZ(0);
+  /* Visual 2×; layout size stays so drag travel is unchanged. */
+  transform: translateZ(0) scale(2);
+  transform-origin: center;
 }
 
 .scratch-mode-toggle__marble-face.mcp-photo-play-cta-css {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -293,6 +284,122 @@
   border-radius: 999px;
   pointer-events: none;
   cursor: inherit;
+}
+
+.scratch-mode-toggle__chevron-clip {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  /* Wider than the icon so the entrance trail can show before the clip cuts it. */
+  width: 1.2rem;
+  height: 0.72rem;
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+
+/* Video is the left option. Mirror the clip so the chevron points and travels toward it. */
+.scratch-mode-toggle[data-mode="video"] .scratch-mode-toggle__chevron-clip {
+  transform: scaleX(-1);
+}
+
+.scratch-mode-toggle__chevron {
+  grid-area: 1 / 1;
+  width: 0.72rem;
+  height: 0.72rem;
+  color: #fff;
+}
+
+.scratch-mode-toggle__chevron--trail {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Trails stay smaller than the leading chevron. The farther copy is smaller still. */
+.scratch-mode-toggle__chevron--trail:nth-child(1) {
+  --trail-opacity: 0.62;
+  width: 0.56rem;
+  height: 0.56rem;
+}
+
+.scratch-mode-toggle__chevron--trail:nth-child(2) {
+  --trail-opacity: 0.34;
+  width: 0.42rem;
+  height: 0.42rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scratch-mode-toggle__chevron {
+    animation: scratch-mode-chevron-pass 2.85s ease-in-out infinite;
+  }
+
+  .scratch-mode-toggle__chevron--trail {
+    animation:
+      scratch-mode-chevron-pass 2.85s ease-in-out infinite,
+      scratch-mode-chevron-trail 2.85s ease-in-out infinite;
+  }
+
+  @supports (animation-delay: calc(sibling-index() * 0.1s)) {
+    .scratch-mode-toggle__chevron--trail {
+      animation-delay: calc(sibling-index() * 70ms);
+    }
+  }
+
+  /* Fixed pair: keep nth-child delays where sibling-index() is missing. */
+  @supports not (animation-delay: calc(sibling-index() * 0.1s)) {
+    .scratch-mode-toggle__chevron--trail:nth-child(1) {
+      animation-delay: 70ms;
+    }
+
+    .scratch-mode-toggle__chevron--trail:nth-child(2) {
+      animation-delay: 140ms;
+    }
+  }
+}
+
+/* Trail shows on the way in and again on the way out. Hold stays a single chevron. */
+@keyframes scratch-mode-chevron-trail {
+  0%,
+  10% {
+    opacity: var(--trail-opacity, 0.3);
+  }
+  18%,
+  76% {
+    opacity: 0;
+  }
+  82%,
+  94% {
+    opacity: var(--trail-opacity, 0.3);
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Toward the active side: in from the inactive side, scale up, hold 2s, pull back, shrink out. */
+@keyframes scratch-mode-chevron-pass {
+  0% {
+    transform: translateX(-120%) scale(0.35);
+  }
+  10% {
+    transform: translateX(0) scale(1);
+  }
+  80% {
+    transform: translateX(0) scale(1);
+    animation-timing-function: ease-in-out;
+  }
+  86% {
+    transform: translateX(-28%) scale(1);
+    animation-timing-function: ease-in;
+  }
+  96.5% {
+    transform: translateX(120%) scale(0.35);
+    animation-timing-function: step-end;
+  }
+  100% {
+    transform: translateX(-120%) scale(0.35);
+  }
 }
 
 .scratch-mode-toggle[data-mode="turbo"] .scratch-mode-toggle__marble {
@@ -305,8 +412,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .scratch-mode-toggle__marble,
-  .scratch-mode-toggle__opt,
-  .scratch-mode-toggle__opt::after {
+  .scratch-mode-toggle__opt {
     transition: none;
     animation: none;
   }
@@ -315,9 +421,17 @@
 /* Mode toggle sits in-flow where the compact header was. */
 .cpv2-shell--scratch-mode {
   position: relative;
-  /* Fill .cpv2-page so the absolute bleed carousel can height:100%. */
+  /* Fill the pane — bleed carousel height:100% of this box (not 100dvh). */
   flex: 1 1 auto;
-  min-height: 100%;
+  min-height: 0;
+  height: 100%;
+  /*
+   * Visible so the 100vw stage can reach the viewport edges past the inset
+   * shell. Vertical lock stays on .cpv2-pane--carousel (overflow:hidden).
+   */
+  overflow: visible;
+  overscroll-behavior: none;
+  touch-action: pan-x;
 }
 
 /* Fade VideoInfluencer ↔ InfluencerCarsousel02 on scratch-mode toggle. */
@@ -325,6 +439,11 @@
   position: absolute;
   inset: 0;
   z-index: 0;
+  /* Same as shell — don't clip the 100vw scene bleed. */
+  overflow: visible;
+  overscroll-behavior: none;
+  /* Horizontal theme swipe only — no vertical page pan under the coverflow. */
+  touch-action: pan-x;
   opacity: 0;
   transition: opacity 200ms ease;
   pointer-events: none;

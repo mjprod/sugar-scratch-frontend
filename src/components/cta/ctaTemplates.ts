@@ -4,6 +4,7 @@
  */
 
 import type { CtaButtonProps, CtaShape } from "./CtaButton";
+import { ROSE_BRIGHT } from "./auroraPalette";
 
 export type CtaTemplateId =
   | "squircleCTA"
@@ -85,7 +86,7 @@ export const SQUIRCLE_CTA: CtaTemplate = {
     /* Soft magenta frost base; orbit cone paints mesh hues on top. */
     strokeColor: "rgba(170, 8, 95, 0.42)",
     auroraA: "#aa3c6b",
-    auroraB: "#ea2e89",
+    auroraB: ROSE_BRIGHT,
     auroraMid: "#42001b",
     auroraC: "#933e4c",
     auroraSpeed: 1.2,

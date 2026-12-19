@@ -66,3 +66,9 @@
   max-width: none;
   box-sizing: border-box;
 }
+
+/* packs-entry.css sets `* { box-sizing: border-box }` outside Tailwind layers,
+   which beats `box-content` and clips the action label. */
+[data-glass-host] .box-content {
+  box-sizing: content-box;
+}
