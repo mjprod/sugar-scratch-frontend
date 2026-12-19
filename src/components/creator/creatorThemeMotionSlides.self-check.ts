@@ -7,6 +7,7 @@ import {
   PROFILE_THEME_STICKER_STEM,
   buildProfileThemeMotionSlides,
   profileDeckThemesFromCatalog,
+  sceneMediaForGirl,
   themeMoviesFromCatalog,
   themeStickersFromCatalog,
 } from "./creatorThemeMotionSlides.ts";
@@ -135,6 +136,23 @@ assert(
 assert(
   movies.fire === "/themes/firegirl/movie-sticker.mp4?v=1",
   "firegirl movie_sticker keyed as fire",
+);
+const girlMovies = sceneMediaForGirl(movies, {
+  police: "/models/juliana/themes/police/movie-sticker.mp4",
+  firegirl: "/models/juliana/themes/firegirl/movie-sticker.mp4",
+});
+assert(
+  girlMovies.police === "/models/juliana/themes/police/movie-sticker.mp4",
+  "girl movie replaces the shared theme clip",
+);
+assert(
+  girlMovies.fire === "/models/juliana/themes/firegirl/movie-sticker.mp4",
+  "girl firegirl movie keyed as fire",
+);
+assert(
+  sceneMediaForGirl(movies, {}).nurse === undefined &&
+    sceneMediaForGirl(movies, {}).police === movies.police,
+  "theme movie remains when the girl has none",
 );
 const turboSlides = buildProfileThemeMotionSlides(juliDeck, stickers);
 assert(

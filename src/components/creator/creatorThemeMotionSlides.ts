@@ -104,6 +104,31 @@ export function themeMoviePostersFromCatalog(
   return themeMediaFromCatalog(themes, "movie_sticker_poster");
 }
 
+/** theme_id → URL, keyed by canonicalThemeKey. Later keys do not replace earlier ones. */
+export function themeKeyedMedia(
+  byThemeId: Record<string, string> | null | undefined,
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  if (!byThemeId) return map;
+  for (const [themeId, url] of Object.entries(byThemeId)) {
+    const trimmed = url?.trim() || "";
+    if (!trimmed) continue;
+    const key = canonicalThemeKey(themeId);
+    if (key && !map[key]) map[key] = trimmed;
+  }
+  return map;
+}
+
+/**
+ * Theme clip fills gaps. A girl's own movie for that theme replaces it.
+ */
+export function sceneMediaForGirl(
+  themeMedia: Record<string, string>,
+  girlMedia: Record<string, string> | null | undefined,
+): Record<string, string> {
+  return { ...themeMedia, ...themeKeyedMedia(girlMedia) };
+}
+
 /** @deprecated use themeStickersFromCatalog */
 export const themePostersFromCatalog = themeStickersFromCatalog;
 

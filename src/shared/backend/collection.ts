@@ -76,6 +76,10 @@ export type BackendModel = {
   profileDress2xUrl?: string | null
   /** theme_id → public URL for model×theme collection avatar. */
   theme_avatars?: Record<string, string> | null
+  /** theme_id → this girl's movie sticker mp4. */
+  theme_movie_stickers?: Record<string, string> | null
+  /** theme_id → still from that girl's movie sticker. */
+  theme_movie_sticker_posters?: Record<string, string> | null
   /** Freeform labels for dashboard filtering. */
   tags?: string[]
   /** published: for sale. unpublished: hidden. deprecated: buyers keep owned cards. */
@@ -523,6 +527,8 @@ function toCatalogModel(model: ServiceBackendModel): BackendModel | null {
     profileDressUrl: model.profileDressUrl ?? null,
     profileDress2xUrl: model.profileDress2xUrl ?? null,
     theme_avatars: model.theme_avatars,
+    theme_movie_stickers: model.theme_movie_stickers,
+    theme_movie_sticker_posters: model.theme_movie_sticker_posters,
     tags: model.tags,
     status: model.status ?? null,
   }
