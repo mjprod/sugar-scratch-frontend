@@ -4,7 +4,7 @@
  * opens Pack Pocket so they can finish the purchase.
  */
 
-import { addPackToCart, type CartAddInput } from "./cart";
+import { addPackToCart, countPackCopiesInCart, type CartAddInput } from "./cart";
 
 const KEY = "sugar.v8.packPurchaseHold";
 
@@ -75,7 +75,9 @@ export function holdPackForDiamondTopUp(
   quantity = 1,
 ): PackPurchaseHold {
   const count = Math.max(1, Math.floor(quantity));
-  for (let i = 0; i < count; i += 1) addPackToCart(pack);
+  const alreadyInCart = countPackCopiesInCart(pack.packId, pack.characterId);
+  const toAdd = Math.max(0, count - alreadyInCart);
+  for (let i = 0; i < toAdd; i += 1) addPackToCart(pack);
   const hold: PackPurchaseHold = {
     returnPath: currentPath(),
     quantity: count,
