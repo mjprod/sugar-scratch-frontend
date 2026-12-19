@@ -13,6 +13,7 @@ import { CreatorProgressPanel } from "@/components/creator/CreatorProgressPanel"
 import {
   buildProfileThemeMotionSlides,
   profileDeckThemesFromCatalog,
+  sceneMediaForGirl,
   themeMoviePostersFromCatalog,
   themeMoviesFromCatalog,
   themeStickersFromCatalog,
@@ -568,6 +569,23 @@ function CreatorScreenInner({
     () => themeMotionSlides.map((slide) => slide.item),
     [themeMotionSlides],
   );
+  const girlSceneMedia = useMemo(
+    () =>
+      sceneMediaForGirl(
+        themeMovies,
+        themeMoviePosters,
+        model?.theme_movie_stickers,
+        model?.theme_movie_sticker_posters,
+      ),
+    [
+      themeMovies,
+      themeMoviePosters,
+      model?.theme_movie_stickers,
+      model?.theme_movie_sticker_posters,
+    ],
+  );
+  const girlSceneVideos = girlSceneMedia.videos;
+  const girlScenePosters = girlSceneMedia.posters;
   const themeIdByCardId = useMemo(() => {
     const map = new Map<string, string>();
     for (const slide of themeMotionSlides) {
@@ -946,8 +964,8 @@ function CreatorScreenInner({
                     selectedSeasonId={selectedSeasonId}
                     onSeasonSelect={setSelectedSeasonId}
                     initialSelectedId={focusCarouselItemId}
-                    sceneVideoByThemeKey={themeMovies}
-                    scenePosterByThemeKey={themeMoviePosters}
+                    sceneVideoByThemeKey={girlSceneVideos}
+                    scenePosterByThemeKey={girlScenePosters}
                     stageBackdropLabel={creatorName}
                     avatarUrl={avatarUrl || undefined}
                     avatarProgress={avatarProgress}

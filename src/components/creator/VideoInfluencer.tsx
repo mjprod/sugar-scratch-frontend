@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
 import { SeasonsCircleButton } from "@/components/creator/SeasonsCircleButton";
 import { useSeasonsMorph } from "@/components/creator/useSeasonsMorph";
@@ -13,6 +21,13 @@ import {
   type Iteration,
 } from "@/features/packs/types";
 import { canonicalThemeKey } from "@/services/collection";
+import {
+  paintPosterlessVideoFrame,
+  planInfluencerSceneClip,
+  sceneVideoElementSrc,
+  sceneVideoPreloadAttr,
+  shouldPaintPosterlessSceneOnLoad,
+} from "@/components/creator/videoInfluencerSceneSlide";
 import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
 import "./VideoInfluencer.css";
@@ -101,15 +116,14 @@ function sceneVideoForItem(
   return isLabDemoItem(item) ? placeholderVideoForIndex(index) : "";
 }
 
-/** movie_sticker_poster, else photo-sticker / item poster. */
-function scenePosterForItem(
+/** movie_sticker_poster from the scene map only (never the profile photo sticker). */
+function sceneMoviePosterForItem(
   item: Iteration,
   posters?: Record<string, string> | null,
 ): string | undefined {
   const key = themeKeyForItem(item);
   const fromMap = (key && posters?.[key]?.trim()) || "";
-  if (fromMap) return fromMap;
-  return item.posterUrl?.trim() || undefined;
+  return fromMap || undefined;
 }
 
 /** Fractional slide index currently centred in the swiper (follows drags). */
@@ -134,6 +148,16 @@ function pickInitialItem(
     if (hit) return hit;
   }
   return list[0] ?? null;
+}
+
+function subscribeReduceMotion(onStoreChange: () => void) {
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", onStoreChange);
+  return () => mq.removeEventListener("change", onStoreChange);
+}
+
+function readReduceMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 type Props = {
@@ -233,6 +257,11 @@ export function VideoInfluencer({
   activeIndexRef.current = activeIndex;
   const kickRef = useRef<() => void>(() => undefined);
   const snapSceneRef = useRef<(index: number) => void>(() => undefined);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeReduceMotion,
+    readReduceMotion,
+    () => false,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -271,27 +300,41 @@ export function VideoInfluencer({
   useEffect(() => {
     const root = scenesRef.current;
     if (!root) return;
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let cancelled = false;
     const videos = root.querySelectorAll<HTMLVideoElement>(
       "video[data-scene-index]",
     );
     videos.forEach((video) => {
       const index = Number(video.dataset.sceneIndex);
+      const posterless = video.dataset.posterless === "true";
       if (index === activeIndex) {
-        if (!reduceMotion) void video.play().catch(() => undefined);
+        if (prefersReducedMotion) {
+          if (posterless) paintPosterlessVideoFrame(video);
+          else video.pause();
+          return;
+        }
+        void video.play().catch(() => {
+          if (!cancelled && video.paused && posterless) {
+            paintPosterlessVideoFrame(video);
+          }
+        });
         return;
       }
       video.pause();
-      video.classList.remove("is-ready");
-      try {
-        video.currentTime = 0;
-      } catch {
-        /* ignore seek before metadata */
+      if (posterless) paintPosterlessVideoFrame(video);
+      else {
+        video.classList.remove("is-ready");
+        try {
+          video.currentTime = 0;
+        } catch {
+          /* ignore seek before metadata */
+        }
       }
     });
-  }, [activeIndex, items.length, sceneVideoByThemeKey]);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeIndex, items.length, prefersReducedMotion, sceneVideoByThemeKey]);
 
   // Active season is pinned left — only the "others" strip scrolls.
 
@@ -544,49 +587,99 @@ export function VideoInfluencer({
       >
         <div ref={stripRef} className="influencer-carsousel-02__strip">
           {items.map((item, index) => {
-            const poster = scenePosterForItem(item, scenePosterByThemeKey);
             const videoSrc = sceneVideoForItem(
               item,
               index,
               sceneVideoByThemeKey,
             );
-            // Mount <video> only for the focused scene ±1 — far slides stay stills
-            // so a mobile profile doesn't open 8+ metadata fetches.
+            const moviePoster = sceneMoviePosterForItem(
+              item,
+              scenePosterByThemeKey,
+            );
+            // Focused scene ±1 always mount <video>. Far slides use stills when a
+            // movie_sticker_poster exists; video-only scenes keep <video> so we
+            // never substitute the profile photo sticker for scene art.
             const near = Math.abs(index - activeIndex) <= 1;
-            const showVideo = Boolean(videoSrc) && near;
+            const clip = planInfluencerSceneClip({
+              videoSrc,
+              moviePosterUrl: moviePoster,
+              cardPhotoStickerUrl: item.posterUrl,
+              nearFocusedBand: near,
+            });
+            const underlay =
+              clip.mode === "video"
+                ? clip.videoPosterUrl
+                : clip.mode === "still"
+                  ? clip.stillSrc
+                  : undefined;
             return (
               <div key={item.id} className="influencer-carsousel-02__scene">
                 <div className="influencer-carsousel-02__scene-clip">
                   {/* Poster always under the video — covers black while decode/seek. */}
-                  {poster ? (
+                  {underlay ? (
                     <img
-                      src={poster}
+                      src={underlay}
                       alt=""
                       decoding="async"
                       draggable={false}
                     />
                   ) : null}
-                  {showVideo ? (
+                  {clip.mode === "video" ? (
                     <video
                       data-scene-index={index}
-                      src={videoSrc}
-                      poster={poster}
+                      data-posterless={
+                        clip.videoPosterUrl ? undefined : "true"
+                      }
+                      src={sceneVideoElementSrc(
+                        clip.videoSrc,
+                        Boolean(clip.videoPosterUrl),
+                      )}
+                      poster={clip.videoPosterUrl}
                       muted
                       loop
                       playsInline
-                      preload={index === activeIndex ? "auto" : "metadata"}
+                      preload={sceneVideoPreloadAttr(
+                        Boolean(clip.videoPosterUrl),
+                        index === activeIndex,
+                      )}
+                      onLoadedMetadata={(event) => {
+                        if (
+                          clip.videoPosterUrl ||
+                          !shouldPaintPosterlessSceneOnLoad(
+                            index === activeIndex,
+                            prefersReducedMotion,
+                          )
+                        ) {
+                          return;
+                        }
+                        paintPosterlessVideoFrame(event.currentTarget);
+                      }}
                       onLoadStart={(event) => {
                         event.currentTarget.classList.remove("is-ready");
                       }}
                       onLoadedData={(event) => {
-                        // Only the focused clip reveals — neighbors keep the
-                        // webp up so seek-to-0 can't flash black over it.
+                        const video = event.currentTarget;
+                        // Only the focused clip reveals over its poster —
+                        // neighbors keep the webp up so seek-to-0 can't flash
+                        // black. Posterless clips have no underlay, so they
+                        // always reveal their painted frame.
                         if (
-                          Number(event.currentTarget.dataset.sceneIndex) ===
-                          activeIndexRef.current
+                          !clip.videoPosterUrl ||
+                          Number(video.dataset.sceneIndex) ===
+                            activeIndexRef.current
                         ) {
-                          event.currentTarget.classList.add("is-ready");
+                          video.classList.add("is-ready");
                         }
+                        if (
+                          clip.videoPosterUrl ||
+                          !shouldPaintPosterlessSceneOnLoad(
+                            index === activeIndex,
+                            prefersReducedMotion,
+                          )
+                        ) {
+                          return;
+                        }
+                        paintPosterlessVideoFrame(video);
                       }}
                       onPlaying={(event) => {
                         event.currentTarget.classList.add("is-ready");
