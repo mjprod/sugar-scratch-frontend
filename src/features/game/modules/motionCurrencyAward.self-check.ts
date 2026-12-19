@@ -6,6 +6,7 @@ import {
   MOTION_COINS_PER_PRIZE,
   awardMotionCardCurrency,
   coinsForMotionPrize,
+  collectionPlayMatchCredit,
   diamondsForMotionPrize,
   saveGameSession,
   settleHubWalletFromSession,
@@ -57,6 +58,99 @@ assert(
 assert(
   coinsForMotionPrize(2, 0, { packLinked: true }) === 0,
   "pack with zero reward stays zero (no hub fallback)",
+);
+
+assert(
+  collectionPlayMatchCredit({
+    inGameSession: false,
+    freePlay: false,
+    practice: false,
+    prize: 2,
+    kind: "motion",
+  }).coins === 2 * MOTION_COINS_PER_PRIZE &&
+    collectionPlayMatchCredit({
+      inGameSession: false,
+      freePlay: false,
+      practice: false,
+      prize: 2,
+      kind: "motion",
+    }).diamonds === 2,
+  "paid collection motion play credits hub-scale coins + diamonds",
+);
+assert(
+  collectionPlayMatchCredit({
+    inGameSession: false,
+    freePlay: false,
+    practice: false,
+    prize: 3,
+    kind: "photo",
+  }).diamonds === 3 &&
+    collectionPlayMatchCredit({
+      inGameSession: false,
+      freePlay: false,
+      practice: false,
+      prize: 3,
+      kind: "photo",
+    }).coins === 0,
+  "paid collection photo play credits prize diamonds only",
+);
+assert(
+  collectionPlayMatchCredit({
+    inGameSession: true,
+    freePlay: false,
+    practice: false,
+    prize: 2,
+    kind: "motion",
+  }).diamonds === 0,
+  "hub/pack game sessions do not double-credit via collection helper",
+);
+assert(
+  collectionPlayMatchCredit({
+    inGameSession: false,
+    freePlay: true,
+    practice: false,
+    prize: 2,
+    kind: "motion",
+  }).diamonds === 0,
+  "free play does not keep collection-helper credit",
+);
+assert(
+  collectionPlayMatchCredit({
+    inGameSession: false,
+    freePlay: false,
+    practice: true,
+    prize: 2,
+    kind: "photo",
+  }).diamonds === 0,
+  "practice zeroes collection photo credit",
+);
+assert(
+  collectionPlayMatchCredit({
+    inGameSession: false,
+    freePlay: false,
+    practice: false,
+    playlist: true,
+    prize: 2,
+    kind: "motion",
+  }).coins === 0,
+  "playlist launches do not mint collection match prizes",
+);
+assert(
+  collectionPlayMatchCredit({
+    inGameSession: false,
+    freePlay: false,
+    practice: false,
+    prize: 0,
+    kind: "motion",
+  }).coins === 0 &&
+    collectionPlayMatchCredit({
+      inGameSession: false,
+      freePlay: false,
+      practice: false,
+      prize: -1,
+      kind: "photo",
+    }).diamonds === 0,
+  "no-win collection plays credit nothing",
 );
 
 function baseSession(over: Partial<GameSession> = {}): GameSession {
