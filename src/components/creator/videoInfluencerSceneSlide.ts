@@ -42,10 +42,9 @@ export function shouldPaintPosterlessSceneOnLoad(
   return !isFocusedSlide || prefersReducedMotion;
 }
 
-/** Seek a paused posterless clip to a paintable frame; never interrupt playback. */
+/** Pause a posterless clip and seek to a paintable frame (WebKit still). */
 export function paintPosterlessVideoFrame(video: HTMLVideoElement): void {
   if (video.poster?.trim()) return;
-  if (!video.paused && !video.ended) return;
   try {
     video.pause();
     if (video.currentTime < 0.05) {

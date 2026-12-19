@@ -2,6 +2,8 @@
  * Run: npx tsx src/components/creator/videoInfluencerSceneSlide.self-check.ts
  */
 import {
+  paintPosterlessVideoFrame,
+  POSTERLESS_VIDEO_SEEK_S,
   planInfluencerSceneClip,
   sceneVideoElementSrc,
   sceneVideoPreloadAttr,
@@ -86,6 +88,38 @@ assert(
 assert(
   shouldPaintPosterlessSceneOnLoad(false, false),
   "neighbor slide paints posterless still on load",
+);
+
+let pauseCalls = 0;
+let seekTime = 0.5;
+const playingPosterless = {
+  poster: "",
+  paused: false,
+  ended: false,
+  get currentTime() {
+    return seekTime;
+  },
+  set currentTime(value: number) {
+    seekTime = value;
+  },
+  pause() {
+    pauseCalls += 1;
+    playingPosterless.paused = true;
+  },
+} as HTMLVideoElement;
+paintPosterlessVideoFrame(playingPosterless);
+assert(pauseCalls === 1, "paintPosterlessVideoFrame pauses a playing clip");
+assert(
+  seekTime === 0.5,
+  "does not rewind when already past the posterless seek point",
+);
+seekTime = 0;
+pauseCalls = 0;
+playingPosterless.paused = false;
+paintPosterlessVideoFrame(playingPosterless);
+assert(
+  seekTime === POSTERLESS_VIDEO_SEEK_S,
+  "seeks to first frame when near t=0",
 );
 
 console.log("videoInfluencerSceneSlide.self-check: ok");
