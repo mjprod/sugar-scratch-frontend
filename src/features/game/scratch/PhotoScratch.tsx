@@ -47,6 +47,7 @@ import {
 import { PackProgress } from "../modules/PackProgress";
 import {
   beginPhotoPhase,
+  collectionPlayMatchCredit,
   finishPhotoHand,
   isFreePlayUrl,
   isGameModeUrl,
@@ -2956,6 +2957,15 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const shown = Math.max(0, Math.trunc(diamonds));
       addDiamonds(shown);
       freePlayCreditRef.current.diamonds += shown;
+    } else if (!inGame && diamonds > 0) {
+      const credit = collectionPlayMatchCredit({
+        inGameSession: false,
+        freePlay: false,
+        practice: practiceRef.current,
+        prize: diamonds,
+        kind: "photo",
+      });
+      if (credit.diamonds > 0) addDiamonds(credit.diamonds);
     }
 
     setCardFlowState("showing-result");

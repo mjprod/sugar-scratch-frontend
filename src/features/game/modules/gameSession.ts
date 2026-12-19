@@ -206,6 +206,42 @@ function packRewardCoinsForMotionCard(
 }
 
 /**
+ * Match prize for a paid collection / creator launch (`/game?model&card` or
+ * `/photo-scratch?card` without `game=1`).
+ *
+ * Those plays charge via `playCard` but never hydrate a game session, so
+ * `awardMotionCardCurrency` / `recordPhotoCardResult` / hub settle never run.
+ * Pack and hub hands (`game=1`) keep their session award path. Free play is
+ * optimistic juice with a rollback — it must not use this helper.
+ */
+export function collectionPlayMatchCredit(input: {
+  inGameSession: boolean;
+  freePlay: boolean;
+  practice: boolean;
+  playlist?: boolean;
+  prize: number;
+  kind: "motion" | "photo";
+}): { coins: number; diamonds: number } {
+  if (
+    input.inGameSession ||
+    input.freePlay ||
+    input.practice ||
+    input.playlist
+  ) {
+    return { coins: 0, diamonds: 0 };
+  }
+  const prize = Math.max(0, Math.floor(input.prize));
+  if (prize <= 0) return { coins: 0, diamonds: 0 };
+  if (input.kind === "photo") {
+    return { coins: 0, diamonds: prize };
+  }
+  return {
+    coins: coinsForMotionPrize(prize),
+    diamonds: diamondsForMotionPrize(prize),
+  };
+}
+
+/**
  * Bank coin + diamond rewards for this Motion Card and stash pendingMotionResult
  * for /game/win or /game/nowin.
  * Photo cards are no longer awarded from motion wins.

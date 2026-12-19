@@ -93,6 +93,7 @@ import {
 import {
   awardMotionCardCurrency,
   clearPendingMotionResult,
+  collectionPlayMatchCredit,
   finishMotionHand,
   isFreePlayUrl,
   isGameModeUrl,
@@ -5091,6 +5092,18 @@ export function ScratchPrototype({
     }
     // Single-card play — return to parent motion card (or collection fallback).
     if (!playlistMode) {
+      const credit = collectionPlayMatchCredit({
+        inGameSession: false,
+        freePlay: freePlayLaunch,
+        practice: practiceRef.current,
+        prize,
+        kind: "motion",
+      });
+      if (credit.coins > 0) {
+        addCoins(credit.coins);
+        noteCoinsReceived(credit.coins);
+      }
+      if (credit.diamonds > 0) addDiamonds(credit.diamonds);
       if (onFinishRef.current) {
         onFinishRef.current();
         return;
