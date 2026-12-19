@@ -5,6 +5,7 @@ import {
   planInfluencerSceneClip,
   sceneVideoElementSrc,
   sceneVideoPreloadAttr,
+  shouldPaintPosterlessSceneOnLoad,
 } from "./videoInfluencerSceneSlide.ts";
 
 function assert(condition: unknown, message: string) {
@@ -72,6 +73,19 @@ assert(
 assert(
   sceneVideoPreloadAttr(true, false) === "metadata",
   "poster far slide stays metadata",
+);
+
+assert(
+  !shouldPaintPosterlessSceneOnLoad(true, false),
+  "focused playing slide skips load-time posterless paint",
+);
+assert(
+  shouldPaintPosterlessSceneOnLoad(true, true),
+  "focused reduced-motion slide paints on load",
+);
+assert(
+  shouldPaintPosterlessSceneOnLoad(false, false),
+  "neighbor slide paints posterless still on load",
 );
 
 console.log("videoInfluencerSceneSlide.self-check: ok");

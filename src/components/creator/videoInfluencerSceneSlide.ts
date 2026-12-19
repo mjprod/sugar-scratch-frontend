@@ -31,9 +31,21 @@ export function sceneVideoPreloadAttr(
   return isActiveSlide ? "auto" : "metadata";
 }
 
-/** Call while paused when the element has no poster attribute. */
+/**
+ * Whether load handlers should paint a posterless still (focused slide plays
+ * unless reduced-motion — painting there would fight `play()`).
+ */
+export function shouldPaintPosterlessSceneOnLoad(
+  isFocusedSlide: boolean,
+  prefersReducedMotion: boolean,
+): boolean {
+  return !isFocusedSlide || prefersReducedMotion;
+}
+
+/** Seek a paused posterless clip to a paintable frame; never interrupt playback. */
 export function paintPosterlessVideoFrame(video: HTMLVideoElement): void {
   if (video.poster?.trim()) return;
+  if (!video.paused && !video.ended) return;
   try {
     video.pause();
     if (video.currentTime < 0.05) {

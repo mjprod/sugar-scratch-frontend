@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ChevronDown } from "lucide-react";
 import { MobileCoverFlow } from "@/components/home/MobileCoverFlow";
 import { ProgressAvatar } from "@/components/progress-avatar/ProgressAvatar";
@@ -17,6 +24,7 @@ import {
   planInfluencerSceneClip,
   sceneVideoElementSrc,
   sceneVideoPreloadAttr,
+  shouldPaintPosterlessSceneOnLoad,
 } from "@/components/creator/videoInfluencerSceneSlide";
 import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
@@ -129,6 +137,16 @@ function swiperProgress(swiperEl: HTMLElement, wrapper: HTMLElement) {
   return Math.min(Math.max(p, 0), slides.length - 1);
 }
 
+function subscribeReduceMotion(onStoreChange: () => void) {
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", onStoreChange);
+  return () => mq.removeEventListener("change", onStoreChange);
+}
+
+function readReduceMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 type Props = {
   items?: Iteration[];
   /** `/api/theme-sessions` rows for the bottom season selector. */
@@ -193,6 +211,11 @@ export function VideoInfluencer({
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   const kickRef = useRef<() => void>(() => undefined);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeReduceMotion,
+    readReduceMotion,
+    () => false,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -238,9 +261,6 @@ export function VideoInfluencer({
   useEffect(() => {
     const root = scenesRef.current;
     if (!root) return;
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const videos = root.querySelectorAll<HTMLVideoElement>(
       "video[data-scene-index]",
     );
@@ -248,7 +268,7 @@ export function VideoInfluencer({
       const index = Number(video.dataset.sceneIndex);
       const posterless = video.dataset.posterless === "true";
       if (index === activeIndex) {
-        if (reduceMotion) {
+        if (prefersReducedMotion) {
           if (posterless) paintPosterlessVideoFrame(video);
           else video.pause();
           return;
@@ -268,7 +288,7 @@ export function VideoInfluencer({
         }
       }
     });
-  }, [activeIndex, items.length, sceneVideoByThemeKey]);
+  }, [activeIndex, items.length, prefersReducedMotion, sceneVideoByThemeKey]);
 
   useEffect(() => {
     const scroller = thumbsRef.current;
@@ -523,14 +543,28 @@ export function VideoInfluencer({
                         index === activeIndex,
                       )}
                       onLoadedMetadata={(event) => {
-                        if (!clip.videoPosterUrl) {
-                          paintPosterlessVideoFrame(event.currentTarget);
+                        if (
+                          clip.videoPosterUrl ||
+                          !shouldPaintPosterlessSceneOnLoad(
+                            index === activeIndex,
+                            prefersReducedMotion,
+                          )
+                        ) {
+                          return;
                         }
+                        paintPosterlessVideoFrame(event.currentTarget);
                       }}
                       onLoadedData={(event) => {
-                        if (!clip.videoPosterUrl) {
-                          paintPosterlessVideoFrame(event.currentTarget);
+                        if (
+                          clip.videoPosterUrl ||
+                          !shouldPaintPosterlessSceneOnLoad(
+                            index === activeIndex,
+                            prefersReducedMotion,
+                          )
+                        ) {
+                          return;
                         }
+                        paintPosterlessVideoFrame(event.currentTarget);
                       }}
                     />
                   ) : clip.mode === "still" ? (
