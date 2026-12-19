@@ -179,7 +179,7 @@ assert(
 );
 assert(
   pairedGirl.posters.fire === undefined,
-  "girl movie without poster drops shared still for that theme",
+  "girl movie without poster omits shared movie_sticker_poster (VideoInfluencer uses video still)",
 );
 const themeOnly = sceneMediaForGirl(movies, themePosters, {}, {});
 assert(

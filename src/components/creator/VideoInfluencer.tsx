@@ -12,6 +12,7 @@ import {
   type Iteration,
 } from "@/features/packs/types";
 import { canonicalThemeKey } from "@/services/collection";
+import { planInfluencerSceneClip } from "@/components/creator/videoInfluencerSceneSlide";
 import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
 import "./VideoInfluencer.css";
@@ -100,15 +101,14 @@ function sceneVideoForItem(
   return isLabDemoItem(item) ? placeholderVideoForIndex(index) : "";
 }
 
-/** movie_sticker_poster, else photo-sticker / item poster. */
-function scenePosterForItem(
+/** movie_sticker_poster from the scene map only (never the profile photo sticker). */
+function sceneMoviePosterForItem(
   item: Iteration,
   posters?: Record<string, string> | null,
 ): string | undefined {
   const key = themeKeyForItem(item);
   const fromMap = (key && posters?.[key]?.trim()) || "";
-  if (fromMap) return fromMap;
-  return item.posterUrl?.trim() || undefined;
+  return fromMap || undefined;
 }
 
 /** Fractional slide index currently centred in the swiper (follows drags). */
@@ -466,32 +466,41 @@ export function VideoInfluencer({
       >
         <div ref={stripRef} className="influencer-carsousel-02__strip">
           {items.map((item, index) => {
-            const poster = scenePosterForItem(item, scenePosterByThemeKey);
             const videoSrc = sceneVideoForItem(
               item,
               index,
               sceneVideoByThemeKey,
             );
-            // Mount <video> only for the focused scene ±1 — far slides stay stills
-            // so a mobile profile doesn't open 8+ metadata fetches.
+            const moviePoster = sceneMoviePosterForItem(
+              item,
+              scenePosterByThemeKey,
+            );
+            // Focused scene ±1 always mount <video>. Far slides use stills when a
+            // movie_sticker_poster exists; video-only scenes keep <video> so we
+            // never substitute the profile photo sticker for scene art.
             const near = Math.abs(index - activeIndex) <= 1;
-            const showVideo = Boolean(videoSrc) && near;
+            const clip = planInfluencerSceneClip({
+              videoSrc,
+              moviePosterUrl: moviePoster,
+              cardPhotoStickerUrl: item.posterUrl,
+              nearFocusedBand: near,
+            });
             return (
               <div key={item.id} className="influencer-carsousel-02__scene">
                 <div className="influencer-carsousel-02__scene-clip">
-                  {showVideo ? (
+                  {clip.mode === "video" ? (
                     <video
                       data-scene-index={index}
-                      src={videoSrc}
-                      poster={poster}
+                      src={clip.videoSrc}
+                      poster={clip.videoPosterUrl}
                       muted
                       loop
                       playsInline
                       preload={index === activeIndex ? "auto" : "metadata"}
                     />
-                  ) : poster ? (
+                  ) : clip.mode === "still" ? (
                     <img
-                      src={poster}
+                      src={clip.stillSrc}
                       alt=""
                       decoding="async"
                       draggable={false}
