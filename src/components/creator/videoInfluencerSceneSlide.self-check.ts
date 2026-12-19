@@ -1,7 +1,11 @@
 /**
  * Run: npx tsx src/components/creator/videoInfluencerSceneSlide.self-check.ts
  */
-import { planInfluencerSceneClip } from "./videoInfluencerSceneSlide.ts";
+import {
+  planInfluencerSceneClip,
+  sceneVideoElementSrc,
+  sceneVideoPreloadAttr,
+} from "./videoInfluencerSceneSlide.ts";
 
 function assert(condition: unknown, message: string) {
   if (!condition) throw new Error(message);
@@ -44,5 +48,30 @@ const noVideo = planInfluencerSceneClip({
   nearFocusedBand: false,
 });
 assert(noVideo.mode === "still" && noVideo.stillSrc === cardSticker, "no scene video → card sticker");
+
+assert(
+  sceneVideoElementSrc(girlClip, false) === `${girlClip}#t=0.001`,
+  "posterless src gets media fragment for WebKit",
+);
+assert(
+  sceneVideoElementSrc(`${girlClip}?v=1`, false) === `${girlClip}?v=1#t=0.001`,
+  "fragment appends after query string",
+);
+assert(
+  sceneVideoElementSrc(`${girlClip}#t=0.5`, false) === `${girlClip}#t=0.5`,
+  "existing fragment is preserved",
+);
+assert(
+  sceneVideoElementSrc(girlClip, true) === girlClip,
+  "poster present → raw src unchanged",
+);
+assert(
+  sceneVideoPreloadAttr(false, false) === "auto",
+  "posterless far slide preloads auto",
+);
+assert(
+  sceneVideoPreloadAttr(true, false) === "metadata",
+  "poster far slide stays metadata",
+);
 
 console.log("videoInfluencerSceneSlide.self-check: ok");

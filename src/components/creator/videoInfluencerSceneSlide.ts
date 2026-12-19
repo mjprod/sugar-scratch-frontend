@@ -1,3 +1,6 @@
+/** Tiny seek so WebKit paints a paused frame when there is no `poster`. */
+export const POSTERLESS_VIDEO_SEEK_S = 0.001;
+
 export type InfluencerSceneClipPlan =
   | {
       mode: "video";
@@ -7,6 +10,39 @@ export type InfluencerSceneClipPlan =
     }
   | { mode: "still"; stillSrc: string }
   | { mode: "empty" };
+
+/** Same-origin media URL with a media fragment when posterless (WebKit still). */
+export function sceneVideoElementSrc(
+  videoSrc: string,
+  hasMoviePoster: boolean,
+): string {
+  const trimmed = videoSrc.trim();
+  if (!trimmed || hasMoviePoster) return trimmed;
+  if (trimmed.includes("#")) return trimmed;
+  return `${trimmed}#t=${POSTERLESS_VIDEO_SEEK_S}`;
+}
+
+/** Posterless clips need `auto` preload so paused slides decode a frame. */
+export function sceneVideoPreloadAttr(
+  hasMoviePoster: boolean,
+  isActiveSlide: boolean,
+): "auto" | "metadata" {
+  if (!hasMoviePoster) return "auto";
+  return isActiveSlide ? "auto" : "metadata";
+}
+
+/** Call while paused when the element has no poster attribute. */
+export function paintPosterlessVideoFrame(video: HTMLVideoElement): void {
+  if (video.poster?.trim()) return;
+  try {
+    video.pause();
+    if (video.currentTime < 0.05) {
+      video.currentTime = POSTERLESS_VIDEO_SEEK_S;
+    }
+  } catch {
+    /* ignore seek before metadata */
+  }
+}
 
 /**
  * Chooses video vs still for the background scene strip.

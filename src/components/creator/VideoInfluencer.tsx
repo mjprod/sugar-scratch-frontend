@@ -12,7 +12,12 @@ import {
   type Iteration,
 } from "@/features/packs/types";
 import { canonicalThemeKey } from "@/services/collection";
-import { planInfluencerSceneClip } from "@/components/creator/videoInfluencerSceneSlide";
+import {
+  paintPosterlessVideoFrame,
+  planInfluencerSceneClip,
+  sceneVideoElementSrc,
+  sceneVideoPreloadAttr,
+} from "@/components/creator/videoInfluencerSceneSlide";
 import "@/components/creator/creator-influencer.css";
 import "./InfluencerCarsousel02.css";
 import "./VideoInfluencer.css";
@@ -241,15 +246,26 @@ export function VideoInfluencer({
     );
     videos.forEach((video) => {
       const index = Number(video.dataset.sceneIndex);
+      const posterless = video.dataset.posterless === "true";
       if (index === activeIndex) {
-        if (!reduceMotion) void video.play().catch(() => undefined);
+        if (reduceMotion) {
+          if (posterless) paintPosterlessVideoFrame(video);
+          else video.pause();
+          return;
+        }
+        void video.play().catch(() => {
+          if (posterless) paintPosterlessVideoFrame(video);
+        });
         return;
       }
       video.pause();
-      try {
-        video.currentTime = 0;
-      } catch {
-        /* ignore seek before metadata */
+      if (posterless) paintPosterlessVideoFrame(video);
+      else {
+        try {
+          video.currentTime = 0;
+        } catch {
+          /* ignore seek before metadata */
+        }
       }
     });
   }, [activeIndex, items.length, sceneVideoByThemeKey]);
@@ -491,12 +507,31 @@ export function VideoInfluencer({
                   {clip.mode === "video" ? (
                     <video
                       data-scene-index={index}
-                      src={clip.videoSrc}
+                      data-posterless={
+                        clip.videoPosterUrl ? undefined : "true"
+                      }
+                      src={sceneVideoElementSrc(
+                        clip.videoSrc,
+                        Boolean(clip.videoPosterUrl),
+                      )}
                       poster={clip.videoPosterUrl}
                       muted
                       loop
                       playsInline
-                      preload={index === activeIndex ? "auto" : "metadata"}
+                      preload={sceneVideoPreloadAttr(
+                        Boolean(clip.videoPosterUrl),
+                        index === activeIndex,
+                      )}
+                      onLoadedMetadata={(event) => {
+                        if (!clip.videoPosterUrl) {
+                          paintPosterlessVideoFrame(event.currentTarget);
+                        }
+                      }}
+                      onLoadedData={(event) => {
+                        if (!clip.videoPosterUrl) {
+                          paintPosterlessVideoFrame(event.currentTarget);
+                        }
+                      }}
                     />
                   ) : clip.mode === "still" ? (
                     <img
