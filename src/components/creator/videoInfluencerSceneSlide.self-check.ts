@@ -92,9 +92,8 @@ assert(
 
 let pauseCalls = 0;
 let seekTime = 0.5;
-const playingPosterless = {
+const playingStub = {
   poster: "",
-  paused: false,
   ended: false,
   get currentTime() {
     return seekTime;
@@ -104,10 +103,9 @@ const playingPosterless = {
   },
   pause() {
     pauseCalls += 1;
-    playingPosterless.paused = true;
   },
-} as HTMLVideoElement;
-paintPosterlessVideoFrame(playingPosterless);
+};
+paintPosterlessVideoFrame(playingStub as unknown as HTMLVideoElement);
 assert(pauseCalls === 1, "paintPosterlessVideoFrame pauses a playing clip");
 assert(
   seekTime === 0.5,
@@ -115,8 +113,7 @@ assert(
 );
 seekTime = 0;
 pauseCalls = 0;
-playingPosterless.paused = false;
-paintPosterlessVideoFrame(playingPosterless);
+paintPosterlessVideoFrame(playingStub as unknown as HTMLVideoElement);
 assert(
   seekTime === POSTERLESS_VIDEO_SEEK_S,
   "seeks to first frame when near t=0",
