@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Search, User } from "lucide-react";
@@ -22,8 +23,19 @@ import {
 import { BorderGlow } from "@/components/ui/BorderGlow";
 import { useAuth } from "@/contexts/useAuth";
 import type { AppTab } from "@/types/app";
+import { Link, useLocation } from "react-router-dom";
+import { pathForTab } from "@/routes/Paths";
 import { DESKTOP_MIN_PX } from "@/lib/navChrome";
 import "./LiquidGlassNav.css";
+
+function isModifiedClick(event: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}) {
+  return event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+}
 
 const DESKTOP_MQ = `(min-width: ${DESKTOP_MIN_PX}px)`;
 
@@ -53,6 +65,91 @@ const BUBBLE_RADIUS = {
   profile: "0.2rem 1.5rem 1.5rem 0.2rem",
   default: "0.5rem",
 } as const;
+
+/** Four-corner rem values — default pill vs Rank / Settings end-caps. */
+const BUBBLE_RADIUS_CORNERS = {
+  default: [0.5, 0.5, 0.5, 0.5] as const,
+  home: [1.5, 0.2, 0.2, 1.5] as const,
+  profile: [0.2, 1.5, 1.5, 0.2] as const,
+};
+
+/** How close (px) to an end-tab center before the pill fully becomes that end-cap. */
+const DOCK_BUBBLE_EDGE_MORPH_PX = 64;
+
+function formatBubbleRadiusCorners(
+  corners: readonly [number, number, number, number],
+): string {
+  return `${corners[0]}rem ${corners[1]}rem ${corners[2]}rem ${corners[3]}rem`;
+}
+
+function lerpBubbleRadiusCorners(
+  from: readonly [number, number, number, number],
+  to: readonly [number, number, number, number],
+  t: number,
+): string {
+  const u = Math.max(0, Math.min(1, t));
+  return formatBubbleRadiusCorners([
+    from[0] + (to[0] - from[0]) * u,
+    from[1] + (to[1] - from[1]) * u,
+    from[2] + (to[2] - from[2]) * u,
+    from[3] + (to[3] - from[3]) * u,
+  ]);
+}
+
+/**
+ * Progressive end-cap morph while dragging: 0 at mid-dock, 1 at Rank / Settings.
+ * Collection (primary) is skipped so the center circle never appears mid-drag.
+ */
+function dockBubbleRadiusForDragX(
+  bubbleCenterX: number,
+  parentRect: DOMRect,
+  tabRefs: Array<HTMLElement | null>,
+  tabs: TabConfig[],
+): string {
+  let leftCenter: number | null = null;
+  let rightCenter: number | null = null;
+  for (let i = 0; i < tabs.length; i += 1) {
+    const tab = tabs[i];
+    if (tab?.primary) continue;
+    const el = tabRefs[i];
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left - parentRect.left + rect.width / 2;
+    if (leftCenter == null) leftCenter = cx;
+    rightCenter = cx;
+  }
+  if (leftCenter == null || rightCenter == null || rightCenter <= leftCenter) {
+    return formatBubbleRadiusCorners(BUBBLE_RADIUS_CORNERS.default);
+  }
+
+  const leftT = Math.max(
+    0,
+    Math.min(1, 1 - Math.abs(bubbleCenterX - leftCenter) / DOCK_BUBBLE_EDGE_MORPH_PX),
+  );
+  const rightT = Math.max(
+    0,
+    Math.min(
+      1,
+      1 - Math.abs(bubbleCenterX - rightCenter) / DOCK_BUBBLE_EDGE_MORPH_PX,
+    ),
+  );
+
+  if (leftT <= 0 && rightT <= 0) {
+    return formatBubbleRadiusCorners(BUBBLE_RADIUS_CORNERS.default);
+  }
+  if (leftT >= rightT) {
+    return lerpBubbleRadiusCorners(
+      BUBBLE_RADIUS_CORNERS.default,
+      BUBBLE_RADIUS_CORNERS.home,
+      leftT,
+    );
+  }
+  return lerpBubbleRadiusCorners(
+    BUBBLE_RADIUS_CORNERS.default,
+    BUBBLE_RADIUS_CORNERS.profile,
+    rightT,
+  );
+}
 
 const HIDDEN_BUBBLE: DockBubble = {
   x: 0,
@@ -133,15 +230,28 @@ function measureBubbleForTab(
   parent: HTMLElement,
   target: HTMLElement,
   tabId: AppTab,
+  authedHome: boolean,
 ): Omit<DockBubble, "visible" | "ready" | "underCollection"> {
   const parentRect = parent.getBoundingClientRect();
   const rect = target.getBoundingClientRect();
   const bubbleH = remToPx(DOCK_BUBBLE_H_REM);
   const bubbleW = remToPx(DOCK_BUBBLE_W_REM);
-  // Vertically center the fixed-height bubble, then nudge up ~5px
-  // so the indicator sits with the icon/label cluster.
-  const bubbleY =
-    rect.top - parentRect.top + (rect.height - bubbleH) / 2 - 5;
+  // Logged-in Home: circle on the raised heart. Guest Home is a regular dock item.
+  if (tabId === "bag" && authedHome) {
+    const heart = target.querySelector(".nav-test-dock-primary-icon, .nav-test-dock-primary-guest-card");
+    const heartRect = heart?.getBoundingClientRect() ?? rect;
+    const size = Math.max(heartRect.width, heartRect.height) + 11;
+    return {
+      x: heartRect.left - parentRect.left + (heartRect.width - size) / 2,
+      y: heartRect.top - parentRect.top + (heartRect.height - size) / 2,
+      w: size,
+      h: size,
+      radius: "50%",
+    };
+  }
+  // Fixed inside the dock row. Measuring off the tab cell lets a taller
+  // viewport stretch the cell and slide the indicator up and down.
+  const bubbleY = Math.max(0, parentRect.height - bubbleH - 20);
 
   // Center the fixed-width bubble on the tab cell (works with dock-items gap).
   let bubbleX =
@@ -238,21 +348,25 @@ export function LiquidGlassNav({
   searchActive = false,
   hideDock = false,
 }: LiquidGlassNavProps) {
-  const { authed, guestAuthLabel, inboxUnread, openCreateAccount } = useAuth();
+  const { authed, authReady, hasLoggedInBefore, guestAuthLabel, inboxUnread, openCreateAccount } =
+    useAuth();
+  const chromeAuthed = authReady ? authed : hasLoggedInBefore;
+  const { pathname } = useLocation();
+  const creatorRoute = pathname.startsWith("/creator");
   const desktopTabs = useMemo(
-    () => (authed ? DESKTOP_TABS : GUEST_DESKTOP_TABS),
-    [authed],
+    () => (chromeAuthed ? DESKTOP_TABS : GUEST_DESKTOP_TABS),
+    [chromeAuthed],
   );
   // Guests keep the center Collection slot on the mobile dock so the 5-column
   // layout stays symmetrical around the notch (AC26). Desktop still omits it.
   const dockTabs = useMemo(() => {
-    const source = authed ? TABS : GUEST_TABS;
+    const source = chromeAuthed ? TABS : GUEST_TABS;
     return source.map((tab) =>
-      tab.id === "profile" && !authed
+      tab.id === "profile" && !chromeAuthed
         ? { ...tab, label: guestAuthLabel, icon: LoginIcon }
         : tab,
     );
-  }, [authed, guestAuthLabel]);
+  }, [chromeAuthed, guestAuthLabel]);
   const active = packsActive ? null : activeTab;
   const [isDesktop, setIsDesktop] = useState(isDesktopViewport);
   const [handoff, setHandoff] = useState<NavHandoff>("none");
@@ -272,7 +386,7 @@ export function LiquidGlassNav({
   const topBarRef = useRef<HTMLElement>(null);
   const topItemsRef = useRef<HTMLDivElement>(null);
   const topTabRefs = useRef<Array<HTMLElement | null>>([]);
-  const topProfileRef = useRef<HTMLButtonElement>(null);
+  const topProfileRef = useRef<HTMLElement>(null);
   const topCartRef = useRef<HTMLButtonElement>(null);
   const bubbleDragRef = useRef<{
     pointerId: number;
@@ -282,6 +396,7 @@ export function LiquidGlassNav({
     moved: boolean;
     width: number;
     height: number;
+    radius: string;
   } | null>(null);
   const topBubbleDragRef = useRef<{
     pointerId: number;
@@ -435,14 +550,14 @@ export function LiquidGlassNav({
     const activeTabConfig = dockTabs[activeIndex];
     const target = dockTabRefs.current[activeIndex];
 
-    // Hero/Collection slot has its own glow treatment — hide shared bubble.
-    // Cart is a top-bar destination, so the dock indicator stays off.
+    // Cart keeps the dock indicator off. The center heart keeps its own glow
+    // except on Home, where the shared indicator becomes a circle under it.
     if (
       packsActive ||
       !parent ||
       !target ||
       !activeTabConfig ||
-      activeTabConfig.primary
+      (activeTabConfig.primary && !(chromeAuthed && active === "bag"))
     ) {
       setBubble((prev) => ({
         ...prev,
@@ -454,7 +569,7 @@ export function LiquidGlassNav({
       return;
     }
 
-    const measured = measureBubbleForTab(parent, target, activeTabConfig.id);
+    const measured = measureBubbleForTab(parent, target, activeTabConfig.id, chromeAuthed);
     const under = measureUnderCollection(measured.x, measured.w);
     setBubble((prev) => {
       // Pre-ready geometry drift = layout still settling — push arm deadline.
@@ -481,7 +596,7 @@ export function LiquidGlassNav({
         ready: prev.ready,
       };
     });
-  }, [active, dockTabs, measureUnderCollection, packsActive]);
+  }, [active, chromeAuthed, creatorRoute, dockTabs, measureUnderCollection, packsActive]);
 
   const updateTopBubble = useCallback(() => {
     if (topBubbleDragRef.current) return;
@@ -678,6 +793,7 @@ export function LiquidGlassNav({
         moved: false,
         width: bubble.w,
         height: bubble.h,
+        radius: bubble.radius,
       };
 
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -685,7 +801,7 @@ export function LiquidGlassNav({
       setDragHoverTab(active);
       event.preventDefault();
     },
-    [active, bubble.h, bubble.visible, bubble.w, bubble.x, bubble.y],
+    [active, bubble.h, bubble.radius, bubble.visible, bubble.w, bubble.x, bubble.y],
   );
 
   const handleBubblePointerMove = useCallback(
@@ -708,35 +824,28 @@ export function LiquidGlassNav({
       const hoverId = nearest?.id ?? null;
       setDragHoverTab(hoverId);
 
-      // Morph toward nearest tab geometry while dragging on X only.
-      if (nearest) {
-        const measured = measureBubbleForTab(parent, nearest.el, nearest.id);
-        setBubble((prev) => ({
-          ...prev,
-          x: nextX,
-          y: nextY,
-          w: measured.w,
-          h: measured.h,
-          radius: measured.radius,
-          underCollection: measureUnderCollection(nextX, measured.w),
-          visible: true,
-          ready: true,
-        }));
-      } else {
-        setBubble((prev) => {
-          const w = prev.w || drag.width;
-          return {
-            ...prev,
-            x: nextX,
-            y: nextY,
-            underCollection: measureUnderCollection(nextX, w),
-            visible: true,
-            ready: true,
-          };
-        });
-      }
+      // Follow X only; keep fixed dock size. Morph corner radius by how close
+      // the pill center is to Rank / Settings — progressive, not a snap.
+      const previewRadius = dockBubbleRadiusForDragX(
+        nextX + drag.width / 2,
+        parentRect,
+        dockTabRefs.current,
+        dockTabs,
+      );
+
+      setBubble((prev) => ({
+        ...prev,
+        x: nextX,
+        y: nextY,
+        w: drag.width,
+        h: drag.height,
+        radius: previewRadius,
+        underCollection: measureUnderCollection(nextX, drag.width),
+        visible: true,
+        ready: true,
+      }));
     },
-    [findNearestDraggableTab, measureUnderCollection],
+    [dockTabs, findNearestDraggableTab, measureUnderCollection],
   );
 
   const endBubbleDrag = useCallback(
@@ -772,7 +881,12 @@ export function LiquidGlassNav({
         if (nearest) {
           // Collection is never selected via bubble drag.
           onTabChange(nearest.id);
-          const measured = measureBubbleForTab(parent, nearest.el, nearest.id);
+          const measured = measureBubbleForTab(
+            parent,
+            nearest.el,
+            nearest.id,
+            chromeAuthed,
+          );
           setBubble({
             ...measured,
             underCollection: measureUnderCollection(measured.x, measured.w),
@@ -787,6 +901,7 @@ export function LiquidGlassNav({
       updateDockBubble();
     },
     [
+      chromeAuthed,
       findNearestDraggableTab,
       measureUnderCollection,
       onTabChange,
@@ -824,11 +939,22 @@ export function LiquidGlassNav({
     [active, authed, onReselect, onTabChange, openCreateAccount],
   );
 
+  const onPrimaryNavClick = useCallback(
+    (id: AppTab) => (event: ReactMouseEvent<HTMLAnchorElement>) => {
+      if (isModifiedClick(event)) return;
+      event.preventDefault();
+      selectTab(id);
+    },
+    [selectTab],
+  );
+
   /** Logo always leaves secondary/immersive routes (tear, pack pocket, etc.). */
   const goHome = useCallback(() => {
     if (suppressTabClickRef.current) return;
-    onTabChange(authed ? "bag" : "feed");
-  }, [authed, onTabChange]);
+    onTabChange(chromeAuthed ? "bag" : "feed");
+  }, [chromeAuthed, onTabChange]);
+
+  const homeHref = pathForTab(chromeAuthed ? "bag" : "feed", chromeAuthed);
 
   const handleTopBubblePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1009,11 +1135,11 @@ export function LiquidGlassNav({
       const phase: NavHandoff = matches ? "to-desktop" : "to-mobile";
       setHandoff(phase);
       publishChromeMode(matches, phase);
-      // Dock/top sequences peak ~1s; hold chrome mode until both settle.
+      // Dock/top sequences peak ~300ms; hold chrome mode until both settle.
       settleTimer = window.setTimeout(() => {
         setHandoff("none");
         publishChromeMode(matches, "none");
-      }, 1100);
+      }, 400);
     };
 
     const sync = (animate: boolean) => apply(isDesktopViewport(), animate);
@@ -1058,19 +1184,14 @@ export function LiquidGlassNav({
   const topTabIndex = topNavKeyboard ? undefined : -1;
   const dockTabIndex = dockKeyboard ? undefined : -1;
 
-  // Soften under Collection: fade + blur + duck scale (handle stays interactive)
-  const under = bubble.underCollection;
   // Show as soon as we have measured geometry. Transitions stay duration:0 until
   // `ready` so hard-refresh layout settle snaps instead of easing downward.
   const dockBubbleMeasured =
     (bubble.visible && bubble.w > 0) || isDraggingBubble;
-  const bubbleVisualOpacity =
-    bubble.visible && dockBubbleMeasured ? 1 - under * 0.99 : 0;
-  const bubbleVisualBlur = under * 10;
-  const glowVisualOpacity =
-    bubble.visible && dockBubbleMeasured ? 0.5 * (1 - under) : 0;
-  // Duck hard under Collection — scale down to ~72%
-  const bubbleVisualScale = 1 - under * 0.28;
+  const bubbleVisualOpacity = bubble.visible && dockBubbleMeasured ? 1 : 0;
+  const bubbleVisualBlur = 0;
+  const glowVisualOpacity = bubble.visible && dockBubbleMeasured ? 0.5 : 0;
+  const bubbleVisualScale = 1;
 
   const dockBubbleStyle = {
     // Always use measured geometry once we have it — only the transition duration
@@ -1080,7 +1201,10 @@ export function LiquidGlassNav({
     ["--dock-bubble-y" as string]: `${bubble.y}px`,
     ["--dock-bubble-w" as string]:
       bubble.w > 0 ? `${bubble.w}px` : `${DOCK_BUBBLE_W_REM}rem`,
-    ["--dock-bubble-h" as string]: `${DOCK_BUBBLE_H_REM}rem`,
+    ["--dock-bubble-h" as string]:
+      bubble.radius === "50%" && bubble.h > 0
+        ? `${bubble.h}px`
+        : `${DOCK_BUBBLE_H_REM}rem`,
     ["--dock-bubble-radius" as string]: bubble.radius,
     ["--dock-bubble-opacity" as string]: String(bubbleVisualOpacity),
     ["--dock-bubble-blur" as string]: `${bubbleVisualBlur}px`,
@@ -1088,7 +1212,7 @@ export function LiquidGlassNav({
     ["--dock-bubble-scale" as string]: String(bubbleVisualScale),
     // Instant follow while dragging / first placement; smooth snap/morph otherwise
     ["--dock-bubble-duration" as string]:
-      isDraggingBubble || !bubble.ready ? "0ms" : "420ms",
+      isDraggingBubble || !bubble.ready ? "0ms" : "280ms",
     // Keep first reveal + settle snaps opaque-instant; ease only after ready.
     ["--dock-bubble-opacity-duration" as string]:
       isDraggingBubble || bubble.ready ? "70ms" : "0ms",
@@ -1108,7 +1232,7 @@ export function LiquidGlassNav({
         : "0",
     ["--top-bubble-scale" as string]: String(1 - utilsOverlap * 0.4),
     ["--top-bubble-duration" as string]:
-      isDraggingTopBubble || !topBubble.ready ? "0ms" : "420ms",
+      isDraggingTopBubble || !topBubble.ready ? "0ms" : "280ms",
     ["--top-bubble-opacity-duration" as string]:
       !topBubbleMeasured || !topBubble.ready
         ? "0ms"
@@ -1157,12 +1281,16 @@ export function LiquidGlassNav({
           onPointerUp={endTopBubbleDrag}
           onPointerCancel={endTopBubbleDrag}
         />
-        <button
-          type="button"
+        <Link
+          to={homeHref}
           className="nav-test-top-brand"
           aria-label="Sugar Scratch Home"
           tabIndex={topTabIndex}
-          onClick={goHome}
+          onClick={(event) => {
+            if (isModifiedClick(event)) return;
+            event.preventDefault();
+            goHome();
+          }}
         >
           <img
             src="/svg/logoSugarScratch.svg"
@@ -1170,7 +1298,7 @@ export function LiquidGlassNav({
             className="nav-test-top-brand-logo"
             draggable={false}
           />
-        </button>
+        </Link>
 
         <div className="nav-test-top-items" ref={topItemsRef}>
           {desktopTabs.map((tab, index) => {
@@ -1181,12 +1309,12 @@ export function LiquidGlassNav({
 
             return (
               <div key={tab.id} className="nav-test-top-slot">
-                <button
+                <Link
                   ref={(node) => {
                     topTabRefs.current[index] = node;
                     topTabRefs.current.length = desktopTabs.length;
                   }}
-                  type="button"
+                  to={pathForTab(tab.id, chromeAuthed)}
                   className={[
                     "nav-test-top-item",
                     tab.primary ? "is-primary" : "",
@@ -1198,7 +1326,7 @@ export function LiquidGlassNav({
                   aria-current={isActive ? "page" : undefined}
                   aria-label={tab.label}
                   tabIndex={topTabIndex}
-                  onClick={() => selectTab(tab.id)}
+                  onClick={onPrimaryNavClick(tab.id)}
                 >
                   <Icon
                     className="nav-test-top-icon"
@@ -1208,7 +1336,7 @@ export function LiquidGlassNav({
                     aria-hidden="true"
                   />
                   <span className="nav-test-top-label">{tab.label}</span>
-                </button>
+                </Link>
               </div>
             );
           })}
@@ -1254,12 +1382,14 @@ export function LiquidGlassNav({
               }
             />
           ) : null}
-          <button
-            ref={topProfileRef}
-            type="button"
+          {chromeAuthed ? (
+          <Link
+            ref={(node) => {
+              topProfileRef.current = node;
+            }}
+            to={pathForTab("profile", true)}
             className={[
               "nav-test-top-profile",
-              authed ? "" : "is-login",
               !packsActive && active === "profile" ? "is-active" : "",
               isDraggingTopBubble && topDragHoverTab === "profile"
                 ? "is-drag-target"
@@ -1267,14 +1397,13 @@ export function LiquidGlassNav({
             ]
               .filter(Boolean)
               .join(" ")}
-            aria-label={authed ? "Profile" : guestAuthLabel}
+            aria-label="Settings"
             aria-current={
               !packsActive && active === "profile" ? "page" : undefined
             }
             tabIndex={topTabIndex}
-            onClick={() => selectTab("profile")}
+            onClick={onPrimaryNavClick("profile")}
           >
-            {authed ? (
               <User
                 className="nav-test-top-profile-icon"
                 strokeWidth={
@@ -1297,22 +1426,41 @@ export function LiquidGlassNav({
                 }
                 aria-hidden="true"
               />
-            ) : (
-              <>
-                <LoginIcon className="nav-test-top-profile-icon" />
-                <span className="nav-test-top-profile-label">{guestAuthLabel}</span>
-              </>
-            )}
+          </Link>
+          ) : (
+          <button
+            ref={(node) => {
+              topProfileRef.current = node;
+            }}
+            type="button"
+            className={[
+              "nav-test-top-profile",
+              "is-login",
+              !packsActive && active === "profile" ? "is-active" : "",
+              isDraggingTopBubble && topDragHoverTab === "profile"
+                ? "is-drag-target"
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            aria-label={guestAuthLabel}
+            tabIndex={topTabIndex}
+            onClick={() => selectTab("profile")}
+          >
+            <LoginIcon className="nav-test-top-profile-icon" />
+            <span className="nav-test-top-profile-label">{guestAuthLabel}</span>
           </button>
+          )}
         </div>
       </nav>
 
       <div
         className="nav-test-dock-wrap"
+        hidden={!dockKeyboard && handoff === "none"}
         aria-hidden={dockKeyboard ? undefined : true}
         {...(!dockKeyboard ? { inert: true } : {})}
       >
-        <nav className="nav-test-dock" aria-label="Primary">
+        <nav className="nav-test-dock" aria-label="Mobile">
           {/*
             Glass fill — SVG mask-image from public/svg/bottomNavClip.svg
             (not clip-path) so backdrop-filter is shaped.
@@ -1402,7 +1550,7 @@ export function LiquidGlassNav({
                     className={[
                       "nav-test-dock-primary",
                       isActive ? "is-active" : "",
-                      !authed ? "is-guest-disabled" : "",
+                      !chromeAuthed ? "is-guest-disabled" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
@@ -1423,6 +1571,21 @@ export function LiquidGlassNav({
                       colors={[...COLLECTION_GLOW_COLORS]}
                       style={CUTOUT_STYLE}
                     >
+                      {chromeAuthed ? (
+                      <Link
+                        to={pathForTab(tab.id, true)}
+                        className="nav-test-dock-primary-btn"
+                        aria-current={isActive ? "page" : undefined}
+                        aria-label={tab.label}
+                        tabIndex={dockTabIndex}
+                        onClick={onPrimaryNavClick(tab.id)}
+                      >
+                        <Icon
+                          className="nav-test-dock-primary-icon"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                      ) : (
                       <button
                         type="button"
                         className="nav-test-dock-primary-btn"
@@ -1431,17 +1594,11 @@ export function LiquidGlassNav({
                         tabIndex={dockTabIndex}
                         onClick={() => selectTab(tab.id)}
                       >
-                        {authed ? (
-                          <Icon
-                            className="nav-test-dock-primary-icon"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <GuestCollectionIcon className="nav-test-dock-primary-guest-card" />
-                        )}
+                        <GuestCollectionIcon className="nav-test-dock-primary-guest-card" />
                       </button>
+                      )}
                     </BorderGlow>
-                    {authed ? (
+                    {chromeAuthed ? (
                       <span className="nav-test-dock-primary-label" aria-hidden="true">
                         {tab.label}
                       </span>
@@ -1450,30 +1607,20 @@ export function LiquidGlassNav({
                 );
               }
 
-              const showInboxBadge = tab.id === "profile" && authed;
-              const itemLabel = showInboxBadge
-                ? `${tab.label}, ${inboxUnread} unread`
-                : tab.label;
-
-              return (
-                <button
-                  key={tab.id}
-                  ref={(node) => {
-                    dockTabRefs.current[index] = node;
-                  }}
-                  type="button"
-                  className={[
-                    "nav-test-dock-item",
-                    isActive ? "is-active" : "",
-                    isDragTarget ? "is-drag-target" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  aria-current={isActive ? "page" : undefined}
-                  aria-label={itemLabel}
-                  tabIndex={dockTabIndex}
-                  onClick={() => selectTab(tab.id)}
-                >
+              const showInboxBadge = tab.id === "profile" && chromeAuthed;
+              const itemLabel =
+                showInboxBadge && inboxUnread > 0
+                  ? `${tab.label}, ${inboxUnread} unread`
+                  : tab.label;
+              const itemClass = [
+                "nav-test-dock-item",
+                isActive ? "is-active" : "",
+                isDragTarget ? "is-drag-target" : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              const itemInner = (
+                <>
                   <span className="nav-test-dock-icon-wrap">
                     <Icon
                       className="nav-test-dock-icon"
@@ -1483,15 +1630,46 @@ export function LiquidGlassNav({
                       aria-hidden="true"
                     />
                     {showInboxBadge ? (
-                      <InboxUtilityBadge
-                        count={inboxUnread}
-                        tone="inbox"
-                        showZero
-                      />
+                      <InboxUtilityBadge count={inboxUnread} tone="inbox" />
                     ) : null}
                   </span>
                   <span className="nav-test-dock-label">{tab.label}</span>
-                </button>
+                </>
+              );
+
+              if (tab.id === "profile" && !chromeAuthed) {
+                return (
+                  <button
+                    key={tab.id}
+                    ref={(node) => {
+                      dockTabRefs.current[index] = node;
+                    }}
+                    type="button"
+                    className={itemClass}
+                    aria-label={itemLabel}
+                    tabIndex={dockTabIndex}
+                    onClick={() => selectTab(tab.id)}
+                  >
+                    {itemInner}
+                  </button>
+                );
+              }
+
+              return (
+                <Link
+                  key={tab.id}
+                  ref={(node) => {
+                    dockTabRefs.current[index] = node;
+                  }}
+                  to={pathForTab(tab.id, chromeAuthed)}
+                  className={itemClass}
+                  aria-current={isActive ? "page" : undefined}
+                  aria-label={itemLabel}
+                  tabIndex={dockTabIndex}
+                  onClick={onPrimaryNavClick(tab.id)}
+                >
+                  {itemInner}
+                </Link>
               );
             })}
           </div>

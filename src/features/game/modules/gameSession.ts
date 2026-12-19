@@ -206,7 +206,8 @@ function packRewardCoinsForMotionCard(
 }
 
 /**
- * Bank coin + diamond rewards for this Motion Card win and open the result overlay.
+ * Bank coin + diamond rewards for this Motion Card and stash pendingMotionResult
+ * for /game/win or /game/nowin.
  * Photo cards are no longer awarded from motion wins.
  */
 export function awardMotionCardCurrency(
@@ -361,7 +362,10 @@ function recordAwardedPhotoCards(session: GameSession): GameSession {
   const creatorName = session.packScratch?.creator ?? session.themes[0] ?? "Game";
   recordWonPhotoCards({
     count: pending.length,
-    creatorId: creatorName.trim().toLowerCase().replace(/\s+/g, "-") || "game",
+    creatorId:
+      session.packScratch?.creatorId?.trim() ||
+      session.modelId?.trim() ||
+      "",
     creatorName,
   });
   return {

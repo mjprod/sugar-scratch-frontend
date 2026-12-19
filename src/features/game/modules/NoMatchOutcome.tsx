@@ -3,6 +3,11 @@ import { GalleryVerticalEnd } from "lucide-react";
 
 type NoMatchOutcomeProps = {
   onComplete: () => void;
+  /**
+   * Lab: no auto-advance / Skip — stay on the result until the player taps
+   * Restart game.
+   */
+  awaitRestart?: boolean;
 };
 
 /* Entrance timing for .no-match__* in game.css; hold ends via TOTAL_MS. */
@@ -14,9 +19,12 @@ const TOTAL_MS = CONTENT_IN_MS + CARD_NO_MATCH_RESULT_MS;
 /**
  * Resolved "this card produced nothing" beat. Sits over the scratched card so
  * the player still sees what they just played — an outcome, not an error modal.
- * Auto-advances after ~2s (or Skip); navigation is handled by the parent.
+ * Auto-advances after ~2s (or Skip) unless `awaitRestart` is set.
  */
-export function NoMatchOutcome({ onComplete }: NoMatchOutcomeProps) {
+export function NoMatchOutcome({
+  onComplete,
+  awaitRestart = false,
+}: NoMatchOutcomeProps) {
   const completedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   const onCompleteRef = useRef(onComplete);
@@ -34,12 +42,13 @@ export function NoMatchOutcome({ onComplete }: NoMatchOutcomeProps) {
 
   useEffect(() => {
     completedRef.current = false;
+    if (awaitRestart) return;
     timerRef.current = window.setTimeout(finish, TOTAL_MS);
     return () => {
       if (timerRef.current != null) window.clearTimeout(timerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot hold per mount
-  }, []);
+  }, [awaitRestart]);
 
   return (
     <div
@@ -60,8 +69,14 @@ export function NoMatchOutcome({ onComplete }: NoMatchOutcomeProps) {
         <p className="no-match__subtitle">No symbol found</p>
       </div>
       <div className="no-match__actions">
-        <button type="button" className="no-match__skip" onClick={finish}>
-          Skip
+        <button
+          type="button"
+          className={
+            awaitRestart ? "no-match__skip no-match__restart" : "no-match__skip"
+          }
+          onClick={finish}
+        >
+          {awaitRestart ? "Restart game" : "Skip"}
         </button>
       </div>
     </div>

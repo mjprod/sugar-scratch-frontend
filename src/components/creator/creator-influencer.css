@@ -12,46 +12,596 @@
   initial-value: rgba(169, 169, 169, 0.25);
 }
 
+/* Shared closed↔open identity morph (animatable lengths / opacity). */
+@property --cpv2-id-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 57px;
+}
+@property --cpv2-id-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 12px;
+}
+@property --cpv2-id-avatar {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 38px;
+}
+@property --cpv2-id-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 12px;
+}
+@property --cpv2-id-name-size {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1rem;
+}
+@property --cpv2-id-handle-size {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0.875rem;
+}
+@property --cpv2-id-loc-size {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0.875rem;
+}
+@property --cpv2-id-loc-opacity {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --cpv2-id-loc-max-h {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --cpv2-id-text-y {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 body[data-theme="v8"] .cpv2-influencer {
   display: flex;
   flex-direction: column;
-  gap: 27px;
+  gap: var(--gap-section);
   width: 100%;
   min-width: 0;
-  /* Extra space under the sticky profile banner before "Buy … Packs". */
-  margin-top: 1rem;
+  margin-top: 0;
 }
 
-/* —— Profile card: native-scroll open card + compositor-only compact bar —— */
+@media (prefers-reduced-motion: no-preference) {
+  body[data-theme="v8"] .cpv2-enter {
+    animation: cpv2-cascade-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--cpv2-enter-i, 0) * 40ms);
+  }
 
-body[data-theme="v8"] .cpv2-profile-pin {
+  /* Don't spend the stagger under the branded splash — start after it unmounts. */
+  body[data-theme="v8"]:has(.site-preloader) .cpv2-enter {
+    animation: none;
+    opacity: 0;
+  }
+
+  body[data-theme="v8"]:has(.site-preloader) .cpv2-progress-fill {
+    animation: none;
+    width: 0%;
+  }
+}
+
+@keyframes cpv2-cascade-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-3));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* —— Profile card: compact bar (carousel pane) + full card (profile pane) —— */
+
+/* Shared motion tokens — theme page chevron/panel + creator pane track. */
+body[data-theme="v8"] {
+  --cpv2-profile-expand: 260ms;
+  --cpv2-profile-collapse: 380ms;
+  --cpv2-profile-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body[data-theme="v8"] .cpv2-profile-shell {
   --cpv2-profile-closed-h: 63px;
-  --cpv2-profile-collapse-duration: 360ms;
-  --cpv2-profile-collapse-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  position: fixed;
-  left: 50%;
-  top: calc(var(--app-diamond-offset, 64px) + 57px);
-  z-index: 80;
-  width: min(calc(100% - 24px), 428px);
+  position: relative;
+  z-index: 40;
+  flex: 0 0 auto;
+  width: 100%;
+  margin-top: var(--space-5);
+  overflow: visible;
+  isolation: isolate;
+}
+
+/* Compact bar on the carousel pane — back sits on ScratchModeToggle. */
+body[data-theme="v8"] .cpv2-profile-shell[data-variant="compact"] {
+  --cpv2-id-left: 12px;
+  --cpv2-id-top: 12px;
+  --cpv2-id-avatar: 38px;
+  --cpv2-id-gap: 12px;
+  --cpv2-id-name-size: 1rem;
+  --cpv2-id-handle-size: 0.875rem;
+  --cpv2-id-loc-size: 0.875rem;
+  --cpv2-id-loc-opacity: 0;
+  --cpv2-id-loc-max-h: 0px;
+  --cpv2-id-text-y: -0.2rem;
   height: var(--cpv2-profile-closed-h);
+}
+
+/* Always-open profile card on the left pane. */
+body[data-theme="v8"] .cpv2-profile-shell[data-variant="profile"] {
+  --cpv2-id-left: 0px;
+  --cpv2-id-top: 0px;
+  --cpv2-id-avatar: 3.65rem;
+  --cpv2-id-gap: 12px;
+  --cpv2-id-name-size: 1.125rem;
+  --cpv2-id-handle-size: 0.875rem;
+  --cpv2-id-loc-size: 0.75rem;
+  --cpv2-id-loc-opacity: 1;
+  --cpv2-id-loc-max-h: 1.2rem;
+  --cpv2-id-text-y: 0px;
+  /* Sit just above the liquid footer dock — drop further with dvh. */
+  --cpv2-profile-dock-bottom: calc(
+    96px + env(safe-area-inset-bottom, 0px) + 0.5rem - 8dvh
+  );
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  margin-top: var(--space-3);
+}
+
+/* Collapsed chrome — permanent layout spacer. */
+body[data-theme="v8"] .cpv2-profile-bar-slot {
+  position: relative;
+  z-index: 1;
+  height: var(--cpv2-profile-closed-h);
+}
+
+body[data-theme="v8"] .cpv2-profile-bar-slot-inner {
+  height: 100%;
+}
+
+/* Profile pane — full-height page; seasons scroll under the absolute dock. */
+body[data-theme="v8"] .cpv2-profile-shell[data-variant="profile"] .cpv2-profile-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+/* Pinned over the panel — same band as Play Now chrome; content flows under. */
+body[data-theme="v8"] .cpv2-profile-dock {
+  position: absolute;
+  left: 50%;
+  bottom: var(--cpv2-profile-dock-bottom, 7rem);
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(calc(100% - 24px), 428px);
+  max-width: min(calc(100% - 24px), 428px);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-follow {
+  flex: 0 0 auto;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1rem;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow:
+    inset 7px 2px 11px -6px oklch(1 0 0 / 0.42),
+    inset -4px -6px 0 -6px oklch(1 0 0),
+    0 8px 24px oklch(0 0 0 / 0.28);
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-dock
+  .cpv2-profile-identity {
+  position: relative;
+  left: auto;
+  top: auto;
+  z-index: 1;
+  max-width: none;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+/* Single horizontal row: Follow · IG · TikTok · OF · X */
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-dock
+  .cpv2-profile-card-socials {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1-5);
   margin: 0;
-  transform: translate3d(-50%, 0, 0);
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-dock
+  .cpv2-profile-card-social {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.65rem;
+}
+
+body[data-theme="v8"] .cpv2-profile-dock-back {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0.85rem;
+  color: #fff;
+  cursor: pointer;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-panel-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  /* Fill the pane; grow with seasons. Clear space under absolute dock. */
+  min-height: 100%;
+  overflow: visible;
+  border-radius: 16px;
+  background: rgba(5, 5, 8, 0.96);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  padding-bottom: calc(
+    var(--cpv2-profile-dock-bottom, 7rem) + 8.5rem + var(--space-4)
+  );
+  box-sizing: border-box;
+}
+
+/* Shared expand control (theme page + ReadyToReveal — not creator panes). */
+body[data-theme="v8"] .cpv2-profile-expand {
+  position: absolute;
+  top: 13px;
+  right: 12px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 60px;
+  color: #fff;
+  cursor: pointer;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
+}
+
+@keyframes cpv2-chevron-open {
+  0% {
+    transform: rotate(0deg);
+  }
+  22% {
+    transform: rotate(-22deg);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes cpv2-chevron-close {
+  0% {
+    transform: rotate(180deg);
+  }
+  22% {
+    transform: rotate(202deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+body[data-theme="v8"] .cpv2-profile-expand-chevron {
+  display: inline-flex;
+  transform: rotate(0deg);
+  transform-origin: center;
+}
+
+body[data-theme="v8"]
+  [data-chevron-anim="true"][data-open="false"]
+  .cpv2-profile-expand-chevron,
+body[data-theme="v8"]
+  .cpv2-profile-expand-chevron[data-chevron-anim="true"][data-open="false"] {
+  animation: cpv2-chevron-close 280ms var(--cpv2-profile-ease) both;
+}
+
+body[data-theme="v8"]
+  [data-chevron-anim="true"][data-open="true"]
+  .cpv2-profile-expand-chevron,
+body[data-theme="v8"]
+  .cpv2-profile-expand-chevron[data-chevron-anim="true"][data-open="true"] {
+  animation: cpv2-chevron-open 200ms var(--cpv2-profile-ease) both;
+}
+
+body[data-theme="v8"]
+  [data-chevron-anim="false"][data-open="true"]
+  .cpv2-profile-expand-chevron,
+body[data-theme="v8"]
+  .cpv2-profile-expand-chevron[data-chevron-anim="false"][data-open="true"] {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="v8"] .cpv2-profile-expand-chevron,
+  body[data-theme="v8"] .cpv2-theme-page-progress,
+  body[data-theme="v8"] .cpv2-theme-page-progress-inner {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* One identity for compact + profile — position/size driven by shell vars. */
+body[data-theme="v8"] .cpv2-profile-identity {
+  position: absolute;
+  left: var(--cpv2-id-left);
+  top: var(--cpv2-id-top);
+  z-index: 5;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--cpv2-id-gap);
+  max-width: calc(100% - var(--cpv2-id-left) - 52px);
   pointer-events: none;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar-hit {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 60px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--cpv2-id-avatar);
+  height: var(--cpv2-id-avatar);
+  border-radius: 60px;
+  border: 2px solid #d4145a;
+  overflow: hidden;
+  background: #1a1a1a;
+}
+
+/* Progress ring replaces the solid pink border (match carousel dock plate). */
+body[data-theme="v8"] .cpv2-profile-identity__avatar.has-progress-ring {
+  border-color: transparent;
+  overflow: visible;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar.has-progress-ring > img {
+  position: relative;
+  z-index: 1;
+  border-radius: 999px;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-identity__avatar.has-progress-ring
+  .mc-model-avatar-ring {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  /* Ring is for ~65px; dock avatar is ~3.65rem (compact uses scale via size). */
+  transform: translate(-50%, -50%) scale(1);
+  -webkit-mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+  mask-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(0 0 0 / 0) 0deg,
+    #000 14deg,
+    #000 360deg
+  );
+}
+
+/* Collect-page load-in freezes dashoffset — keep the var live for idle tease. */
+body[data-theme="v8"]
+  .cpv2-profile-identity__avatar.has-progress-ring
+  .mc-model-avatar-ring-glow,
+body[data-theme="v8"]
+  .cpv2-profile-identity__avatar.has-progress-ring
+  .mc-model-avatar-ring-arc,
+body[data-theme="v8"]
+  .cpv2-profile-identity__avatar.has-progress-ring
+  .mc-model-avatar-ring-core {
+  animation: none;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar-hit .cpv2-profile-identity__avatar,
+body[data-theme="v8"] .cpv2-profile-identity__avatar-hit > .cpv2-profile-identity__avatar {
+  width: var(--cpv2-id-avatar);
+  height: var(--cpv2-id-avatar);
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Shared handoff with carousel ProgressAvatar — ring + img as one unit. */
+@keyframes cpv2-profile-avatar-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.08);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.75, 0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+@keyframes cpv2-profile-avatar-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__avatar.is-exiting {
+  animation: cpv2-profile-avatar-exit 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+
+/* Held invisible while the pane slides, before enter springs in. */
+body[data-theme="v8"] .cpv2-profile-identity__avatar.is-awaiting {
   opacity: 0;
+  transform: scale(0);
+  pointer-events: none;
 }
 
-@media (min-width: 768px) and (max-width: 1023px) {
-  body[data-theme="v8"] .cpv2-profile-pin {
-    top: calc(var(--app-diamond-offset, 64px) - 3px);
-    width: min(calc(100% - 40px), var(--app-content-max));
+body[data-theme="v8"] .cpv2-profile-identity__avatar.is-entering {
+  animation: cpv2-profile-avatar-enter 420ms cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="v8"] .cpv2-profile-identity__avatar.is-exiting,
+  body[data-theme="v8"] .cpv2-profile-identity__avatar.is-entering,
+  body[data-theme="v8"] .cpv2-profile-identity__avatar.is-awaiting {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }
 
-@media (min-width: 1024px) {
-  body[data-theme="v8"] .cpv2-profile-pin {
-    top: calc(var(--app-diamond-offset, 64px) - 3px);
-    width: min(calc(100% - 64px), var(--app-content-max));
-  }
+body[data-theme="v8"] .cpv2-profile-identity__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  transform: translateY(var(--cpv2-id-text-y));
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__name,
+body[data-theme="v8"] .cpv2-profile-identity__handle,
+body[data-theme="v8"] .cpv2-profile-identity__location {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__name {
+  color: #fff;
+  font-size: var(--cpv2-id-name-size);
+  font-weight: 600;
+  letter-spacing: 0.26px;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__handle {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: var(--cpv2-id-handle-size);
+  font-weight: 400;
+  letter-spacing: 0.28px;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity__location {
+  max-height: var(--cpv2-id-loc-max-h);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: var(--cpv2-id-loc-size);
+  font-weight: 400;
+  letter-spacing: 0.24px;
+  opacity: var(--cpv2-id-loc-opacity);
+  overflow: hidden;
+}
+
+body[data-theme="v8"] .cpv2-profile-identity-spacer {
+  flex: 1;
+  min-width: 0;
+  height: var(--cpv2-id-avatar);
+  pointer-events: none;
 }
 
 body[data-theme="v8"] .cpv2-profile-bar {
@@ -61,10 +611,10 @@ body[data-theme="v8"] .cpv2-profile-bar {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
   background: #0a0a0a;
-  pointer-events: none;
 }
 
-body[data-theme="v8"] .cpv2-profile-pin.is-collapsed .cpv2-profile-bar-inner {
+body[data-theme="v8"] .cpv2-profile-bar.is-inline {
+  height: var(--cpv2-profile-closed-h);
   pointer-events: auto;
 }
 
@@ -82,7 +632,7 @@ body[data-theme="v8"] .cpv2-profile-bar-inner {
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   height: 100%;
   padding: 0 12px 0 9px;
   box-sizing: border-box;
@@ -92,8 +642,8 @@ body[data-theme="v8"] .cpv2-profile-bar-back {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 60px;
   color: #fff;
@@ -107,50 +657,1579 @@ body[data-theme="v8"] .cpv2-profile-bar-back {
   );
 }
 
-body[data-theme="v8"] .cpv2-profile-bar-avatar {
-  flex-shrink: 0;
-  width: 38px;
-  height: 38px;
-  border-radius: 60px;
-  border: 2px solid #d4145a;
+body[data-theme="v8"] .cpv2-profile-card.has-progress {
+  height: auto;
+  min-height: 0;
   overflow: hidden;
-  background: #1a1a1a;
 }
 
-body[data-theme="v8"] .cpv2-profile-bar-avatar > img {
+/* Profile page body — card + Collection Progress fill the pane. */
+body[data-theme="v8"]
+  .cpv2-profile-shell[data-variant="profile"]
+  .cpv2-profile-card.is-open {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 100%;
+  overflow: hidden;
+}
+
+body[data-theme="v8"] .cpv2-profile-card-progress {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  box-sizing: border-box;
+}
+
+/* Progress lives in the header — no nested card chrome; fills the page. */
+body[data-theme="v8"] .cpv2-profile-card-progress .cpv2-progress-panel {
+  margin: 0;
+  max-width: none;
+  min-height: 100%;
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  background-image: none;
+}
+
+body[data-theme="v8"] .cpv2-shell > .mc-continue {
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+body[data-theme="v8"] .cpv2-shell .mc-continue-carousel .mc-popular-arrow {
+  top: 50%;
+  z-index: 12;
+  transform: translateY(-50%);
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow {
+  position: relative;
+  z-index: 0;
+  /* Full-bleed past the padded shell — no side inset on the carousel. */
+  width: 100vw;
+  max-width: 100vw;
+  margin-top: var(--space-4);
+  margin-left: calc(50% - 50vw);
+  margin-right: 0;
+  padding: 0;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .home-featured-coverflow-frame {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 0;
+}
+
+/*
+ * Profile flat carousel — match mockup: wide glass card, small side peek,
+ * clothes art full-bleed top, frosted “View Theme” bar at the bottom.
+ */
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel-stage.is-flat {
+  width: 100%;
+}
+
+/* Center chevrons on the flat card band (below charcoal / name pad). */
+body[data-theme="v8"] .cpv2-profile-coverflow .mc-popular-arrow {
+  top: calc(9rem - 3.2rem + 172px);
+  left: auto;
+  right: auto;
+  z-index: 12;
+  transform: translateY(-50%);
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .mc-popular-arrow.is-prev {
+  left: 4px;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .mc-popular-arrow.is-next {
+  right: 4px;
+}
+
+/*
+ * Padding (not margin) so the swiper box includes the head zone — charcoal
+ * inside the scrollport can sit behind cards and still peek above them.
+ */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel-stage.is-flat
+  .mobile-css-carousel.swiper {
+  margin-top: 0;
+  padding-top: 9rem;
+  transform: translateY(-3.2rem);
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel-stage.is-flat
+  .swiper-backface-hidden
+  .swiper-slide {
+  /* Drop leftover coverflow translateZ so peeks stay flat. */
+  transform: none;
+  backface-visibility: visible;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel .swiper-slide {
+  width: 220px;
+  max-width: 220px;
+  height: 344px;
+  aspect-ratio: auto;
+  background: transparent;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__pack {
+  width: 100%;
+  max-width: 220px;
+  height: 344px;
+  margin-left: 9px;
+  border-radius: 1rem;
+  border: 1px solid rgb(255 255 255 / 12%);
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 25%) 0%,
+    rgb(0 0 0) 100%
+  );
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
+  box-shadow:
+    inset 5px 5px 1px -5px #ffffff4a,
+    inset -5px -4px 1px -5px #ffffff7a;
+  overflow: hidden;
+  /* Side peeks: scale/brightness → full when centered. */
+  transform: scale(var(--slide-scale, 0.85));
+  transform-origin: center center;
+  filter: brightness(var(--slide-brightness, 0.7));
+  transition:
+    transform 320ms ease,
+    filter 320ms ease;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__poster-art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: block;
+  pointer-events: none;
+}
+
+/* Glass plate above sticker — single Play Now CTA. */
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__glass-plate {
+  position: absolute;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr;
+  width: 96%;
+  height: 4.5625rem;
+  margin: 0% 0% 2% 2%;
+  padding: var(--space-2);
+  box-sizing: border-box;
+  align-items: stretch;
+  overflow: visible;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.3);
+  /* No backdrop-filter here — it becomes a backdrop root and kills the
+     play-menu glass blur (seasons plate is not nested under a filtered parent). */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Play 6x slot — hosts the unlock callout above the CTA. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-cta {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  overflow: visible;
 }
 
-body[data-theme="v8"] .cpv2-profile-bar-meta {
+/*
+ * Play Now chooser — seasons-style glass plate that morphs out of the CTA
+ * (useSeasonsMorph) with Play 1× / Play 6×.
+ */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu {
+  position: absolute;
+  /* Bleed past the Play plate so 1× / 6× read wider than the CTA. */
+  left: -1.75rem;
+  right: -1.75rem;
+  bottom: calc(100% + 0.45rem);
+  /* Above carousel side arrows (.mc-popular-arrow = 12). */
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-5) var(--space-4) var(--space-8);
+  overflow: visible;
+  isolation: isolate;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu.is-collapsed {
+  pointer-events: none;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu.is-collapsed:not([data-morphing]) {
+  visibility: hidden;
+}
+
+/* Look comes from shared .influencer-carsousel-02__thumbs-glass
+   (blur(20px) saturate(100%) brightness(1) + rim lights). */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-drawer {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-height: 0;
+}
+
+/* Same close circle as .game-pause__close / coverflow buy-confirm —
+   hung on the glass plate's top-right corner (half overlapped).
+   Lives inside the drawer so useSeasonsMorph can stagger it. */
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close {
+  position: absolute;
+  /* Past menu padding + ~half the circle so it overlaps the plate corner.
+     Position only (no transform) so the morph stagger can own transform. */
+  top: calc(-1 * var(--space-5) - 1.2rem);
+  right: calc(-1 * var(--space-4) - 1.2rem);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  min-width: 2.875rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid oklch(1 0 0 / 0.14);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    oklch(0.2 0 0 / 0.72) 0%,
+    oklch(0.12 0 0 / 0.94) 100%
+  );
+  box-shadow: none;
+  color: oklch(1 0 0 / 0.78);
+  cursor: pointer;
+  transform-origin: center center;
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close:hover {
+  border-color: oklch(1 0 0 / 0.42);
+  background: linear-gradient(
+    180deg,
+    oklch(0.28 0 0 / 0.88) 0%,
+    oklch(0.16 0 0 / 0.96) 100%
+  );
+  color: oklch(1 0 0 / 0.95);
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close:active {
+  background: linear-gradient(
+    180deg,
+    oklch(0.16 0 0 / 0.9) 0%,
+    oklch(0.1 0 0 / 0.98) 100%
+  );
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-close:focus-visible {
+  outline: 2px solid color-mix(in oklab, oklch(0.639 0.256 9.89) 70%, white);
+  outline-offset: 2px;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-title {
+  margin: 0 0 var(--space-3);
+  padding: 0 2.25rem 0 var(--space-1);
+  color: #fff;
+  font-size: var(--text-headline);
+  font-weight: 700;
+  line-height: var(--text-headline--line-height);
+  letter-spacing: var(--text-headline--letter-spacing);
+  text-align: left;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt {
+  position: relative;
+  display: flex;
+  width: 100%;
+  /* Match Play Now plate content: glass-plate 4.5625rem − pad space-2×2. */
+  height: calc(4.5625rem - 2 * var(--space-2));
+  min-height: calc(4.5625rem - 2 * var(--space-2));
+  overflow: visible;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt--compact {
+  height: calc((4.5625rem - 2 * var(--space-2)) * 0.75);
+  min-height: calc((4.5625rem - 2 * var(--space-2)) * 0.75);
+}
+
+/* Desync rim orbit from Play 6× (orbit is 7.5s). */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt--compact
+  .mcp-photo-play-cta-css-wrap {
+  animation-delay: -3.6s;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css-wrap {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__label,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__price {
+  font-size: var(--text-headline);
+  font-weight: 1000;
+  text-shadow: -3px 1px 0 #00000047;
+}
+
+/* Play 1× | coin 10K — single row: label, sep, coin, amount. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css.mcp-photo-play-cta-css--has-cost {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__cost {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.28em;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__cost::before {
+  content: "";
+  flex: 0 0 1px;
+  align-self: center;
+  width: 1px;
+  height: 1.15em;
+  margin-inline-end: 0.15em;
+  border-radius: 1px;
+  background: oklch(0 0 0);
+  box-shadow: -1px 0 0 #ffffff1c;
+  transform: skewX(-18deg);
+}
+
+/* Dom is price then icon — order so it reads coin then amount. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__price {
+  order: 2;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__cost
+  > :not(.mcp-photo-play-cta-css__price) {
+  order: 1;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-opt
+  .mcp-photo-play-cta-css__coin {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* Store-style chip — hangs off Play 6× top-right; marquee copy. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-badge {
+  position: absolute;
+  bottom: -10px;
+  /* Center on the opt regardless of badge width. */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  /* GlassBadge is 64px for one word — widen for the three-word label. */
+  width: 8.5rem;
+  font-size: var(--text-body);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* Solid tone = glass colour (GlassBadge reads it); text = flowing ink. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-badge.is-purple {
+  background: #3b0a53;
+  color: #f0e4ff;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__play-menu-badge.is-gold {
+  background: #422d0d;
+  color: #ffe08a;
+}
+
+/*
+ * Play menu open/close — spring recess + restore on an inner motion shell
+ * (outer CTA box stays unscaled for seasons-morph measure).
+ */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-cta-motion {
+  --play-now-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  transform: scale(1);
+  transform-origin: center center;
+  filter: brightness(1);
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  body[data-theme="v8"]
+    .cpv2-profile-coverflow
+    .mobile-css-carousel__glass-plate-cta-motion {
+    --play-now-spring: linear(
+      0,
+      0.0536,
+      0.1853,
+      0.3569,
+      0.5384,
+      0.7083,
+      0.8533,
+      0.9668,
+      1.0473,
+      1.0973,
+      1.1216,
+      1.1258,
+      1.1161,
+      1.0978,
+      1.0754,
+      1.0527,
+      1.0319,
+      1.0145,
+      1.0012,
+      0.9921,
+      0.9867,
+      0.9843,
+      0.9843,
+      0.9858,
+      0.9883,
+      0.9912,
+      0.994,
+      0.9966,
+      0.9986,
+      1.0002,
+      1.0012,
+      1.0018,
+      1.002,
+      1.002,
+      1.0017,
+      1.0014,
+      1.001,
+      1.0007,
+      1.0004,
+      1.0001,
+      1
+    );
+  }
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-cta-motion.is-play-cta-recess {
+  animation: mobile-css-carousel-play-now-recess 480ms var(--play-now-spring)
+    forwards;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-cta-motion.is-play-cta-restore {
+  animation: mobile-css-carousel-play-now-restore 520ms var(--play-now-spring)
+    forwards;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-cta-motion.is-play-cta-recess
+  .mcp-photo-play-cta-css-wrap {
+  animation-play-state: paused;
+}
+
+@keyframes mobile-css-carousel-play-now-recess {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  55% {
+    transform: scale(0.9);
+    filter: brightness(0.48);
+  }
+  100% {
+    transform: scale(0.95);
+    filter: brightness(0.55);
+  }
+}
+
+@keyframes mobile-css-carousel-play-now-restore {
+  0% {
+    transform: scale(0.95);
+    filter: brightness(0.55);
+  }
+  55% {
+    transform: scale(1.05);
+    filter: brightness(1.06);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="v8"]
+    .cpv2-profile-coverflow
+    .mobile-css-carousel__glass-plate-cta-motion.is-play-cta-recess,
+  body[data-theme="v8"]
+    .cpv2-profile-coverflow
+    .mobile-css-carousel__glass-plate-cta-motion.is-play-cta-restore {
+    animation: none;
+  }
+
+  body[data-theme="v8"]
+    .cpv2-profile-coverflow
+    .mobile-css-carousel__glass-plate-cta-motion.is-play-cta-recess {
+    transform: scale(0.95);
+    filter: brightness(0.55);
+  }
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  /* Pivot just under the ::after caret tip (left + half-width, bottom + tip). */
+  transform-origin: calc(2.85rem + 8px) calc(100% + 8px);
+  transform: translate(-34%, calc(-75% - 5px)) rotate(0deg) scale(1);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: 0.35rem;
+  /* Default / VideoScratch */
+  background: #3b0a53;
+  color: #f0e4ff;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  filter: drop-shadow(-3px 2px 1px black);
+  transition:
+    transform 300ms cubic-bezier(0.45, 0.05, 0.55, 0.95),
+    filter 300ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+/* VideoScratch */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-purple {
+  background: #3b0a53;
+  color: #f0e4ff;
+}
+
+/* PhotoScratch */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-gold {
+  background: #422d0d;
+  color: #fff4d6;
+}
+
+/* Seasons closed — tip-pivot tilt left; snappier than the open ease. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow.is-seasons-collapsed
+  .mobile-css-carousel__unlock-callout {
+  transform: translate(-54%, calc(-100% - 5px)) rotate(-28deg) scale(1.1);
+  filter: drop-shadow(-3px 2px 4px oklch(0 0 0 / 0.5));
+  transition:
+    transform 240ms cubic-bezier(0.45, 0.05, 0.55, 0.95),
+    filter 240ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+/* Caret pointing down into the button. */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout::after {
+  content: "";
+  position: absolute;
+  left: 2.85rem;
+  bottom: -8px;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 8px solid #3b0a53;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-purple::after {
+  border-top-color: #3b0a53;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__unlock-callout.is-gold::after {
+  border-top-color: #422d0d;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  .mcp-photo-play-cta-css-wrap {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+  /* Desync rim sheen from other CSS CTAs on this page (orbit is 7.5s). */
+  animation-delay: 1.2s;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  .mcp-photo-play-cta-css {
+  /* Headline — two steps above body on the type ramp. */
+  font-size: var(--text-headline);
+  font-weight: 600;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  > .mobile-css-carousel__glass-plate-cta:first-child
+  .mcp-photo-play-cta-css {
+  font-size: var(--text-headline);
+  gap: var(--space-1);
+  padding-inline: 0.35rem;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate
+  .mcp-photo-play-cta-css__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3em;
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Row 1: Nx ▶︎ Play · Row 2: [coin|{n}K] (+ unlock…) */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-play-mult {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-weight: 1000;
+  font-size: var(--text-headline);
+  letter-spacing: -0.2px;
+  /* Keep the multiplier “x” lowercase (no text-transform). */
+  text-transform: none;
+  text-shadow: -3px 1px 0px #00000047;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 0;
+  min-width: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price-coin {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-price-digits {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__glass-plate-play-bonus {
+  flex: 0 0 auto;
+  margin-left: 0.25em;
+  font-size: 0.88em;
+  font-weight: 500;
+  opacity: 0.92;
+  white-space: nowrap;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  /* Fit whole shirt in the glass — cover was cropping the sides. */
+  object-fit: contain;
+  object-position: top center;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__dim {
+  display: none;
+}
+
+/* Bottom frosted CTA bar (mockup “View Theme”). */
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__hud.coverflow-active-stack--html:not(.is-visible),
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__hud.coverflow-active-stack--html.is-visible,
+body[data-theme="v8"] .cpv2-profile-coverflow .mobile-css-carousel__hud {
+  left: 50%;
+  bottom: 0.75rem;
+  width: calc(100% - 1.5rem);
+  max-width: none;
+  transform: translate3d(-50%, 0, 0);
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .coverflow-buy-pack-cta,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel__hud.is-visible
+  .coverflow-buy-pack-cta {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  transform: none;
+  filter: none;
+  opacity: 1;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .coverflow-buy-pack-cta__primary,
+body[data-theme="v8"] .cpv2-profile-coverflow .coverflow-buy-pack-cta__button,
+body[data-theme="v8"] .cpv2-profile-coverflow .coverflow-buy-pack-cta__button .cta-button {
+  width: 100%;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button-glow,
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button__aurora,
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button__aurora-fallback,
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button__aurora-fallback::before,
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button__aurora-fallback::after {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button__inner,
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button__face {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 24, 28, 0.55) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: none !important;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .cta-button__label {
+  color: #fff !important;
+  font-weight: 600;
+}
+
+body[data-theme="v8"] .cpv2-profile-coverflow .home-featured-coverflow {
+  z-index: 0;
+  /* Profile chrome already clears the HUD — don't inherit home-hero spacing. */
+  padding-top: 0;
+  height: auto;
+  min-height: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-swiper"],
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-flat"] {
+  align-items: flex-start;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-swiper"]
+  .mobile-css-carousel-stage,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-flat"]
+  .mobile-css-carousel-stage {
+  height: auto;
+  min-height: 0;
+  translate: 0 0;
+  background: transparent;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow-frame,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel-shell,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel.swiper {
+  background: transparent;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel-stage
+  .packs-glow-stack {
+  display: none;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-swiper"]
+  .mobile-css-carousel-shell,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-flat"]
+  .mobile-css-carousel-shell {
+  /* Default shell is -6rem for home; keep flush under the profile bar. */
+  margin-top: 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel.swiper,
+body[data-theme="v8"]
+  .cpv2-profile-coverflow
+  .mobile-css-carousel.swiper-3d {
+  padding-top: var(--space-1);
+  padding-bottom: 0;
+}
+
+body[data-theme="v8"] .cpv2-packs-page-title,
+body[data-theme="v8"] .cpv2-theme-page-title {
+  margin: var(--space-5) 0 var(--space-3);
+  color: #fff;
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-align: center;
+}
+
+/*
+ * Packs buy page: container fills remaining viewport; cards keep intrinsic size.
+ * --cpv2-packs-top-chrome ≈ header + safe-area (~126px on phone).
+ * Full-bleed past the padded .cpv2-shell so the WebGL canvas hits viewport edges.
+ */
+body[data-theme="v8"] .cpv2-packs-coverflow {
+  --cpv2-packs-top-chrome: 7.875rem;
+  width: 100vw;
+  max-width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: 0;
+  padding: 0;
+}
+
+body[data-theme="v8"] .cpv2-packs-coverflow .home-featured-coverflow {
+  height: calc(
+    100dvh - var(--cpv2-packs-top-chrome) - var(--app-footer-offset, 0px)
+  );
+  min-height: 0;
+  padding-top: 0;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body[data-theme="v8"]
+  .cpv2-packs-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-swiper"] {
+  align-items: center;
+  justify-content: center;
+}
+
+body[data-theme="v8"]
+  .cpv2-packs-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-swiper"]
+  .mobile-css-carousel-stage {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  translate: 0 0;
+}
+
+body[data-theme="v8"]
+  .cpv2-packs-coverflow
+  .home-featured-coverflow[data-coverflow="mobile-swiper"]
+  .mobile-css-carousel-shell {
+  margin-top: 0;
+  width: 100%;
+}
+
+body[data-theme="v8"]
+  .cpv2-packs-coverflow
+  .mobile-css-carousel.swiper,
+body[data-theme="v8"]
+  .cpv2-packs-coverflow
+  .mobile-css-carousel.swiper-3d {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-4);
+}
+
+/* Packs buy page only — drop Buy Pack HUD 2rem. */
+body[data-theme="v8"] .cpv2-packs-coverflow .mobile-css-carousel__hud {
+  bottom: calc(4.9rem - 2rem);
+}
+
+/* Creator packs: taller Buy Pack than the compact 42px home mobile size. */
+body[data-theme="v8"]
+  .cpv2-packs-coverflow
+  .coverflow-buy-pack-cta
+  .mcp-photo-play-cta-css {
+  --mcp-cta-h: 3.75rem; /* 60px — DEFAULT_BUY_PACK_CTA_SIZE.mobile */
+  height: var(--mcp-cta-h);
+}
+
+body[data-theme="v8"]
+  .cpv2-packs-coverflow
+  .coverflow-buy-pack-cta
+  .cta-button {
+  --cta-h: 3.75rem !important;
+  height: var(--cta-h);
+}
+
+body[data-theme="v8"] .cpv2-theme-page-head {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Progress overlay sits above the sticky Free Play dock (z-index: 45). */
+body[data-theme="v8"] .cpv2-theme-page-head[data-open="true"] {
+  z-index: 50;
+}
+
+/* Shell already clears the HUD — don't stack mcp-top's diamond offset again. */
+body[data-theme="v8"] .cpv2-theme-page-top.mcp-top {
+  margin-top: var(--space-6);
+}
+
+body[data-theme="v8"] .cpv2-theme-page-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   min-width: 0;
   flex: 1;
 }
 
-body[data-theme="v8"] .cpv2-profile-bar-name,
-body[data-theme="v8"] .cpv2-profile-bar-handle {
+body[data-theme="v8"] .cpv2-theme-page-top .cpv2-theme-page-title {
   margin: 0;
+  text-align: left;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+/* Theme page header — Maytra pink, same size as .cpv2-theme-motion-title. */
+body[data-theme="v8"]
+  .cpv2-theme-page
+  .cpv2-theme-page-top
+  .cpv2-theme-page-title {
   overflow: hidden;
+  color: oklch(0.639 0.256 9.9);
+  font-family: var(--font-maytra, "Maytra", cursive);
+  font-size: var(--text-hero);
+  font-weight: 400;
+  letter-spacing: var(--text-hero--letter-spacing);
+  line-height: var(--text-hero--line-height);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+body[data-theme="v8"] .cpv2-theme-page-title-progress {
+  flex: 0 0 auto;
+  width: 3.75rem;
+  max-width: 3.75rem;
+  opacity: 1;
+  transition: opacity 560ms var(--cpv2-profile-ease);
+}
+
+body[data-theme="v8"]
+  .cpv2-theme-page-head[data-open="true"]
+  .cpv2-theme-page-title-progress {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--cpv2-profile-expand) var(--cpv2-profile-ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-theme="v8"] .cpv2-theme-page-title-progress .cpv2-progress-fill {
+    animation-delay: 120ms;
+  }
+
+  /* After close fade-in (560ms) — remounted fill replays grow. */
+  body[data-theme="v8"]
+    .cpv2-theme-page-title-progress
+    .cpv2-progress-fill[data-replay="true"] {
+    animation-delay: 560ms;
+  }
+}
+
+/* Same expand control as CreatorHeader — in-flow for the theme top bar. */
+body[data-theme="v8"] .cpv2-theme-page-top .cpv2-profile-expand {
+  position: relative;
+  top: auto;
+  right: auto;
+  z-index: auto;
+  flex-shrink: 0;
+  margin-left: 0;
+}
+
+/* Overlay like CreatorHeader — does not reflow carousel/photos below. */
+body[data-theme="v8"] .cpv2-theme-page-progress {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: 0fr;
+  width: 100%;
+  margin-top: var(--space-2);
+  pointer-events: none;
+  transition: grid-template-rows var(--cpv2-profile-collapse) var(--cpv2-profile-ease);
+}
+
+body[data-theme="v8"]
+  .cpv2-theme-page-head[data-open="true"]
+  .cpv2-theme-page-progress {
+  grid-template-rows: 1fr;
+  pointer-events: auto;
+}
+
+body[data-theme="v8"] .cpv2-theme-page-progress-inner {
+  overflow: hidden;
+  min-height: 0;
+  opacity: 0;
+  filter: blur(2px);
+  border-radius: 16px;
+  background: rgb(5 5 8 / 88%);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition:
+    opacity var(--cpv2-profile-collapse) var(--cpv2-profile-ease),
+    filter var(--cpv2-profile-collapse) var(--cpv2-profile-ease);
+}
+
+body[data-theme="v8"]
+  .cpv2-theme-page-head[data-open="true"]
+  .cpv2-theme-page-progress-inner {
+  opacity: 1;
+  filter: blur(0);
+}
+
+body[data-theme="v8"] .cpv2-theme-page-progress .cpv2-progress-panel {
+  margin: 0;
+  max-width: none;
+  border: 0;
+  background: transparent;
+}
+
+body[data-theme="v8"] .cpv2-theme-page-section {
+  margin-top: var(--space-2);
+}
+
+body[data-theme="v8"] .cpv2-theme-page-section + .cpv2-theme-page-section {
+  margin-top: var(--space-6);
+}
+
+body[data-theme="v8"] .cpv2-theme-motion-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+
+/* Default pink pill Buy Packs? — match Free Play glass height (~42px).
+   Always pin right even when Free Play slot is empty. */
+body[data-theme="v8"] .cpv2-theme-motion-buy {
+  flex: 0 0 auto;
+  min-width: max-content;
+  margin-left: auto;
+}
+
+body[data-theme="v8"] .cpv2-theme-motion-buy .mcp-photo-play-cta-css-wrap {
+  /* Override base max-width:max-content collapse with width:100% child. */
+  width: max-content;
+  max-width: none;
+  height: 42px;
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"] .cpv2-theme-motion-buy .mcp-photo-play-cta-css {
+  width: auto;
+  min-width: 9.5rem;
+  height: 100%;
+  border-radius: 999px;
+  padding: 0 1.15rem;
+  font-size: var(--text-body);
+  font-weight: 600;
+  overflow: hidden; /* clip mesh blobs to the pill */
+}
+
+body[data-theme="v8"] .cpv2-theme-sticky-scope {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* Air under the theme title row — keeps Free Play dock + Buy Packs aligned. */
+  padding-top: var(--space-3);
+}
+
+/* Dock sits on the toolbar row — don't push the first section down. */
+body[data-theme="v8"]
+  .cpv2-theme-sticky-scope
+  > .cpv2-theme-page-section:first-of-type {
+  margin-top: 0;
+}
+
+/*
+ * Direct child of sticky-scope so it can stick through photos.
+ * height:0 keeps document flow in the toolbar spacer; glass paints over it.
+ */
+body[data-theme="v8"] .cpv2-theme-free-play-dock {
+  position: sticky;
+  /* Clear floating top nav / diamond HUD (same token as page content). */
+  top: calc(var(--app-diamond-offset, 64px) + var(--space-3));
+  z-index: 45;
+  width: max-content;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+body[data-theme="v8"] .cpv2-theme-free-play-dock .cpv2-theme-free-play-glass {
+  pointer-events: auto;
+}
+
+/* Matches Free Play glass footprint so Buy Packs stays right. */
+body[data-theme="v8"] .cpv2-theme-free-play-spacer {
+  flex: 0 0 auto;
+  width: 9.3rem;
+  height: 42px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body[data-theme="v8"] .cpv2-theme-motion-toolbar .cpv2-theme-free-play-glass {
+  flex: 0 0 auto;
+}
+
+body[data-theme="v8"] .cpv2-theme-free-play-glass {
+  display: flex;
+  align-items: center;
+  padding: var(--space-1-5) var(--space-2-5) var(--space-1-5) var(--space-3);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background-color: rgb(5 5 8 / 72%);
+  background-image: linear-gradient(
+    238deg,
+    rgba(170, 170, 170, 0.25) 0%,
+    rgba(68, 68, 68, 0.1) 24%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition:
+    border-color 300ms cubic-bezier(0.77, 0, 0.175, 1),
+    background-image 300ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+body[data-theme="v8"] .cpv2-theme-free-play-glass.is-free-play {
+  border-color: #d4145a70;
+  background-image: linear-gradient(
+    238deg,
+    oklch(0.51 0.23 4.89 / 0.5) 0%,
+    rgba(68, 68, 68, 0.1) 24%,
+    rgba(0, 0, 0, 0.3) 50%,
+    oklch(0.65 0.3 28.96 / 0.2) 85%
+  );
+  box-shadow: inset 3px 2px 1px -2px oklch(0.71 0.2 47.83 / 0.76);
+}
+
+body[data-theme="v8"] .cpv2-theme-motion-toolbar .cpv2-free-play-clip {
+  height: calc(var(--text-body) * 1.2);
+}
+
+body[data-theme="v8"] .cpv2-theme-motion-toolbar .cpv2-free-play-track.is-on {
+  transform: translateY(calc(var(--text-body) * -1.2));
+}
+
+body[data-theme="v8"] .cpv2-theme-motion-toolbar .cpv2-free-play-label {
+  font-size: var(--text-body);
+  letter-spacing: 0.24px;
+}
+
+/* Hug the back row — don't center a tall stage under the header. */
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel-stage.stage-packs {
+  height: auto;
+  min-height: 0;
+  align-items: flex-start;
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel-shell {
+  position: relative;
+  margin-top: 0;
+  width: 100%;
+  overflow: visible;
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel.swiper,
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel.swiper-3d {
+  padding-top: var(--space-2);
+  padding-bottom: 0;
+}
+
+/* ~20% smaller than base coverflow slides (14.4rem). */
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel .swiper-slide {
+  width: 11.52rem;
+}
+
+/* Sit the Play CTA near the card bottom (pack HUD sits mid-card). */
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel__hud {
+  bottom: 0.75rem;
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel__pack {
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+/* Focus overlay: corners only — never a ring (shell-absolute, lags Swiper). */
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel__focus {
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mobile-css-carousel__video {
+  border-radius: 0.75rem;
+}
+
+/* Free play + owned: ring on the slide so it moves with coverflow. */
+body[data-theme="v8"]
+  .cpv2-theme-page
+  .mobile-css-carousel__pack.is-owned-free-play {
+  border: 2px solid oklch(0.64 0.26 9.91);
+  box-sizing: border-box;
+}
+
+body[data-theme="v8"] .cpv2-theme-page-heading {
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-3);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+/* Theme photos head: Maytra pink lead + plain card id. */
+body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  color: #fff;
+  font-size: var(--text-title);
+  font-weight: 500;
+  letter-spacing: 0.28px;
   line-height: 1.2;
 }
 
-body[data-theme="v8"] .cpv2-profile-bar-name {
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.26px;
+body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title-lead {
+  flex: 0 0 auto;
+  color: oklch(0.639 0.256 9.9);
+  font-family: var(--font-maytra, "Maytra", cursive);
+  font-size: var(--text-page);
+  font-weight: 400;
+  letter-spacing: var(--text-page--letter-spacing);
+  line-height: var(--text-page--line-height);
 }
 
-body[data-theme="v8"] .cpv2-profile-bar-handle {
-  margin-top: 2px;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 11px;
-  font-weight: 400;
+body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title-card {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #232323;
+  border-radius: 0.45rem;
+  padding: 0.3rem 0.7rem;
+  color: #fff;
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-title);
+  font-weight: 500;
   letter-spacing: 0.28px;
+  line-height: 1.2;
+  box-shadow: 0 1px 1px oklch(1 0 0 / 0.26);
+  transform: translateY(-5px) translateX(6px);
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title-card-viewport {
+  display: block;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  height: 1.2em;
+  max-width: 100%;
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title-card-track {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  transform: translateY(0);
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title-card-track.is-rolling {
+  animation: mcp-photos-title-card-roll 720ms cubic-bezier(0.33, 1, 0.32, 1)
+    forwards;
+}
+
+body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title-card-line {
+  display: block;
+  height: 1.2em;
+  overflow: hidden;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes mcp-photos-title-card-roll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="v8"] .cpv2-theme-page .mcp-photos-title-card-track.is-rolling {
+    animation: none;
+    transform: translateY(-50%);
+  }
+}
+
+body[data-theme="v8"] .cpv2-theme-page-section .mcp-photos-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  width: 100%;
+  padding: var(--space-4);
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 16px;
+  background-image: linear-gradient(
+    238deg,
+    rgba(170, 170, 170, 0.25) 0%,
+    rgba(68, 68, 68, 0.1) 24%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(169, 169, 169, 0.25) 85%
+  );
+  transition:
+    border-color 300ms cubic-bezier(0.77, 0, 0.175, 1),
+    background-image 300ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Speech-bubble notch pointing up at the motion carousel. */
+body[data-theme="v8"] .cpv2-theme-page-section .mcp-photos-panel::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  translate: -50% 0;
+  rotate: 45deg;
+  border-top: 1px solid rgba(255, 255, 255, 0.13);
+  border-left: 1px solid rgba(255, 255, 255, 0.13);
+  background: oklab(0.2 0 -0.01);
+  pointer-events: none;
+  transition: border-color 300ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+body[data-theme="v8"] .cpv2-theme-page-section .mcp-photos-panel.is-free-play {
+  border-color: #d4145a;
+  background-image: linear-gradient(
+    238deg,
+    oklch(0.51 0.23 4.89 / 0.5) 0%,
+    rgba(68, 68, 68, 0.1) 24%,
+    rgba(0, 0, 0, 0.3) 50%,
+    oklch(0.65 0.3 28.96 / 0.2) 85%
+  );
+}
+
+body[data-theme="v8"]
+  .cpv2-theme-page-section
+  .mcp-photos-panel.is-free-play::before {
+  border-top-color: #d4145a;
+  border-left-color: #d4145a;
+  background: oklch(0.19 0.04 2.33 / 0.95);
+}
+
+body[data-theme="v8"] .cpv2-theme-page-section .mcp-photo-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/*
+ * Photo cells own their enter sequence (skeleton → fade → design wipe) in
+ * McpPhotoCell — do not fade the whole cell here or it flashes/blinks under
+ * the per-cell opacity phases.
+ */
+
+body[data-theme="v8"] .cpv2-theme-page-section .mobile-css-carousel-stage.stage-packs {
+  background: transparent;
+}
+
+body[data-theme="v8"] .cpv2-theme-page-section .mobile-css-carousel-stage .packs-glow-stack {
+  display: none;
+}
+
+body[data-theme="v8"] .cpv2-progress-row-hit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
 }
 
 body[data-theme="v8"] .cpv2-profile-card {
@@ -159,7 +2238,7 @@ body[data-theme="v8"] .cpv2-profile-card {
   display: block;
   width: 100%;
   height: 178px;
-  margin-top: 20px;
+  margin-top: 0;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
@@ -167,10 +2246,6 @@ body[data-theme="v8"] .cpv2-profile-card {
   text-align: left;
   background: #0a0a0a;
   isolation: isolate;
-}
-
-body[data-theme="v8"] .cpv2-profile-card.is-collapsed {
-  pointer-events: none;
 }
 
 body[data-theme="v8"] .cpv2-profile-card-bg {
@@ -269,28 +2344,40 @@ body[data-theme="v8"] .cpv2-profile-card-follow {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 81px;
-  height: 38px;
-  padding: 0 16px;
+  height: 36px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0 var(--space-3-5);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 60px;
+  border-radius: 999px;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   letter-spacing: 0.24px;
+  text-decoration: none;
   cursor: pointer;
-  opacity: 1;
+  /* Match expand / back: diagonal glass fill reads as inset bevel. */
   background-image: linear-gradient(
-    180deg,
-    rgba(170, 170, 170, 0.25) 0%,
-    rgba(68, 68, 68, 0.1) 24%,
+    120deg,
+    rgba(170, 170, 170, 0.25) 10%,
+    rgba(68, 68, 68, 0.1) 29%,
     rgba(0, 0, 0, 0.3) 50%,
     rgba(169, 169, 169, 0.25) 85%
   );
 }
 
+body[data-theme="v8"] .cpv2-profile-card-follow:active {
+  transform: scale(0.98);
+}
+
 body[data-theme="v8"] .cpv2-profile-card-follow.is-following {
-  opacity: 0.85;
+  background-image: linear-gradient(
+    120deg,
+    rgba(170, 170, 170, 0.14) 10%,
+    rgba(68, 68, 68, 0.06) 29%,
+    rgba(0, 0, 0, 0.22) 50%,
+    rgba(169, 169, 169, 0.14) 85%
+  );
 }
 
 body[data-theme="v8"] .cpv2-profile-card-body {
@@ -307,7 +2394,7 @@ body[data-theme="v8"] .cpv2-profile-card-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   width: 100%;
 }
 
@@ -315,7 +2402,7 @@ body[data-theme="v8"] .cpv2-profile-card-main {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -341,23 +2428,23 @@ body[data-theme="v8"] .cpv2-profile-card-avatar > img {
 body[data-theme="v8"] .cpv2-profile-card-meta {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   flex: 1;
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
 body[data-theme="v8"] .cpv2-profile-card-identity {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 body[data-theme="v8"] .cpv2-profile-card-name {
   margin: 0;
   color: #fff;
-  font-size: 16px;
+  font-size: var(--text-display);
   font-weight: 600;
   letter-spacing: 0.32px;
   line-height: 1.2;
@@ -366,7 +2453,7 @@ body[data-theme="v8"] .cpv2-profile-card-name {
 body[data-theme="v8"] .cpv2-profile-card-handle {
   margin: 0;
   color: rgba(255, 255, 255, 0.7);
-  font-size: 14px;
+  font-size: var(--text-headline);
   font-weight: 400;
   letter-spacing: 0.28px;
   line-height: 1.2;
@@ -375,7 +2462,7 @@ body[data-theme="v8"] .cpv2-profile-card-handle {
 body[data-theme="v8"] .cpv2-profile-card-location {
   margin: 0;
   color: rgba(255, 255, 255, 0.7);
-  font-size: 11px;
+  font-size: var(--text-body);
   font-weight: 400;
   letter-spacing: 0.24px;
   line-height: 1.2;
@@ -383,31 +2470,59 @@ body[data-theme="v8"] .cpv2-profile-card-location {
 
 body[data-theme="v8"] .cpv2-profile-card-socials {
   display: grid;
-  grid-template-columns: repeat(2, 32px);
-  grid-template-rows: repeat(2, 32px);
-  gap: 4px;
+  grid-template-columns: repeat(2, 40px);
+  grid-template-rows: repeat(2, 40px);
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
   justify-self: end;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 821px) {
+  body[data-theme="v8"] .cpv2-profile-card-main {
+    flex: 1;
+    justify-content: center;
+    grid-template-columns: auto auto;
+  }
+
   body[data-theme="v8"] .cpv2-profile-card-socials {
-    grid-template-columns: repeat(3, 32px);
-    grid-template-rows: 32px;
+    grid-template-columns: repeat(3, 40px);
+    grid-template-rows: 40px;
   }
 }
 
 body[data-theme="v8"] .cpv2-profile-card-social {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 6px;
+  border-radius: 8px;
   color: #fff;
   background: rgba(0, 0, 0, 0.25);
+}
+
+body[data-theme="v8"] .cpv2-profile-card-social.is-skeleton {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  animation: cpv2-social-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes cpv2-social-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="v8"] .cpv2-profile-card-social.is-skeleton {
+    animation: none;
+  }
 }
 
 /* —— Section title —— */
@@ -416,11 +2531,17 @@ body[data-theme="v8"] .cpv2-section-title {
   scroll-margin-top: 12px;
   margin: 0;
   color: #fff;
-  font-size: 20px;
+  font-size: var(--text-display);
   font-weight: 600;
   letter-spacing: 0.4px;
   text-align: center;
   line-height: 1.2;
+}
+
+body[data-theme="v8"] #creator-pack-offers.cpv2-section-title {
+  position: relative;
+  z-index: 3;
+  margin-bottom: var(--space-3);
 }
 
 /* —— Pack section (homepage coverflow, creator-filtered) —— */
@@ -435,8 +2556,10 @@ body[data-theme="v8"] .cpv2-pack-section {
 
 body[data-theme="v8"] .cpv2-pack-coverflow {
   position: relative;
-  width: calc(100% + 24px);
-  margin-left: -12px;
+  /* Break out of the centered shell so the slider matches the homepage. */
+  width: 100vw;
+  max-width: 100vw;
+  margin-left: calc(50% - 50vw);
   min-width: 0;
   overflow: visible;
 }
@@ -448,68 +2571,18 @@ body[data-theme="v8"] .cpv2-pack-coverflow .home-featured-coverflow-frame {
 
 body[data-theme="v8"] .cpv2-pack-coverflow .home-featured-coverflow {
   width: 100%;
-  /* ~30% smaller than the previous 52dvh / 460px stage. */
-  height: min(36.4dvh, 322px);
-  min-height: 301px;
   padding-top: 0;
   overflow: visible;
   -webkit-mask-image: none;
   mask-image: none;
 }
 
-body[data-theme="v8"] .cpv2-pack-coverflow .home-featured-coverflow.is-loading {
-  height: min(36.4dvh, 322px);
-  min-height: 301px;
-}
-
-body[data-theme="v8"] .cpv2-pack-coverflow
-  .home-featured-coverflow[data-coverflow="mobile-swiper"]
-  .mobile-css-carousel-stage {
-  /* Nudge packs + CTA down so Buy Pack text clears the stage edge. */
-  translate: 0 1.25rem;
-}
-
-body[data-theme="v8"] .cpv2-pack-coverflow
-  .home-featured-coverflow[data-coverflow="mobile-swiper"]
-  .mobile-css-carousel-shell {
-  transform: none;
-}
-
-body[data-theme="v8"] .cpv2-pack-coverflow
-  .home-featured-coverflow[data-coverflow="mobile-swiper"]
-  .mobile-css-carousel .swiper-slide {
-  width: 10.08rem; /* 14.4rem * 0.7 */
-}
-
-body[data-theme="v8"] .cpv2-pack-coverflow
-  .home-featured-coverflow[data-coverflow="mobile-swiper"]
-  .mobile-css-carousel__hud .coverflow-buy-pack-cta {
-  transform: scale(0.7);
-  transform-origin: center bottom;
-}
-
-/* Keep the Buy Pack HUD fully below the pack face (not clipped mid-label). */
-body[data-theme="v8"] .cpv2-pack-coverflow
-  .home-featured-coverflow[data-coverflow="mobile-swiper"]
-  .mobile-css-carousel__hud {
-  bottom: 3.4rem;
-}
-
-body[data-theme="v8"] .cpv2-pack-coverflow
-  .home-featured-coverflow[data-coverflow="mobile-swiper"]
-  .mobile-css-carousel__hud.coverflow-active-stack--html,
-body[data-theme="v8"] .cpv2-pack-coverflow
-  .home-featured-coverflow[data-coverflow="mobile-swiper"]
-  .mobile-css-carousel__hud.coverflow-active-stack--html.is-visible {
-  transform: translate3d(-50%, 0.35rem, 40px);
-}
-
 body[data-theme="v8"] .cpv2-pack-disclaimer {
   /* Coverflow stage is taller than the pack art; sit just under the CTA. */
   margin: calc(-2.25rem + 1rem) 0 0;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--text-body);
   font-weight: 500;
   letter-spacing: 0.24px;
   line-height: 1.35;
@@ -517,6 +2590,18 @@ body[data-theme="v8"] .cpv2-pack-disclaimer {
   opacity: 0.3;
   position: relative;
   z-index: 2;
+}
+
+@media (max-width: 1023px) {
+  body[data-theme="v8"] .cpv2-pack-disclaimer {
+    transform: translateY(-10.5rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  body[data-theme="v8"] .cpv2-pack-disclaimer {
+    transform: translateY(-2rem);
+  }
 }
 
 body[data-theme="v8"] .cpv2-pack-odds {
@@ -538,25 +2623,32 @@ body[data-theme="v8"] .cpv2-pack-odds {
 body[data-theme="v8"] .cpv2-progress-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   width: 100%;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 16px;
   box-sizing: border-box;
   background-image: linear-gradient(
-    216deg,
-    rgba(170, 170, 170, 0.25) 0%,
+    354deg,
+    rgb(170 170 170 / 6%) 0%,
     rgba(68, 68, 68, 0.1) 24%,
     rgba(0, 0, 0, 0.3) 50%,
-    rgba(169, 169, 169, 0.25) 85%
+    rgb(228 0 128 / 21%) 85%
   );
+}
+
+@media (min-width: 1024px) {
+  body[data-theme="v8"] .cpv2-progress-panel {
+    max-width: 84ch;
+    margin: var(--space-8) auto;
+  }
 }
 
 body[data-theme="v8"] .cpv2-progress-title {
   margin: 0;
   color: #fff;
-  font-size: 16px;
+  font-size: var(--text-headline);
   font-weight: 600;
   letter-spacing: 0.32px;
   line-height: 1.2;
@@ -565,13 +2657,12 @@ body[data-theme="v8"] .cpv2-progress-title {
 body[data-theme="v8"] .cpv2-progress-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Desktop prefers 3 columns; the floor drops to 2, then 1, when a row can't fit. */
 body[data-theme="v8"] .cpv2-progress-themes {
   display: block;
   min-width: 0;
@@ -582,7 +2673,7 @@ body[data-theme="v8"] .cpv2-progress-themes {
 body[data-theme="v8"] .cpv2-progress-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px 2rem;
+  gap: var(--space-2) var(--space-8);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -594,16 +2685,10 @@ body[data-theme="v8"] .cpv2-progress-grid {
   }
 }
 
-@container cpv2-progress (min-width: 760px) {
-  body[data-theme="v8"] .cpv2-progress-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 body[data-theme="v8"] .cpv2-progress-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   min-height: 15px;
 }
@@ -615,25 +2700,36 @@ body[data-theme="v8"] .cpv2-progress-row.is-skeleton {
 }
 
 body[data-theme="v8"] .cpv2-progress-label {
-  flex: 0 1 60px;
-  width: auto;
-  max-width: 60px;
+  flex: 0 0 auto;
+  display: inline-grid;
+  justify-items: start;
+  /*
+    rem so Total’s larger font doesn’t widen its column. 4rem clears the
+    widest glyph (Teacher ≈54px) — char-count “Firegirl” is narrower in this face.
+  */
+  min-width: 4rem;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--text-body);
   font-weight: 500;
   letter-spacing: 0.24px;
   line-height: 1.2;
   white-space: nowrap;
+}
+
+body[data-theme="v8"] .cpv2-progress-grid .cpv2-progress-label::after {
+  content: var(--cpv2-progress-widest, "");
+  height: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 body[data-theme="v8"] .cpv2-progress-row.is-total {
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }
 
 body[data-theme="v8"] .cpv2-progress-row.is-total .cpv2-progress-label {
-  font-size: 14px;
+  font-size: var(--text-headline);
   letter-spacing: 0.28px;
 }
 
@@ -643,20 +2739,96 @@ body[data-theme="v8"] .cpv2-progress-track {
   align-items: center;
   min-width: 0;
   height: 15px;
-  padding: 2px 14px 2px 2px;
+  padding: var(--space-0-5) var(--space-3-5) var(--space-0-5) var(--space-0-5);
   border-radius: 30px;
   border: 1px solid rgba(255, 255, 255, 0.05);
   background: rgba(255, 255, 255, 0.11);
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
+}
+
+body[data-theme="v8"] .cpv2-progress-value {
+  flex: 0 0 auto;
+  min-width: 2.75em;
+  color: #fff;
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  text-align: right;
+}
+
+@property --cpv2-progress {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
 }
 
 body[data-theme="v8"] .cpv2-progress-fill {
+  position: relative;
   display: block;
+  width: var(--cpv2-progress, 0%);
   height: 100%;
   min-height: 9px;
   border-radius: 60px 0 0 60px;
   background: linear-gradient(90deg, #aa004f, rgba(170, 0, 79, 0.5));
+  box-shadow:
+    inset 1px 1px 0px -1px #ffffff,
+    inset 1px 1px 0px -0.5px #ff79b7,
+    0 0px 20px 4px #630020,
+    0px 0px 16px 0px #ff0082;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-theme="v8"] .cpv2-progress-fill {
+    animation: cpv2-progress-grow 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    /* After splash + panel enter (280ms) + a beat — grow was getting spent while the panel faded in. */
+    animation-delay: calc(640ms + min(var(--cpv2-i, 0), 5) * 40ms);
+  }
+
+  /* Profile accordion: remount replays grow — keep delay short for reopen. */
+  body[data-theme="v8"] .cpv2-profile-shell .cpv2-progress-fill {
+    animation-delay: calc(120ms + min(var(--cpv2-i, 0), 5) * 40ms);
+  }
+
+  body[data-theme="v8"] .cpv2-profile-shell .cpv2-progress-panel.cpv2-enter {
+    animation-delay: 40ms;
+  }
+}
+
+@keyframes cpv2-progress-grow {
+  from {
+    width: 0%;
+  }
+
+  to {
+    width: var(--cpv2-progress, 0%);
+  }
+}
+
+body[data-theme="v8"] .cpv2-progress-fill::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 5px;
+  right: 1px;
+  height: 2px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(
+    3deg,
+    oklch(0.69 0.32 348.63),
+    oklch(0.75 0.21 54.14) 22%,
+    oklch(0.68 0.31 355.85) 50%,
+    oklch(0.71 0.27 355.85) 78%,
+    oklch(0.75 0.21 54)
+  );
+  box-shadow:
+    0 0 3px oklch(1 0 0 / 0),
+    0 0 8px oklch(0.83 0.16 343.76);
+  transform: translateY(-20%);
+  -webkit-mask-image: linear-gradient(270deg, transparent 0%, black, transparent 120%);
+  mask-image: linear-gradient(270deg, transparent 0%, black, transparent 120%);
 }
 
 /* —— Theme collection cards —— */
@@ -664,15 +2836,15 @@ body[data-theme="v8"] .cpv2-progress-fill {
 body[data-theme="v8"] .cpv2-theme-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   width: 100%;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 821px) {
   body[data-theme="v8"] .cpv2-theme-stack {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
   }
 }
 
@@ -683,7 +2855,7 @@ body[data-theme="v8"] .cpv2-theme-card {
   flex-direction: column;
   gap: 11px;
   width: 100%;
-  padding: 16px;
+  padding: var(--space-4);
   /* Visible so motion-tile play CTA can hang below the tile. */
   overflow: visible;
   isolation: isolate;
@@ -728,6 +2900,9 @@ body[data-theme="v8"] .cpv2-theme-card-glow {
   border-top-right-radius: 0;
   pointer-events: none;
   opacity: 0.2;
+  /* Isolate 48px/28px filter blur from CTA orbit invalidation; skip offscreen. */
+  contain: paint;
+  content-visibility: auto;
 }
 
 body[data-theme="v8"] .cpv2-theme-card-glow-blob {
@@ -767,14 +2942,14 @@ body[data-theme="v8"] .cpv2-theme-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
 }
 
 body[data-theme="v8"] .cpv2-theme-card-identity {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -797,13 +2972,19 @@ body[data-theme="v8"] .cpv2-theme-card-avatar > img {
 body[data-theme="v8"] .cpv2-theme-card-title {
   margin: 0;
   color: #fff;
-  font-size: 16px;
+  font-size: var(--text-headline);
   font-weight: 600;
   letter-spacing: 0.32px;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 820px) {
+  body[data-theme="v8"] .cpv2-theme-card-title {
+    font-size: var(--text-title);
+  }
 }
 
 body[data-theme="v8"] .cpv2-theme-card-count {
@@ -818,18 +2999,35 @@ body[data-theme="v8"] .cpv2-theme-card-count {
   white-space: nowrap;
 }
 
-/* Figma 229:6542 — Free Play? switch, off by default. */
+/* Figma 229:6542 — Free Play? switch, off by default.
+ * One button (not label>button) so iOS doesn't drop/double-fire taps. */
 body[data-theme="v8"] .cpv2-free-play {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  appearance: none;
+}
+
+body[data-theme="v8"] .cpv2-free-play-clip,
+body[data-theme="v8"] .cpv2-free-play-switch,
+body[data-theme="v8"] .cpv2-free-play-knob,
+body[data-theme="v8"] .cpv2-free-play-label {
+  pointer-events: none;
 }
 
 body[data-theme="v8"] .cpv2-free-play-clip {
-  height: 14px;
+  height: calc(var(--text-title) * 1.2);
   overflow: hidden;
 }
 
@@ -840,15 +3038,15 @@ body[data-theme="v8"] .cpv2-free-play-track {
 }
 
 body[data-theme="v8"] .cpv2-free-play-track.is-on {
-  transform: translateY(-14px);
+  transform: translateY(calc(var(--text-title) * -1.2));
 }
 
 body[data-theme="v8"] .cpv2-free-play-label {
   color: #fff;
-  font-size: 12px;
+  font-size: var(--text-title);
   font-weight: 500;
   letter-spacing: 0.24px;
-  line-height: 14px;
+  line-height: 1.2;
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
@@ -865,14 +3063,13 @@ body[data-theme="v8"] .cpv2-free-play-on {
 
 body[data-theme="v8"] .cpv2-free-play-switch {
   position: relative;
+  display: block;
   flex-shrink: 0;
-  width: 40px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 80px;
-  background: #d9d9d9;
-  cursor: pointer;
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  background: oklch(0.35 0.01 285);
+  transition: background 160ms ease;
 }
 
 body[data-theme="v8"] .cpv2-free-play-switch.is-on {
@@ -881,32 +3078,33 @@ body[data-theme="v8"] .cpv2-free-play-switch.is-on {
 
 body[data-theme="v8"] .cpv2-free-play-knob {
   position: absolute;
-  top: 1px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 80px;
-  background: #272727;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px oklch(0 0 0 / 0.35);
   transition: transform 160ms ease;
 }
 
 body[data-theme="v8"] .cpv2-free-play-switch.is-on .cpv2-free-play-knob {
   transform: translateX(20px);
-  background: #fff;
 }
 
-body[data-theme="v8"] .cpv2-free-play-switch:focus-visible {
+body[data-theme="v8"] .cpv2-free-play:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+  border-radius: 8px;
 }
 
 body[data-theme="v8"] .cpv2-theme-card-row {
   display: flex;
   justify-content: stretch;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   overflow: hidden;
-  padding-bottom: 18px;
+  padding-bottom: var(--space-4-5);
 }
 
 body[data-theme="v8"] .cpv2-motion-tile {
@@ -1135,7 +3333,7 @@ body[data-theme="v8"] .cpv2-motion-tile-lock-msg {
   right: 2px;
   z-index: 2;
   color: #fff;
-  font-size: 9px;
+  font-size: var(--text-caption);
   font-weight: 500;
   letter-spacing: 0.18px;
   line-height: 1.15;
@@ -1151,11 +3349,11 @@ body[data-theme="v8"] .cpv2-motion-tile-progress {
   align-items: center;
   gap: 5px;
   min-width: 61px;
-  padding: 4px 6px;
+  padding: var(--space-1) var(--space-1-5);
   border-radius: 30px;
   background: rgba(0, 0, 0, 0.5);
   color: #fff;
-  font-size: 10px;
+  font-size: var(--text-caption);
   font-weight: 500;
   letter-spacing: 0.19px;
   line-height: 1;
@@ -1186,9 +3384,9 @@ body[data-theme="v8"] .cpv2-motion-tile-scratch {
   z-index: 2;
   display: flex;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-1);
   color: #fff;
-  font-size: 8px;
+  font-size: var(--text-caption);
   font-weight: 500;
   letter-spacing: 0.16px;
   line-height: 1.15;
@@ -1219,9 +3417,9 @@ body[data-theme="v8"] .cpv2-premium-banner {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   width: 100%;
-  padding: 10px 12px 12px;
+  padding: var(--space-2-5) var(--space-3) var(--space-3);
   border-radius: 12px;
   border: 1px solid rgba(232, 193, 156, 0.18);
   background: linear-gradient(
@@ -1258,15 +3456,15 @@ body[data-theme="v8"] .cpv2-premium-banner-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 body[data-theme="v8"] .cpv2-premium-banner-title {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--text-title);
   font-weight: 600;
   letter-spacing: 0.24px;
 }
@@ -1276,7 +3474,7 @@ body[data-theme="v8"] .cpv2-premium-locks {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
   padding: 5px 8px;
   list-style: none;
@@ -1334,7 +3532,7 @@ body[data-theme="v8"] .cpv2-premium-lock.is-locked {
 body[data-theme="v8"] .cpv2-premium-banner-body {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 body[data-theme="v8"] .cpv2-premium-preview {
@@ -1381,16 +3579,16 @@ body[data-theme="v8"] .cpv2-premium-copy {
   flex: 1;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
   min-height: 61px;
 }
 
 body[data-theme="v8"] .cpv2-premium-copy > p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-title);
   letter-spacing: 0.28px;
-  line-height: 19px;
+  line-height: 1.2;
 }
 
 body[data-theme="v8"] .cpv2-premium-copy .is-gold {
@@ -1407,12 +3605,12 @@ body[data-theme="v8"] .cpv2-premium-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 body[data-theme="v8"] .cpv2-premium-win {
   color: rgba(255, 255, 255, 0.7);
-  font-size: 12px;
+  font-size: var(--text-body);
   font-weight: 500;
   letter-spacing: 0.2px;
 }
@@ -1420,8 +3618,8 @@ body[data-theme="v8"] .cpv2-premium-win {
 body[data-theme="v8"] .cpv2-premium-win-amt {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  margin-left: 4px;
+  gap: var(--space-0-5);
+  margin-left: var(--space-1);
   color: #fff;
   font-weight: 600;
 }
@@ -1431,11 +3629,11 @@ body[data-theme="v8"] .cpv2-premium-locked {
   align-items: center;
   gap: 5px;
   min-height: 33px;
-  padding: 6px 12px;
+  padding: var(--space-1-5) var(--space-3);
   border: 1px solid rgba(255, 179, 3, 0.2);
   border-radius: 60px;
   color: #ffc640;
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 600;
   letter-spacing: 0.2px;
   cursor: default;
@@ -1469,7 +3667,7 @@ body[data-theme="v8"] .cpv2-premium-locked-label {
 body[data-theme="v8"] .cpv2-premium-locked-price {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-0-5);
   color: #fff;
   font-weight: 700;
   line-height: 1;
@@ -1483,11 +3681,12 @@ body[data-theme="v8"] .cpv2-diamonds-cta {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   min-height: 96px;
-  padding: 18px 16px;
-  overflow: hidden;
+  margin-top: var(--space-8);
+  padding: var(--space-4-5) var(--space-4);
+  overflow: visible;
   border: 1px solid rgba(213, 3, 255, 0.18);
   border-radius: 16px;
   color: #fff;
@@ -1504,7 +3703,7 @@ body[data-theme="v8"] .cpv2-diamonds-cta {
 body[data-theme="v8"] .cpv2-diamonds-cta-title {
   position: relative;
   z-index: 1;
-  font-size: 18px;
+  font-size: var(--text-headline);
   font-weight: 600;
   letter-spacing: 0.36px;
   line-height: 1.2;
@@ -1515,11 +3714,11 @@ body[data-theme="v8"] .cpv2-diamonds-cta-btn {
   z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px 16px;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid rgba(213, 3, 255, 0.2);
   border-radius: 60px;
-  font-size: 12px;
+  font-size: var(--text-body);
   font-weight: 600;
   letter-spacing: 0.24px;
   background-image: linear-gradient(
@@ -1534,21 +3733,21 @@ body[data-theme="v8"] .cpv2-diamonds-cta-btn {
 
 body[data-theme="v8"] .cpv2-diamonds-orb {
   position: absolute;
-  z-index: 0;
+  z-index: 2;
   pointer-events: none;
   opacity: 0.9;
   filter: drop-shadow(0 4px 10px rgba(180, 0, 255, 0.35));
 }
 
 body[data-theme="v8"] .cpv2-diamonds-orb.is-a {
-  top: -14px;
-  right: 8px;
+  top: -22px;
+  right: -10px;
   transform: rotate(18deg);
 }
 
 body[data-theme="v8"] .cpv2-diamonds-orb.is-b {
-  left: -8px;
-  bottom: 8px;
+  left: -16px;
+  bottom: -14px;
   transform: rotate(-17deg);
 }
 
@@ -1566,9 +3765,10 @@ body[data-theme="v8"] .cpv2-ultra-panel {
   flex-direction: column;
   align-items: center;
   width: 100%;
+  margin-top: var(--space-8);
   height: var(--cpv2-ultra-panel-h);
   max-height: var(--cpv2-ultra-panel-h);
-  padding: 14px 16px 0;
+  padding: var(--space-3-5) var(--space-4) 0;
   /* Let the gold video offset outside the framed panel */
   overflow: visible;
   border: 1px solid rgba(255, 255, 255, 0.13);
@@ -1613,7 +3813,7 @@ body[data-theme="v8"] .cpv2-ultra-card-outline {
   z-index: 1;
   width: calc(var(--cpv2-ultra-card-w) * 1.1 + 10px);
   height: calc(var(--cpv2-ultra-card-h) * 1.1);
-  padding: 2px;
+  padding: var(--space-0-5);
   border-radius: 18px;
   box-sizing: border-box;
   pointer-events: none;
@@ -1694,7 +3894,7 @@ body[data-theme="v8"] .cpv2-ultra-title {
   margin: 0;
   transform: translateX(-50%);
   color: #ffc640;
-  font-size: 16px;
+  font-size: var(--text-headline);
   font-weight: 500;
   letter-spacing: 0.32px;
   line-height: 1.2;
@@ -1736,7 +3936,7 @@ body[data-theme="v8"] .cpv2-ultra-locked {
   align-items: center;
   gap: 5px;
   min-height: 33px;
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid rgba(255, 179, 3, 0.2);
   border-radius: 60px;
   color: #ffc640;
@@ -1775,7 +3975,7 @@ body[data-theme="v8"] .cpv2-ultra-locked-label {
 body[data-theme="v8"] .cpv2-ultra-locked-price {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-0-5);
   color: #fff;
   font-weight: 700;
   line-height: 1;
@@ -1792,7 +3992,7 @@ body[data-theme="v8"] .cpv2-ultra-reward {
   margin: 0;
   transform: translateX(-50%);
   color: rgba(255, 255, 255, 0.7);
-  font-size: 14px;
+  font-size: var(--text-title);
   font-weight: 400;
   letter-spacing: 0.28px;
   line-height: 1.35;
@@ -1811,10 +4011,11 @@ body[data-theme="v8"] .cpv2-ultra-stars {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  width: 112px;
+  gap: var(--space-1);
+  width: max-content;
+  min-width: 33px;
   height: 33px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   box-sizing: border-box;
   border: 1px solid #5c5446;
   border-radius: 16px;
@@ -1831,58 +4032,13 @@ body[data-theme="v8"] .cpv2-ultra-star.is-filled {
   height: 25px;
 }
 
-/* —— Footer —— */
-
-body[data-theme="v8"] .cpv2-site-footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 8px 0 4px;
-  text-align: center;
-}
-
-body[data-theme="v8"] .cpv2-site-footer-tagline {
-  margin: 0;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.28px;
-  line-height: 1.2;
-}
-
-body[data-theme="v8"] .cpv2-site-footer-tagline .is-pink {
-  color: #d4145a;
-}
-
-body[data-theme="v8"] .cpv2-site-footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 8px;
-  max-width: 320px;
-}
-
-body[data-theme="v8"] .cpv2-site-footer-links > button,
-body[data-theme="v8"] .cpv2-site-footer-links > a {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0.24px;
-  line-height: 1.2;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-body[data-theme="v8"] .cpv2-site-footer-links > button:hover,
-body[data-theme="v8"] .cpv2-site-footer-links > a:hover {
-  color: #fff;
+body[data-theme="v8"] .cpv2-ultra-dot {
+  display: block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2e2e2e;
 }
 
 /* Shell spacing tweak for influencer layout */
@@ -1891,7 +4047,7 @@ body[data-theme="v8"] .cpv2-page.no-sticky-cta .cpv2-shell {
 }
 
 body[data-theme="v8"] .cpv2-shell:has(.cpv2-influencer) {
-  gap: 27px;
+  gap: var(--gap-section);
 }
 
 /* Hide legacy tall hero header styles when new card is present */
@@ -1903,7 +4059,7 @@ body[data-theme="v8"] .cpv2-shell:has(.cpv2-profile-card) .cpv2-header {
 body[data-theme="v8"] .cpv2-page-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 27px;
+  gap: var(--gap-section);
 }
 
 body[data-theme="v8"] .cpv2-skeleton-bar,
@@ -1921,10 +4077,10 @@ body[data-theme="v8"] .cpv2-skeleton-profile {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
   width: 100%;
   height: 178px;
-  margin-top: 20px;
+  margin-top: var(--space-5);
   padding: 58px 16px 14px 32px;
   box-sizing: border-box;
   overflow: hidden;
@@ -1954,9 +4110,9 @@ body[data-theme="v8"] .cpv2-skeleton-meta {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
 body[data-theme="v8"] .cpv2-skeleton-bar.is-name {
@@ -1985,7 +4141,7 @@ body[data-theme="v8"] .cpv2-skeleton-coverflow {
   width: calc(100% + 24px);
   height: min(52dvh, 460px);
   min-height: 430px;
-  margin-left: -12px;
+  margin-left: calc(var(--space-3) * -1);
   border-radius: 16px;
 }
 

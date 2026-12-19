@@ -11,6 +11,8 @@ import {
   shouldMeasureWithPillGeometry,
   type StatusDotMetric,
 } from "./coverflowStatusMetrics";
+import { useMcpCtaGradMotion } from "@/components/creator/useMcpCtaGradMotion";
+import "@/components/creator/mcp-photo-play-cta-css.css";
 
 type DotMetric = StatusDotMetric;
 
@@ -49,6 +51,7 @@ export function CoverflowStatusPager({
   const total = Math.max(0, Math.floor(count));
   const active = Math.min(Math.max(0, activeIndex), Math.max(0, total - 1));
   const interactive = typeof onSelectIndex === "function";
+  const gradWrapRef = useMcpCtaGradMotion(interactive);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -137,9 +140,9 @@ export function CoverflowStatusPager({
     if (!sample) return;
     const x = sample.center - pillWRef.current / 2;
     pill.style.transition = animate
-      ? "transform 320ms cubic-bezier(0.34, 1.45, 0.48, 1)"
+      ? "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)"
       : "none";
-    pill.style.transform = `translate3d(${x}px, -50%, 0)`;
+    pill.style.transform = `translate3d(${x}px, 0, 0)`;
   }, []);
 
   const ensureActiveVisible = useCallback(
@@ -332,6 +335,17 @@ export function CoverflowStatusPager({
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [ensureActiveVisible, measure, paintPill]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const pinY = () => {
+      if (el.scrollTop) el.scrollTop = 0;
+    };
+    pinY();
+    el.addEventListener("scroll", pinY, { passive: true });
+    return () => el.removeEventListener("scroll", pinY);
+  }, []);
 
   useEffect(
     () => () => {
@@ -556,7 +570,12 @@ export function CoverflowStatusPager({
               onPointerUp={endScrub}
               onPointerCancel={endScrub}
             >
-              <span className="coverflow-status-pager__pill-face" />
+              <div
+                ref={gradWrapRef}
+                className="coverflow-status-pager__pill-rim mcp-photo-play-cta-css-wrap"
+              >
+                <span className="coverflow-status-pager__pill-face mcp-photo-play-cta-css" />
+              </div>
             </span>
           ) : null}
           {Array.from({ length: total }, (_, index) => {

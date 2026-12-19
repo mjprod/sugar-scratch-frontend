@@ -1,0 +1,83 @@
+/*
+ * VideoInfluencer: same shell/chevrons/thumbs as InfluencerCarsousel02.
+ * Scene strip is video; pack cutouts stay hidden (CTA plate kept).
+ */
+
+/*
+ * Fill the whole clip. TurboScratch scenes use top/left 50% + translate(-50%)
+ * for 16:9 plates — that fights inset:0 here and parks the webp top-left
+ * unscaled. Reset those so VideoScratch posters/videos object-fit: cover.
+ */
+.video-influencer .influencer-carsousel-02__scene-clip video,
+.video-influencer .influencer-carsousel-02__scene-clip img {
+  position: absolute;
+  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  transform: none;
+  object-fit: cover;
+  object-position: top center;
+}
+
+/* Webp stays visible until the video has a decoded frame (no black flash). */
+.video-influencer .influencer-carsousel-02__scene-clip video {
+  z-index: 1;
+  opacity: 0;
+}
+.video-influencer .influencer-carsousel-02__scene-clip video.is-ready {
+  opacity: 1;
+}
+
+/* Drop the clothes card — video scene is the hero. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__poster-art,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__poster,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__dim,
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__lock-shade {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Full-bright video — kill the photo-carousel floor fade mask on scenes. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .influencer-carsousel-02__scene-clip {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Diamond mark ↔ price digits on purple Play CTAs. */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02
+  .mobile-css-carousel__glass-plate-price {
+  gap: 0.15rem;
+}
+
+/*
+ * Script name — same Maytra treatment as PhotoScratch, but in front of the
+ * video scenes and 1dvh above the Play Now dock (centered).
+ */
+body[data-theme="v8"]
+  .video-influencer.influencer-carsousel-02.cpv2-profile-coverflow.is-viewport-bleed
+  .mobile-css-carousel__stage-name {
+  top: auto;
+  bottom: calc(
+    var(--carsousel-02-play-bottom, 0px) - var(--carsousel-02-play-drop, 2dvh) +
+      4.5625rem + 1dvh
+  );
+  /* Above scene strip / slides; under glass-dock (14) + chevrons stay tappable. */
+  z-index: 13;
+  pointer-events: none;
+}

@@ -4,8 +4,8 @@
  * coin trail follows fresh scratching for the celebrate window. Rubbing over
  * already-scratched fabric never spawns coins.
  *
- * Trail emit mode: coins fall down (like TopSymbolBar foil flakes before the
- * hunt). Milestone bursts pop up and out first, then gravity drops them.
+ * Trail emit mode: coins float up toward the top coin dock. Milestone bursts
+ * still pop upward; negative gravity keeps everything rising into the HUD.
  */
 
 export const CURSOR_FX_MILESTONE = 0.1;
@@ -14,14 +14,21 @@ export const CURSOR_FX_CELEBRATE_MS = 1100;
 /** Longer arm on phones — finger often stays down past the 10% beat. */
 export const CURSOR_FX_CELEBRATE_MS_COARSE = 2400;
 
-/** Product default — match symbols-foil flake fall, not a fountain. */
-export type CursorFxEmitMode = "fountain" | "fall";
-export const CURSOR_FX_EMIT_MODE: CursorFxEmitMode = "fall";
+/** Product default — float toward the top coin dock. */
+export type CursorFxEmitMode = "fountain" | "fall" | "rise";
+export const CURSOR_FX_EMIT_MODE: CursorFxEmitMode = "rise";
 
 /** Per-frame velocity range for fall-mode coin trail (FairyDust units). */
 export const CURSOR_FX_FALL_VELOCITY = { min: 1.1, max: 2.6 };
 /** Stronger pull so fall reads like foil flakes, not a soft drift. */
 export const CURSOR_FX_FALL_GRAVITY = 0.22;
+
+/** Rise trail — same speed envelope as fall, aimed at the top coin dock. */
+export const CURSOR_FX_RISE_VELOCITY = CURSOR_FX_FALL_VELOCITY;
+/** Negative gravity: accelerate upward into the HUD coin bar. */
+export const CURSOR_FX_RISE_GRAVITY = -2;
+/** Video card: physics steps per frame — coins reach the coin bar 2× faster. */
+export const CURSOR_FX_VIDEO_RISE_SPEED_MUL = 2;
 
 /**
  * Desktop draws coins at this fraction of the saved particle size. The desktop
@@ -160,20 +167,69 @@ export function celebrateBurstCount(
   return coarsePointer ? 5 + band : 10 + band * 2;
 }
 
-/** Upward fan (±70° off vertical) so a milestone pops like a win, not a spill. */
+/** Gap between pops when several 10% bands pay in one beat (AutoScratch). */
+export const STACKED_COIN_BURST_STAGGER_MS = 140;
+
+/**
+ * One pop per crossed band. A single band stays on `celebrateBurstCount`.
+ * Several bands (AutoScratch banking the whole card) each pop at 2× so the
+ * finale is a coin shower, still capped so a phone stays under the particle pool.
+ */
+export function stackedCelebrateBurstCounts(
+  milestones: readonly number[],
+  coarsePointer: boolean,
+): number[] {
+  const stacked = milestones.length > 1;
+  const cap = coarsePointer ? 22 : 36;
+  return milestones.map((milestone) => {
+    const base = celebrateBurstCount(milestone, coarsePointer);
+    if (!stacked) return base;
+    return Math.min(cap, base * 2);
+  });
+}
+
+/** Tight upward fan (±32° off vertical) so a milestone pops as one cluster. */
 export function cursorFxBurstVelocity(
   velocity: { min: number; max: number } = CURSOR_FX_BURST_VELOCITY,
   random: () => number = Math.random,
 ): { vx: number; vy: number } {
   const span = Math.max(0, velocity.max - velocity.min);
   const speed = velocity.min + random() * span;
-  const angle = (random() - 0.5) * Math.PI * 0.78;
+  const angle = (random() - 0.5) * Math.PI * 0.36;
   return { vx: Math.sin(angle) * speed, vy: -Math.cos(angle) * speed };
 }
 
+/** Share of the gap to the on-target velocity closed per frame (rise mode). */
+export const CURSOR_FX_RISE_STEER = 0.2;
+
 /**
- * Initial particle velocity. `fall` mirrors TopSymbolBar foil flakes:
- * small side scatter + always-positive (downward) vy; gravity finishes the arc.
+ * Rise mode: turn the coin's velocity toward the coin bar so it flies a near
+ * straight line once the spawn scatter is spent. Speed keeps growing by
+ * `accel` per frame. Returns null once the coin reaches the bar.
+ */
+export function cursorFxRiseSteer(
+  p: { x: number; y: number; vx: number; vy: number },
+  target: { x: number; y: number },
+  accel: number,
+): { vx: number; vy: number } | null {
+  const dx = target.x - p.x;
+  const dy = target.y - p.y;
+  const dist = Math.hypot(dx, dy);
+  const speed = Math.hypot(p.vx, p.vy) + accel;
+  if (dist <= speed || p.y <= target.y) return null;
+  const wantX = (dx / dist) * speed;
+  const wantY = (dy / dist) * speed;
+  return {
+    vx: p.vx + (wantX - p.vx) * CURSOR_FX_RISE_STEER,
+    vy: p.vy + (wantY - p.vy) * CURSOR_FX_RISE_STEER,
+  };
+}
+
+/**
+ * Initial particle velocity.
+ * - `fall`: foil flakes — side scatter + downward vy.
+ * - `rise`: toward the top coin dock — side scatter + upward vy.
+ * - `fountain`: left/right spray with upward bias.
  */
 export function cursorFxSpawnVelocity(
   mode: CursorFxEmitMode,
@@ -182,11 +238,13 @@ export function cursorFxSpawnVelocity(
 ): { vx: number; vy: number } {
   const span = Math.max(0, velocity.max - velocity.min);
   const speed = velocity.min + random() * span;
-  if (mode === "fall") {
+  if (mode === "fall" || mode === "rise") {
     const angle = (random() - 0.5) * Math.PI * 0.9;
+    const down = speed * (0.85 + random() * 0.55);
+    // Rise keeps the side kick small so the trail stays bunched on the finger.
     return {
-      vx: Math.sin(angle) * speed * 0.45,
-      vy: speed * (0.85 + random() * 0.55),
+      vx: Math.sin(angle) * speed * (mode === "rise" ? 0.15 : 0.45),
+      vy: mode === "rise" ? -down : down,
     };
   }
   return {

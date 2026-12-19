@@ -100,15 +100,28 @@ export function countCartPacks(): number {
 }
 
 /** True when this catalog pack (or its character) is already in Pack Pocket. */
+function packMatchesIds(pack: CartPack, wanted: Set<string>): boolean {
+  // packId may be a foil id on Browse/Featured and a model id on CoverFlowV2.
+  return wanted.has(pack.packId) || wanted.has(pack.characterId);
+}
+
 export function isPackInCart(...ids: Array<string | null | undefined>): boolean {
   const wanted = new Set(
     ids.map((id) => id?.trim()).filter((id): id is string => Boolean(id)),
   );
   if (!wanted.size) return false;
-  // packId may be a foil id on Browse/Featured and a model id on CoverFlowV2.
-  return readAll().some(
-    (pack) => wanted.has(pack.packId) || wanted.has(pack.characterId),
+  return readAll().some((pack) => packMatchesIds(pack, wanted));
+}
+
+/** How many cart rows match this catalog pack (same ids as {@link isPackInCart}). */
+export function countPackCopiesInCart(
+  ...ids: Array<string | null | undefined>
+): number {
+  const wanted = new Set(
+    ids.map((id) => id?.trim()).filter((id): id is string => Boolean(id)),
   );
+  if (!wanted.size) return 0;
+  return readAll().filter((pack) => packMatchesIds(pack, wanted)).length;
 }
 
 export function addPackToCart(input: CartAddInput): CartPack {

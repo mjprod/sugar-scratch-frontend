@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { CategoryLeaderboard } from "@/components/home/CategoryLeaderboard";
 import { HomeSiteFooter } from "@/components/home/HomeSiteFooter";
+import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
+import { PageContentEnter } from "@/shared/ui/PageContentEnter";
 import { useMarkPageReady } from "@/shared/ui/usePageReady";
 import {
   fetchLeaderboard,
@@ -74,7 +76,7 @@ export function RankScreen({
         data-page-scroll
         className="home-v2 relative flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto pt-[var(--app-diamond-offset)] pb-[var(--app-footer-offset)] lg:pb-12"
       >
-        <div className="home-page-inner mx-auto flex w-full max-w-[var(--app-content-max,80rem)] flex-col gap-6 px-5 lg:px-8">
+        <div className="home-page-inner mx-auto flex w-full max-w-[var(--app-content-max,80rem)] flex-col gap-section px-page">
           <div className="h-28 animate-pulse rounded-2xl bg-white/10" />
           <div className="h-48 animate-pulse rounded-2xl bg-white/10" />
         </div>
@@ -88,18 +90,22 @@ export function RankScreen({
         data-page-scroll
         className="home-v2 relative flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto pt-[var(--app-diamond-offset)] pb-[var(--app-footer-offset)] lg:pb-12"
       >
-        <div className="home-page-inner mx-auto flex w-full max-w-[var(--app-content-max,80rem)] flex-1 flex-col items-center justify-center gap-3 px-5 lg:px-8">
-          <p className="text-[16px] text-white/70">Couldn’t load rankings.</p>
-          <p className="max-w-xs text-center text-[13px] text-white/45">
+        <div className="home-page-inner mx-auto flex w-full max-w-[var(--app-content-max,80rem)] flex-1 flex-col items-center justify-center gap-stack px-page">
+          <p className="text-title text-white/70">Couldn’t load rankings.</p>
+          <p className="max-w-xs text-center text-caption text-white/45">
             Check your connection, then try again.
           </p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="mt-2 min-h-11 rounded-full bg-[oklch(0.606_0.219_292.72)] px-5 py-2.5 text-[14px] font-semibold"
-          >
-            Retry
-          </button>
+          <div className="hf-state-cta">
+            <CtaButton
+              {...ctaButtonPropsFromTemplate("squircleCTA")}
+              fillParent
+              type="button"
+              label="Retry"
+              costAmount={null}
+              strokeWidth={1}
+              onClick={() => void load()}
+            />
+          </div>
         </div>
       </section>
     );
@@ -110,10 +116,14 @@ export function RankScreen({
       data-page-scroll
       className="home-v2 relative flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto pt-[var(--app-diamond-offset)] pb-[var(--app-footer-offset)] lg:pb-12"
     >
-      <div className="home-page-inner mx-auto w-full max-w-[var(--app-content-max,80rem)]">
+      <PageContentEnter
+        stagger
+        className="home-page-inner mx-auto flex w-full max-w-[var(--app-content-max,80rem)] flex-1 flex-col"
+      >
         <CategoryLeaderboard
           className="is-title-sentence is-figma-board rank-leaderboard"
           title="Top Packs"
+          titleTag="h1"
           category={category}
           rows={board}
           loading={boardLoading}
@@ -122,7 +132,7 @@ export function RankScreen({
           onOpen={playRow}
         />
         <HomeSiteFooter />
-      </div>
+      </PageContentEnter>
     </section>
   );
 }

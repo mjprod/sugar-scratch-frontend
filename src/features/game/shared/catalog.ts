@@ -37,7 +37,10 @@ export type CatalogPhotoCard = {
   cardPrice?: number;
 };
 
-type ApiPhotoCard = Omit<CatalogPhotoCard, "cardPrice"> & { card_price?: unknown };
+type ApiPhotoCard = Omit<CatalogPhotoCard, "cardPrice"> & {
+  card_price?: unknown;
+  status?: unknown;
+};
 
 type ApiMotionCard = {
   id?: unknown;
@@ -53,6 +56,7 @@ type ApiMotionCard = {
   theme_id?: unknown;
   sort_order?: unknown;
   photos?: unknown;
+  status?: unknown;
 };
 
 type CardsPayload = { cards?: ApiMotionCard[] };
@@ -137,6 +141,8 @@ function parseMotionPayload(data: CardsPayload): CatalogMotionCard[] {
   if (!Array.isArray(data.cards)) return [];
   const cards: CatalogMotionCard[] = [];
   for (const entry of data.cards) {
+    // Mirror /api/cards player filter when the static index.json is used as fallback.
+    if (entry.status === "unpublished") continue;
     const card = motionFromRow(entry);
     if (card) cards.push(card);
   }
@@ -147,6 +153,7 @@ function parsePhotoPayload(data: PhotoPayload): CatalogPhotoCard[] {
   if (!Array.isArray(data.cards)) return [];
   const cards: CatalogPhotoCard[] = [];
   for (const entry of data.cards) {
+    if (entry.status === "unpublished") continue;
     if (
       typeof entry.id !== "string" ||
       typeof entry.label !== "string" ||
@@ -178,12 +185,13 @@ let motionCatalogPromise: Promise<CatalogMotionCard[]> | null = null;
 let photoCatalogPromise: Promise<CatalogPhotoCard[]> | null = null;
 
 async function loadCatalogMotionCards(): Promise<CatalogMotionCard[]> {
+  // Prefer /api/cards only — the static mirror is often an older julianaval
+  // set and must not win over (or mix into) the live model catalog.
   try {
-    const data = await api<CardsPayload>("/api/cards");
-    const cards = parseMotionPayload(data);
+    const cards = parseMotionPayload(await api<CardsPayload>("/api/cards"));
     if (cards.length > 0) return cards;
   } catch {
-    // API down — use the static write-through mirror.
+    // API down — static write-through mirror.
   }
   try {
     const response = await fetch("/cards/index.json", { cache: "no-store" });
@@ -227,9 +235,17 @@ export function withPreferredVideoQuality(
 }
 
 /** Page-lifetime memo — settle/enrich callers share one in-flight fetch. */
-export function fetchCatalogMotionCards(): Promise<CatalogMotionCard[]> {
+export function fetchCatalogMotionCards(opts?: {
+  /** Drop the memo and hit the network again (missing URL card, etc.). */
+  refresh?: boolean;
+}): Promise<CatalogMotionCard[]> {
+  if (opts?.refresh) motionCatalogPromise = null;
   if (!motionCatalogPromise) {
-    motionCatalogPromise = loadCatalogMotionCards();
+    motionCatalogPromise = loadCatalogMotionCards().then((cards) => {
+      // Don't lock an empty catalog for the whole SPA session.
+      if (cards.length === 0) motionCatalogPromise = null;
+      return cards;
+    });
   }
   return motionCatalogPromise;
 }

@@ -35,13 +35,16 @@ export function DragToTearControl({
           originPercentRef.current = percent;
         }}
         onDrag={(_, info: PanInfo) => {
+          // Positive offset is a right swipe — seal peels up/right.
           const next =
-            originPercentRef.current + (info.offset.x / TEAR_DRAG_DISTANCE_PX) * 100;
+            originPercentRef.current +
+            (info.offset.x / TEAR_DRAG_DISTANCE_PX) * 100;
           onScrub(next);
         }}
         onDragEnd={(_, info: PanInfo) => {
           const next =
-            originPercentRef.current + (info.offset.x / TEAR_DRAG_DISTANCE_PX) * 100;
+            originPercentRef.current +
+            (info.offset.x / TEAR_DRAG_DISTANCE_PX) * 100;
           onScrub(next, { snapClosed: true });
         }}
         className="pointer-events-auto flex h-[6.3rem] w-[28rem] cursor-ew-resize items-center justify-center overflow-hidden bg-transparent p-0"

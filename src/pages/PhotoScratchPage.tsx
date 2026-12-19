@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PhotoScratch } from "@/features/game/scratch/PhotoScratch";
+import { StageSoundsDebug } from "@/features/game/StageSoundsDebug";
 import scratchCss from "@/features/game/scratch/styles.css?inline";
 import { FirstPlayTutorial } from "@/components/game/FirstPlayTutorial";
 import { PaidCardPlayGate } from "@/hooks/PaidCardPlayGate";
@@ -71,13 +72,15 @@ export function PhotoScratchPage() {
     <PaidCardPlayGate
       kind="photo"
       cardId={card || ""}
-      skip={gameMode || freePlay}
+      freePlay={freePlay}
+      skip={gameMode}
       onLeave={leaveGame}
     >
       <div className="app-shell app-shell--game">
         <div className="stage-game">
           <PhotoScratch key={`${card || "default"}-${freePlay ? "free" : "paid"}`} onLeave={leaveGame} />
           <FirstPlayTutorial scene="foil" />
+          <StageSoundsDebug />
         </div>
       </div>
     </PaidCardPlayGate>

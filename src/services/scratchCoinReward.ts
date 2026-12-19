@@ -25,12 +25,19 @@ export type ScratchHandResult = {
   /** False only for an explicit free-play hand: the server mints nothing. */
   rewardsEnabled: boolean;
   milestonesRemaining: number;
-  handsRemainingToday: number;
+  /** Present on older servers that counted a daily hand cap. Unused. */
+  handsRemainingToday?: number;
+  /** "coins" on standard cards, "diamonds" on Premium / Ultra. */
+  currency?: "coins" | "diamonds";
+  maxWin?: number;
 };
 
 export type ScratchCoinClaimResult = {
   ok: true;
   coins: number;
+  diamonds?: number;
+  /** Which balance this claim paid. Absent on older responses — treat as coins. */
+  currency?: "coins" | "diamonds";
   alreadyClaimed?: boolean;
   wallet: ScratchWallet;
 };
@@ -44,8 +51,8 @@ export type ScratchCoinClaimBody = {
 };
 
 /**
- * Backend SCRATCH_HANDS_PER_DAY is a rolling 24h window per user, so a slot can
- * free up at any time — back off after a 429 instead of latching forever.
+ * Scratch hands are not daily-capped. These helpers stay for tests; a 429
+ * fails only the start that received it.
  */
 export const SCRATCH_HAND_QUOTA_BACKOFF_MS = 15 * 60 * 1000;
 
@@ -56,6 +63,8 @@ const scratchHandInFlight = new Map<
   string,
   Promise<ScratchHandResult | null>
 >();
+/** Cards that already received a hand this session. A later open is a replay. */
+const scratchHandIssued = new Set<string>();
 
 /**
  * Client wallet after a scratch-coin persist response.
@@ -100,16 +109,32 @@ export function markScratchHandQuotaExhausted(
 export function resetScratchHandQuotaForTests(): void {
   scratchHandQuotaBlock = null;
   scratchHandInFlight.clear();
+  scratchHandIssued.clear();
 }
 
-/** Ask the server for a new scratch hand id (rate-limited; 24/day). */
+/** True once this card has been issued a hand for the signed-in user. */
+export function scratchHandAlreadyIssued(
+  cardId?: string,
+  ownerId: string | null = getAuthUserId(),
+): boolean {
+  const id = cardId?.trim();
+  if (!id) return false;
+  return scratchHandIssued.has(`${ownerId ?? ""}:${id}`);
+}
+
+/**
+ * Ask the server for a new scratch hand id.
+ * `visit` distinguishes a replay of the same card — its previous hand is
+ * already claimed, so sharing that in-flight request would mint no coins.
+ */
 export function startScratchHand(
   cardId?: string,
+  opts?: { freePlay?: boolean; visit?: number },
 ): Promise<ScratchHandResult | null> {
   const ownerId = getAuthUserId();
-  if (isScratchHandQuotaExhausted(ownerId)) return Promise.resolve(null);
-
-  const key = `${ownerId ?? ""}:${cardId?.trim() || ""}`;
+  const freePlay = Boolean(opts?.freePlay);
+  const visit = opts?.visit ?? 0;
+  const key = `${ownerId ?? ""}:${freePlay ? "free:" : ""}${cardId?.trim() || ""}:${visit}`;
   const pending = scratchHandInFlight.get(key);
   if (pending) return pending;
 
@@ -125,18 +150,21 @@ export function startScratchHand(
         "/api/rewards/scratch/hands",
         {
           method: "POST",
-          body: JSON.stringify(cardId ? { cardId } : {}),
+          body: JSON.stringify({
+            ...(cardId ? { cardId } : {}),
+            ...(freePlay ? { freePlay: true } : {}),
+          }),
         },
       );
+      if (hand?.handId && cardId?.trim()) {
+        scratchHandIssued.add(`${ownerId ?? ""}:${cardId.trim()}`);
+      }
       settle(hand);
     } catch (error) {
       if (error instanceof ApiError && error.status === 429) {
-        markScratchHandQuotaExhausted(ownerId);
         try {
           if (import.meta.env?.DEV) {
-            console.warn(
-              "[scratchCoinReward] daily scratch-hand quota reached — backing off",
-            );
+            console.warn("[scratchCoinReward] hand start was rate-limited");
           }
         } catch {
           // import.meta.env unavailable outside Vite
@@ -158,6 +186,37 @@ export function startScratchHand(
   })();
 
   return request;
+}
+
+export type ScratchCoinAwardAction = "skip" | "hold" | "persist" | "local";
+
+/**
+ * Paid-hand sparkle coins must not hit the HUD until they can be persisted.
+ * AutoScratch / a fast first stroke can cross 10% bands while
+ * `POST /hands` is still in flight (or after quota/start failure). Optimistic
+ * `addCoins` without persist is then wiped by `refreshWallet`, and the
+ * already-consumed progress bands are never claimed.
+ *
+ * `hold` — signed-in, waiting for a server hand: queue milestones and flush
+ *           when `handId` arrives.
+ * `persist` — have a hand: credit + POST.
+ * `local` — guest juice only (no wallet refresh to wipe it).
+ * `skip` — practice, or coins disabled for this hand (quota spent or hand
+ *          start failed): no coins. Free play is not a skip — the caller shows
+ *          the win and gives the wallet back when the card ends. Only coins —
+ *          diamonds / card prizes are gated by `practice` alone in the callers.
+ */
+export function scratchCoinAwardAction(input: {
+  freePlay: boolean;
+  practice: boolean;
+  coinsDisabled: boolean;
+  authed: boolean;
+  handId: string;
+}): ScratchCoinAwardAction {
+  if (input.practice || input.coinsDisabled) return "skip";
+  if (!input.authed) return "local";
+  if (input.handId.trim()) return "persist";
+  return "hold";
 }
 
 /** Persist a milestone award. Callers should optimistic-addCoins first. */

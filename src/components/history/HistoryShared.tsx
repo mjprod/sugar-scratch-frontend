@@ -1,25 +1,37 @@
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import "./history.css";
+
+const HISTORY_CTA = ctaButtonPropsFromTemplate("squircleCTA");
 
 export function HistoryEmpty({
   title,
   copy,
   actionLabel,
   onAction,
+  art,
 }: {
   title: string;
   copy: string;
   actionLabel: string;
   onAction: () => void;
+  art?: ReactNode;
 }) {
   return (
     <div className="history-empty">
+      {art ? <div className="history-empty-art">{art}</div> : null}
       <p className="history-empty-title">{title}</p>
       <p className="history-empty-copy">{copy}</p>
-      <button type="button" className="history-empty-cta" onClick={onAction}>
-        {actionLabel}
-      </button>
+      <div className="history-empty-cta">
+        <CtaButton
+          {...HISTORY_CTA}
+          fillParent
+          label={actionLabel}
+          costAmount={null}
+          onClick={onAction}
+        />
+      </div>
     </div>
   );
 }
@@ -38,13 +50,19 @@ export function HistoryError({
       <p className="history-empty-title">{message}</p>
       <p className="history-empty-copy">Check your connection, then try again.</p>
       <div className="history-empty-actions">
-        <button type="button" className="history-empty-cta" onClick={onRetry}>
-          Try again
-        </button>
+        <div className="history-empty-cta">
+          <CtaButton
+            {...HISTORY_CTA}
+            fillParent
+            label="Try again"
+            costAmount={null}
+            onClick={onRetry}
+          />
+        </div>
         {onHelp ? (
           <button
             type="button"
-            className="history-empty-cta history-empty-cta--ghost"
+            className="history-empty-cta--ghost"
             onClick={onHelp}
           >
             Get help
@@ -166,9 +184,11 @@ export function HistoryPrevNext({
 export function HistoryPageHeader({
   title,
   onBack,
+  backLabel = "Back",
 }: {
   title: string;
   onBack: () => void;
+  backLabel?: string;
 }) {
   return (
     <header className="history-page-head">
@@ -176,7 +196,7 @@ export function HistoryPageHeader({
         type="button"
         className="history-back-btn"
         onClick={onBack}
-        aria-label="Back to profile"
+        aria-label={backLabel}
       >
         <ChevronLeft className="size-5" aria-hidden="true" />
       </button>

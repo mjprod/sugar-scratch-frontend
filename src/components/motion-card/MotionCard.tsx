@@ -1,14 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { DotLottieReact } from "@lottiefiles/dotlottie-react";
 import { m, useAnimate, useReducedMotion } from "framer-motion";
 import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
+import { dropMediaSrc } from "@/lib/memory/exclusiveMedia";
+import "@/lib/lottie/setupWasm";
+import { lottieRenderConfig } from "@/utils/lottieRender";
 import {
   LockStatusBanner,
   type LockStatus,
 } from "@/components/lock-status/LockStatusBanner";
-import { PlayConfirm } from "@/components/static-card/PlayConfirm";
-import { DiamondLottie } from "@/components/ui/DiamondLottie";
-import { packUnitCost } from "@/services/purchase";
 import "./MotionCard.css";
 
 export type MotionCardState =
@@ -33,7 +33,7 @@ export const MOTION_CARD_THEMES: MotionCardTheme[] = [
   "teacher",
 ];
 
-const TEASE_TINT: Record<MotionCardTheme, string> = {
+export const MOTION_TEASE_TINT: Record<MotionCardTheme, string> = {
   police: "oklch(0.71 0.15 99.8 / 0.62)",
   nurse: "oklch(71.8% 0.2 349deg / 0.6)",
   fire: "oklch(72.2% 0.18 44.5deg / 0.6)",
@@ -41,7 +41,7 @@ const TEASE_TINT: Record<MotionCardTheme, string> = {
   teacher: "oklch(62% 0.2 147deg / 0.6)",
 };
 
-const TEASE_COPY: Record<MotionCardTheme, string> = {
+export const MOTION_TEASE_COPY: Record<MotionCardTheme, string> = {
   police: "CAUTION",
   nurse: "HANDLE WITH CARE",
   fire: "CONTENTS: HOT!",
@@ -49,19 +49,76 @@ const TEASE_COPY: Record<MotionCardTheme, string> = {
   teacher: "SCHOOL'S OUT",
 };
 
+/** Map theme id/name → police|nurse|fire|gym|teacher tease art. */
+export function resolveMotionCardTheme(idOrName: string): MotionCardTheme {
+  const key = idOrName.toLowerCase();
+  if (key.includes("nurse")) return "nurse";
+  if (key.includes("teacher")) return "teacher";
+  if (key.includes("gym") || key.includes("fitness")) return "gym";
+  if (
+    key.includes("fire") ||
+    key.includes("firefighter") ||
+    key.includes("firegirl")
+  ) {
+    return "fire";
+  }
+  return "police";
+}
+
+/** Diagonal locked-card tease (HANDLE WITH CARE / CONTENTS: HOT! / …). */
+export function MotionTeaseBanner({
+  theme = "police",
+  posterUrl,
+  className,
+}: {
+  theme?: MotionCardTheme;
+  posterUrl: string;
+  className?: string;
+}) {
+  const copy = MOTION_TEASE_COPY[theme];
+  return (
+    <div
+      className={["tease-banner", "is-static", className].filter(Boolean).join(" ")}
+      aria-hidden="true"
+    >
+      <div className="tease-banner__tape">
+        <img
+          className="tease-banner__frost"
+          src={posterUrl}
+          alt=""
+          draggable={false}
+        />
+        <div
+          className="tease-banner__tint"
+          style={{ background: MOTION_TEASE_TINT[theme] }}
+        />
+        <div className="tease-banner__copy">
+          <div className="tease-banner__copy-row">
+            <span>{copy}</span>
+            <span>{copy}</span>
+            <span>{copy}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export type MotionCardProps = {
   state?: MotionCardState;
   theme?: MotionCardTheme;
   posterUrl: string;
   videoUrl?: string;
-  playCost?: number;
-  /** Theme Free Play: play without a diamond confirm. */
-  freePlay?: boolean;
+  /** Copies owned. Shown bottom-left only when the card is unlocked and > 1. */
+  duplicateCount?: number;
   onBuy?: () => void;
-  onPlay?: () => void;
   onSelect?: (next: MotionCardState) => void;
+  /** Drop the decoder while a photo overlay covers the tile. */
+  suspendVideo?: boolean;
   className?: string;
 };
+
+const CARD_COUNTDOWN_LOTTIE_SRC = "/lottie/lottieCardCountdown.lottie";
 
 const APPLE_EASE = [0.22, 1, 0.36, 1] as const;
 const CARD_MOTION = { duration: 0.42, ease: APPLE_EASE };
@@ -83,46 +140,36 @@ export function MotionCard({
   theme = "police",
   posterUrl,
   videoUrl = "",
-  playCost = packUnitCost(),
-  freePlay = false,
+  duplicateCount,
   onBuy,
-  onPlay,
   onSelect,
+  suspendVideo = false,
   className,
 }: MotionCardProps) {
   const reduceMotion = useReducedMotion();
-  const playCtaRef = useRef<HTMLDivElement>(null);
-  const [confirmPlay, setConfirmPlay] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [teaseRef, animateTease] = useAnimate();
   const frostRef = useRef<HTMLImageElement>(null);
   const prevTease = useRef<boolean | null>(null);
   const locked = state.startsWith("locked");
   const selected = state.endsWith("-selected");
-  const playVideo = state === "unlocked-selected" && Boolean(videoUrl);
-  const ctaInFrame = selected;
+  const copies =
+    !locked && typeof duplicateCount === "number" && duplicateCount > 1
+      ? Math.round(duplicateCount)
+      : 0;
+  const playVideo =
+    state === "unlocked-selected" && Boolean(videoUrl) && !suspendVideo;
   const showTease = state === "locked-unselected-banner";
   const instant = reduceMotion ? { duration: 0 } : CARD_MOTION;
 
   useEffect(() => {
-    if (!ctaInFrame) setConfirmPlay(false);
-  }, [ctaInFrame]);
-
-  useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
-    if (playVideo) {
-      video.preload = "auto";
-      if (!video.getAttribute("src")) video.src = videoUrl;
-      video.currentTime = 0;
-      void video.play().catch(() => {});
-      return;
-    }
-    video.pause();
-    // Drop the decoder while the tile is just a poster. iOS keeps a decoded
-    // frame for every attached src, and this row mounts one per theme.
-    video.removeAttribute("src");
-    video.load();
+    if (!video || !playVideo) return;
+    video.preload = "auto";
+    if (!video.getAttribute("src")) video.src = videoUrl;
+    video.currentTime = 0;
+    void video.play().catch(() => {});
+    return () => dropMediaSrc(video);
   }, [playVideo, videoUrl]);
 
   useLayoutEffect(() => {
@@ -195,7 +242,7 @@ export function MotionCard({
         draggable={false}
       />
 
-      {videoUrl ? (
+      {playVideo ? (
         <video
           ref={videoRef}
           className="pointer-events-none absolute inset-0 size-full object-cover"
@@ -204,11 +251,7 @@ export function MotionCard({
           loop
           playsInline
           preload="none"
-          aria-hidden={!playVideo}
-          style={{
-            opacity: playVideo ? 1 : 0,
-            transition: reduceMotion ? "none" : "opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
+          aria-hidden
         />
       ) : null}
 
@@ -256,13 +299,13 @@ export function MotionCard({
           />
           <div
             className="tease-banner__tint"
-            style={{ background: TEASE_TINT[theme] }}
+            style={{ background: MOTION_TEASE_TINT[theme] }}
           />
           <div className="tease-banner__copy">
             <div className="tease-banner__copy-row">
-              <span>{TEASE_COPY[theme]}</span>
-              <span>{TEASE_COPY[theme]}</span>
-              <span>{TEASE_COPY[theme]}</span>
+              <span>{MOTION_TEASE_COPY[theme]}</span>
+              <span>{MOTION_TEASE_COPY[theme]}</span>
+              <span>{MOTION_TEASE_COPY[theme]}</span>
             </div>
             <div className="tease-banner__hint">Tap to Collect</div>
           </div>
@@ -273,86 +316,56 @@ export function MotionCard({
         <LockStatusBanner status={bannerStatus(state)} />
       </div>
 
-      <m.div
-        className="absolute right-[3px] bottom-[3px] left-[3px] z-10 h-7"
-        initial={false}
-        animate={{ y: ctaInFrame ? 0 : 36 }}
-        transition={
-          reduceMotion
-            ? { duration: 0 }
-            : { ...CARD_MOTION, delay: ctaInFrame ? 0.2 : 0 }
-        }
-        style={{ pointerEvents: ctaInFrame ? "auto" : "none" }}
-      >
-        {locked ? (
+      {copies > 1 ? (
+        <span
+          className="motion-dupe-badge"
+          aria-label={`${copies} copies`}
+        >
+          <DotLottieReact
+            src={
+              typeof window !== "undefined"
+                ? new URL(CARD_COUNTDOWN_LOTTIE_SRC, window.location.href).href
+                : CARD_COUNTDOWN_LOTTIE_SRC
+            }
+            autoplay
+            loop={false}
+            className="motion-dupe-badge__lottie"
+            renderConfig={lottieRenderConfig({ extraScale: 1.75, autoResize: false })}
+          />
+          <span className="motion-dupe-badge__count" aria-hidden="true">
+            {copies}
+          </span>
+        </span>
+      ) : null}
+
+      {locked && onBuy ? (
+        <m.div
+          className="absolute right-[3px] bottom-[7px] left-[3px] z-10 h-[34px]"
+          initial={false}
+          animate={{ y: selected ? 0 : 46 }}
+          transition={
+            reduceMotion
+              ? { duration: 0 }
+              : { ...CARD_MOTION, delay: selected ? 0.2 : 0 }
+          }
+          style={{ pointerEvents: selected ? "auto" : "none" }}
+        >
           <CtaButton
             {...SQUIRCLE_CTA}
             fillParent
-            label="Buy a Pack"
+            height={34}
+            cornerRadius={999}
+            label="Unlock"
             costAmount={null}
-            fontSize={10}
+            fontSize={14}
+            // Slides out of the tile when unselected; don't keep aurora/orbit live.
+            auroraPaused={!selected}
+            glowEnabled={selected}
             onClick={onBuy}
-            tabIndex={ctaInFrame ? 0 : -1}
+            tabIndex={selected ? 0 : -1}
           />
-        ) : (
-          <div className="motion-card-play-cta" ref={playCtaRef}>
-            <CtaButton
-              {...SQUIRCLE_CTA}
-              fillParent
-              label=""
-              leadingIcon={
-                freePlay ? (
-                  <Play
-                    className="motion-card-play-cta__triangle"
-                    size={11}
-                    strokeWidth={2.4}
-                    fill="currentColor"
-                    aria-hidden
-                  />
-                ) : (
-                  <>
-                    <DiamondLottie size={11} aria-hidden />
-                    <span className="motion-card-play-cta__price">{playCost}</span>
-                    <Play
-                      className="motion-card-play-cta__triangle"
-                      size={11}
-                      strokeWidth={2.4}
-                      fill="currentColor"
-                      aria-hidden
-                    />
-                  </>
-                )
-              }
-              costAmount={null}
-              fontSize={10}
-              cornerRadius={999}
-              aria-label={
-                freePlay ? "Free play" : `Play for ${playCost} diamonds`
-              }
-              aria-expanded={freePlay ? undefined : confirmPlay}
-              onClick={() => {
-                if (freePlay) {
-                  onPlay?.();
-                  return;
-                }
-                setConfirmPlay((open) => !open);
-              }}
-              tabIndex={ctaInFrame ? 0 : -1}
-            />
-            {!freePlay && confirmPlay && playCtaRef.current ? (
-              <PlayConfirm
-                anchor={playCtaRef.current}
-                playCost={playCost}
-                onCancel={() => setConfirmPlay(false)}
-                onConfirm={() => {
-                  setConfirmPlay(false);
-                  onPlay?.();
-                }}
-              />
-            ) : null}
-          </div>
-        )}
-      </m.div>
+        </m.div>
+      ) : null}
     </div>
   );
 }

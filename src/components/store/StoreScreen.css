@@ -1,6 +1,27 @@
 /* theme.css rules owned by StorePage (lazy route CSS). */
+body[data-theme="v8"] .store-page .app-page-shell-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+@media (min-width: 821px) {
+  body[data-theme="v8"] .app-layout--hud .app-page-shell.store-page {
+    padding-top: var(--app-diamond-offset);
+    padding-bottom: var(--space-12);
+  }
+}
+
+@media (max-width: 1023px) {
+  body[data-theme="v8"] .app-page-shell.store-page {
+    padding-top: calc(var(--app-diamond-offset) + var(--gap));
+    padding-bottom: var(--app-footer-offset);
+  }
+}
+
 body[data-theme="v8"] .hub-section-label--redeem {
   color: oklch(0.811 0.101 293.57);
+  font-size: var(--text-body);
 }
 
 /* -------- Level 3: Redeem utility -------- */
@@ -22,7 +43,7 @@ body[data-theme="v8"] .hub-redeem-card {
     inset 0 1px 0 oklch(1 0 0 / 0.18),
     inset 0 -1px 0 oklch(0 0 0 / 0.12),
     0 12px 36px oklch(0 0 0 / 0.22);
-  padding: 14px;
+  padding: var(--space-3-5);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -32,8 +53,8 @@ body[data-theme="v8"] .hub-redeem-card {
 }
 
 body[data-theme="v8"] .hub-redeem-lead {
-  margin: 0 0 12px;
-  font-size: 13px;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-caption);
   line-height: 1.45;
   color: oklch(1 0 0 / 0.55);
 }
@@ -42,7 +63,7 @@ body[data-theme="v8"] .hub-redeem-form {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 body[data-theme="v8"] .hub-redeem-input {
@@ -52,7 +73,7 @@ body[data-theme="v8"] .hub-redeem-input {
   border-radius: 12px;
   border: 1px solid oklch(1 0 0 / 0.12);
   background: oklch(0 0 0 / 0.28);
-  padding: 0 14px;
+  padding: 0 var(--space-3-5);
   font-size: max(1rem, 16px);
   font-weight: 500;
   color: oklch(1 0 0);
@@ -67,85 +88,73 @@ body[data-theme="v8"] .hub-redeem-input:disabled {
   opacity: 0.7;
 }
 
-body[data-theme="v8"] .hub-redeem-submit {
-  display: inline-flex;
-  height: 44px;
-  min-width: 5.5rem;
+body[data-theme="v8"] .hub-redeem-cta {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 12px;
-  border: 1px solid oklch(1 0 0 / 0.14);
-  background: oklch(1 0 0 / 0.08);
-  padding: 0 16px;
-  font-size: 13px;
-  font-weight: 600;
-  color: oklch(1 0 0);
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease,
-    transform 0.1s ease;
+  width: min(100%, 9.5rem);
+  min-width: 5.5rem;
+  height: 44px;
+  min-height: 44px;
+  overflow: visible;
 }
 
-body[data-theme="v8"] .hub-redeem-submit:not(:disabled) {
-  border-color: oklch(0.606 0.219 292.72 / 0.35);
-  background: oklch(0.606 0.219 292.72 / 0.18);
+body[data-theme="v8"] .hub-redeem-cta .cta-button-glow,
+body[data-theme="v8"] .hub-redeem-cta .cta-button-glow--fill,
+body[data-theme="v8"] .hub-redeem-cta .cta-button,
+body[data-theme="v8"] .hub-redeem-cta .cta-button--fill {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
 }
 
-body[data-theme="v8"] .hub-redeem-submit:hover:not(:disabled) {
-  border-color: oklch(0.606 0.219 292.72 / 0.5);
-  background: oklch(0.606 0.219 292.72 / 0.26);
+body[data-theme="v8"] .hub-redeem-cta .cta-button-glow > .border-glow-inner {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
 }
 
-body[data-theme="v8"] .hub-redeem-submit:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-body[data-theme="v8"] .hub-redeem-submit:disabled {
-  cursor: not-allowed;
-  border-color: oklch(1 0 0 / 0.08);
-  background: oklch(1 0 0 / 0.04);
-  color: oklch(1 0 0 / 0.35);
-}
-
-body[data-theme="v8"] .hub-redeem-submit:focus-visible,
 body[data-theme="v8"] .hub-redeem-input:focus-visible {
-  outline: 2px solid oklch(0.711 0.203 357.66);
+  outline: 2px solid oklch(0.639 0.256 9.89);
   outline-offset: 2px;
 }
+
 @media (max-width: 419px) {
 
   body[data-theme="v8"] .hub-redeem-input,
-  body[data-theme="v8"] .hub-redeem-submit {
+  body[data-theme="v8"] .hub-redeem-cta {
     flex: 1 1 100%;
+  }
+
+  body[data-theme="v8"] .hub-redeem-cta {
+    width: 100%;
   }
 }
 
 body[data-theme="v8"] .hub-redeem-error {
-  margin: 10px 0 0;
-  font-size: 13px;
+  margin: var(--space-2-5) 0 0;
+  font-size: var(--text-caption);
   line-height: 1.4;
   color: oklch(0.808 0.103 19.57);
 }
 
 body[data-theme="v8"] .hub-redeem-success {
-  margin-top: 14px;
+  margin-top: var(--space-3-5);
   border-radius: 16px;
   border: 1px solid oklch(0.767 0.139 91.06 / 0.28);
   background:
     radial-gradient(circle at 12% 0%, oklch(0.888 0.097 88.03 / 0.14), transparent 55%),
     oklch(1 0 0 / 0.04);
-  padding: 14px 16px;
+  padding: var(--space-3-5) var(--space-4);
 }
 
 body[data-theme="v8"] .hub-redeem-success-kicker {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -155,16 +164,35 @@ body[data-theme="v8"] .hub-redeem-success-kicker {
 body[data-theme="v8"] .hub-redeem-success-amount {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 10px 0 0;
-  font-size: 28px;
+  gap: var(--space-2);
+  margin: var(--space-2-5) 0 0;
+  font-size: var(--text-headline);
   font-weight: 700;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
 body[data-theme="v8"] .hub-redeem-success-body {
-  margin: 6px 0 0;
-  font-size: 13px;
+  margin: var(--space-1-5) 0 0;
+  font-size: var(--text-caption);
   color: oklch(1 0 0 / 0.55);
+}
+
+body[data-theme="v8"] .get-diamonds-empty-art-wrap {
+  display: block;
+  width: 100%;
+}
+
+body[data-theme="v8"] .get-diamonds-empty-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Match Pack Pocket empty open-pack mark. */
+body[data-theme="v8"] .store-empty-pack-art {
+  display: block;
+  width: 9rem;
+  height: auto;
+  rotate: -9deg;
 }

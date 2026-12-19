@@ -1,9 +1,8 @@
 /**
- * Self-check for the top-row geometry shared by the symbol bar and the game
- * shell's pause button. Mirrors the CSS in features/game/game.css
- * (--game-symbol-slot, .stage-game__pause) and features/game/scratch/styles.css
- * (.symbol-bar:not(.is-phase-center):not(.is-phase-showcase)) — if those
- * numbers drift apart, this fails.
+ * Self-check for the left-rail docked symbol bar under the pause button.
+ * Mirrors features/game/game.css (--game-symbol-slot, --game-hud-edge,
+ * --game-hud-btn) and features/game/scratch/styles.css
+ * (.top-symbol-bar.is-phase-docked — vertical column under pause).
  *
  * Run: npx tsx src/features/game/scratch/symbolBarRow.self-check.ts
  */
@@ -11,83 +10,100 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
 }
 
-const BUTTON = 40;
-const BUTTON_LEFT = 12;
-const CLEARANCE = 8;
-const BAR_RIGHT_INSET = 12;
-const BAR_LEFT_INSET = BUTTON_LEFT + BUTTON + CLEARANCE;
-
+const BUTTON = 48;
+const FRAME_INSET_PHONE = 6;
+const FRAME_INSET_DESKTOP = 4;
+const PAST_GOLD = 18;
+const HUD_EDGE_PHONE = FRAME_INSET_PHONE + PAST_GOLD;
+const HUD_EDGE_DESKTOP = FRAME_INSET_DESKTOP + PAST_GOLD;
 const SLOT_COUNT = 6;
-const GAP = 5;
-const PAD = 9;
-const BORDER = 1;
-const MAX_SLOT = 44;
-const ICON = 28;
+const GAP = 3;
+const PAD = 8;
+const MAX_SLOT = 40;
+const MIN_SLOT = 24;
+const DOCK_BELOW_PAUSE_GAP = 8;
+const TOP_HUD = 20;
 
-/** Row top for both elements: max(12px, safe-area), unnotched. */
-const ROW_TOP = 12;
+/** Slot size still reserved as if the old top-center dock cleared both gutters. */
+const reserved = (hudEdge: number) =>
+  2 * hudEdge + 2 * BUTTON + 2 * 4 + (SLOT_COUNT - 1) * GAP + 2 * PAD;
 
-/** The `117px` literal baked into --game-symbol-slot. */
-const FIXED_COST =
-  BAR_LEFT_INSET +
-  BAR_RIGHT_INSET +
-  (SLOT_COUNT - 1) * GAP +
-  2 * PAD +
-  2 * BORDER;
+const slotAt = (stageW: number, hudEdge: number) =>
+  Math.min(MAX_SLOT, (stageW - reserved(hudEdge)) / SLOT_COUNT);
 
-const slotAt = (stageW: number) =>
-  Math.min(MAX_SLOT, (stageW - FIXED_COST) / SLOT_COUNT);
+const colWidth = (slot: number) => slot + 2 * PAD;
+const colHeight = (slot: number) =>
+  SLOT_COUNT * slot + (SLOT_COUNT - 1) * GAP + 2 * PAD;
 
-const barWidth = (slot: number) =>
-  SLOT_COUNT * slot + (SLOT_COUNT - 1) * GAP + 2 * PAD + 2 * BORDER;
-
-const barHeight = (slot: number) => slot + 2 * PAD + 2 * BORDER;
-
-/** left/right insets + margin-inline:auto centre the bar in its band, and let
- *  it overflow symmetrically when the slots (flex-shrink:0) can't fit. */
-const barLeft = (stageW: number, slot: number) =>
-  BAR_LEFT_INSET +
-  (stageW - BAR_LEFT_INSET - BAR_RIGHT_INSET - barWidth(slot)) / 2;
-
-const buttonTop = (slot: number) => ROW_TOP + (barHeight(slot) - BUTTON) / 2;
-
-assert(
-  FIXED_COST === 117,
-  `fixed row cost is ${FIXED_COST}, but the CSS hardcodes 117 — update both`,
-);
-
-// Stage widths from a cramped desktop frame up past the design width.
-for (let stageW = 300; stageW <= 600; stageW += 1) {
-  const slot = slotAt(stageW);
+function assertLeftRail(stageW: number, hudEdge: number, label: string) {
+  const slot = slotAt(stageW, hudEdge);
+  const width = colWidth(slot);
+  const height = colHeight(slot);
+  const pauseLeft = hudEdge;
+  const pauseRight = hudEdge + BUTTON;
+  const pauseBottom = TOP_HUD + BUTTON;
+  const dockLeft = hudEdge;
+  const dockRight = dockLeft + width;
+  const dockTop = pauseBottom + DOCK_BELOW_PAUSE_GAP;
+  const dockBottom = dockTop + height;
 
   assert(
-    barLeft(stageW, slot) >= BUTTON_LEFT + BUTTON,
-    `bar overlaps the pause button at stage ${stageW} (bar left ${barLeft(stageW, slot)})`,
+    slot >= MIN_SLOT,
+    `${label}: slot ${slot} is smaller than ${MIN_SLOT}px at ${stageW}`,
   );
-
   assert(
-    Math.abs(
-      buttonTop(slot) + BUTTON / 2 - (ROW_TOP + barHeight(slot) / 2),
-    ) < 1e-9,
-    `centre lines diverge at stage ${stageW}`,
+    dockTop + 1e-6 >= pauseBottom + DOCK_BELOW_PAUSE_GAP - 1e-6,
+    `${label}: dock overlaps pause vertically at ${stageW}`,
   );
-
-  assert(slot <= MAX_SLOT, `slot grew past ${MAX_SLOT} at stage ${stageW}`);
-  assert(slot >= ICON + 2, `icon clips at stage ${stageW} (slot ${slot})`);
+  assert(
+    Math.abs(dockLeft - pauseLeft) < 1e-6,
+    `${label}: dock should share the pause left edge at ${stageW}`,
+  );
+  assert(
+    dockRight - 1e-6 <= stageW,
+    `${label}: dock clips the right edge at ${stageW}`,
+  );
+  assert(
+    dockRight > pauseLeft && dockLeft < pauseRight + width,
+    `${label}: dock should sit under the pause column at ${stageW}`,
+  );
+  assert(
+    dockBottom < stageW * 2,
+    `${label}: dock height ${height} looks unbounded at ${stageW}`,
+  );
 }
 
-// 390px is the design width: symbols must stay full size there.
-assert(slotAt(390) === MAX_SLOT, "slot should be 44px at the 390px design width");
+assert(reserved(HUD_EDGE_PHONE) === 183, `phone reserved is ${reserved(HUD_EDGE_PHONE)}, expected 183`);
+assert(reserved(HUD_EDGE_DESKTOP) === 179, `desktop reserved is ${reserved(HUD_EDGE_DESKTOP)}, expected 179`);
 
-// 381px is where the full-size bar exactly fills its band.
-assert(slotAt(381) === MAX_SLOT, "slot should still be 44px at 381px");
-assert(slotAt(380) < MAX_SLOT, "slot should start shrinking below 381px");
+for (const w of [360, 375, 390, 402, 412, 430]) {
+  assertLeftRail(w, HUD_EDGE_PHONE, `phone ${w}`);
+}
 
-// The bug being fixed: the old 44px/gap-8/pad-14 bar overlapped at 390px.
-const oldBarWidth = SLOT_COUNT * 44 + (SLOT_COUNT - 1) * 8 + 2 * 14 + 2 * BORDER;
+for (const w of [374, 398, 430]) {
+  assertLeftRail(w, HUD_EDGE_DESKTOP, `desktop ${w}`);
+}
+
+assert(slotAt(390, HUD_EDGE_PHONE) < MAX_SLOT, "390px phone should shrink slots");
+assert(slotAt(430, HUD_EDGE_DESKTOP) === MAX_SLOT, "430px desktop shell should keep 40px slots");
+
+/* Showcase slot flight back to center must finish before TOP_BAR_SHOWCASE_MS
+   so the pulse still has room. Keep in sync with TopSymbolBar.tsx. */
+const SLOT_DOCK_MS = 420;
+const SLOT_DOCK_FOLLOW_MS = 120;
+const SLOT_DOCK_STAGGER_MS = 40;
+const TOP_BAR_SHOWCASE_MS = 4000;
+const SHOWCASE_REVERSE_ENTRANCE_MS =
+  SLOT_DOCK_FOLLOW_MS +
+  SLOT_DOCK_STAGGER_MS * (SLOT_COUNT - 2) +
+  SLOT_DOCK_MS;
 assert(
-  (390 - oldBarWidth) / 2 < BUTTON_LEFT + BUTTON,
-  "regression guard is wrong: the old stage-centred bar did clear the button",
+  SHOWCASE_REVERSE_ENTRANCE_MS === 700,
+  `showcase reverse entrance is ${SHOWCASE_REVERSE_ENTRANCE_MS}, expected 700`,
+);
+assert(
+  SHOWCASE_REVERSE_ENTRANCE_MS < TOP_BAR_SHOWCASE_MS,
+  "showcase reverse entrance must leave room for pulse",
 );
 
 console.log("symbolBarRow.self-check: ok");

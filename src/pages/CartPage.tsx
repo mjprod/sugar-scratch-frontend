@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, ShoppingBag } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import { EmptyState } from "@/components/EmptyState";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
@@ -33,6 +33,7 @@ import {
   submitPurchase,
 } from "@/services/purchase";
 import { recordPackPurchaseTransaction } from "@/services/transactionHistory";
+import { rememberPackPurchaseReturn } from "@/services/packPurchaseHold";
 import {
   getCardTopDebug,
   setCardTopTearT,
@@ -67,6 +68,7 @@ function cartFoilsFromPacks(
       id: cartPack.cartItemId,
       label: item?.foil?.label || cartPack.packName,
       videoUrl: item?.foil?.videoUrl || cartPack.videoUrl,
+      posterUrl: item?.foil?.posterUrl,
       slot: item?.foil?.slot,
     };
   });
@@ -160,6 +162,7 @@ function cartPacksToItems(
       modelUrl: PACK_MODEL_URL,
       modelName: "CardPack2-min.glb",
       videoUrl: foil?.videoUrl || pack.videoUrl,
+      posterUrl: foil?.posterUrl,
       price: diamondCostForCartPack(pack, profiles, catalog),
       girlName: profile?.name || pack.creator,
       packNumber: foil?.slot === 2 ? 102 : pack.packNumber,
@@ -193,6 +196,33 @@ function foilForOwnedInstance(
   return { profile, foil: byId ?? profile.packs[0] ?? null };
 }
 
+const EMPTY_PACK_ART = "/images/packs/imageEmptyPack";
+
+function PocketEmptyArt() {
+  return (
+    <picture>
+      <source
+        type="image/jxl"
+        srcSet={`${EMPTY_PACK_ART}@1x.jxl 1x, ${EMPTY_PACK_ART}@2x.jxl 2x`}
+      />
+      <source
+        type="image/webp"
+        srcSet={`${EMPTY_PACK_ART}@1x.webp 1x, ${EMPTY_PACK_ART}@2x.webp 2x`}
+      />
+      <img
+        className="cart-empty-pack-art"
+        src={`${EMPTY_PACK_ART}@1x.png`}
+        srcSet={`${EMPTY_PACK_ART}@1x.png 1x, ${EMPTY_PACK_ART}@2x.png 2x`}
+        alt=""
+        width={355}
+        height={532}
+        decoding="async"
+        draggable={false}
+      />
+    </picture>
+  );
+}
+
 /** Owned sealed packs shown in Pack Pocket when the cart itself is empty. */
 function unopenedInstancesToItems(
   instances: OwnedPackInstance[],
@@ -211,6 +241,7 @@ function unopenedInstancesToItems(
       modelUrl: PACK_MODEL_URL,
       modelName: "CardPack2-min.glb",
       videoUrl: foil?.videoUrl || pack.coverUrl,
+      posterUrl: foil?.posterUrl,
       price: 0,
       girlName: profile?.name || pack.creator,
       packNumber: foil?.slot === 2 ? 102 : 101,
@@ -265,6 +296,7 @@ function openOwnedUnopenedFlow(input: {
           id: pack.instanceId,
           label: foilMatch?.foil?.label || pack.packName,
           videoUrl: foilMatch?.foil?.videoUrl || pack.coverUrl,
+          posterUrl: foilMatch?.foil?.posterUrl,
           slot: foilMatch?.foil?.slot ?? ((index === 0 ? 1 : 2) as 1 | 2),
         };
       }),
@@ -499,8 +531,8 @@ export function CartPage() {
           if (partialFailure && purchasedLines.length < remaining.length) {
             setNavNotice(
               partialFailure.kind === "insufficient"
-                ? "Some packs purchased. The rest are still in Pack Pocket."
-                : "Some packs purchased. Retry the rest from Pack Pocket.",
+                ? "Some packs purchased. The rest are still in My Packs."
+                : "Some packs purchased. Retry the rest from My Packs.",
             );
             window.setTimeout(() => setNavNotice(""), 3200);
           }
@@ -556,12 +588,12 @@ export function CartPage() {
     return (
       <section
         className="absolute inset-0 z-0 flex min-h-0 flex-col overflow-hidden bg-[oklch(0.14_0_0)]"
-        aria-label="Pack Pocket"
+        aria-label="My Packs"
       >
         <div className="flex min-h-0 flex-1 items-center justify-center px-6">
           <EmptyState
-            icon={ShoppingBag}
-            title="Your pack pocket is empty"
+            art={<PocketEmptyArt />}
+            title="Your Packs are empty"
             copy="Buy a pack and it will wait here, ready to check out."
             action={
               <CtaButton
@@ -570,7 +602,6 @@ export function CartPage() {
                 costAmount={null}
                 width={200}
                 height={48}
-                fontSize={14}
                 onClick={() => requestTab("feed")}
               />
             }
@@ -583,7 +614,7 @@ export function CartPage() {
   return (
     <section
       className="absolute inset-0 z-0 flex min-h-0 flex-col overflow-hidden bg-[oklch(0.14_0_0)]"
-      aria-label={showingOwnedUnopened ? "Pack Pocket" : "Cart"}
+      aria-label={showingOwnedUnopened ? "My Packs" : "Cart"}
     >
       <div
         className="stage-packs"
@@ -627,7 +658,6 @@ export function CartPage() {
               costAmount={null}
               width={248}
               height={56}
-              fontSize={16}
               aria-label="Open pack"
               disabled={openingOwned}
               onClick={() => openSelectedOwnedPack()}
@@ -648,7 +678,6 @@ export function CartPage() {
               costAmount={null}
               width={248}
               height={56}
-              fontSize={16}
               aria-label={`${combinedPrice} diamonds, Confirm`}
               disabled={checkingOut}
               onClick={() => void continueToTear()}
@@ -662,6 +691,27 @@ export function CartPage() {
           kind={checkoutModal}
           onClose={() => setCheckoutModal(null)}
           onGetDiamonds={() => {
+            const waiting = listCartPacks()[0];
+            if (waiting) {
+              rememberPackPurchaseReturn(
+                {
+                  packId: waiting.packId,
+                  packName: waiting.packName,
+                  creator: waiting.creator,
+                  characterId: waiting.characterId,
+                  price: waiting.price,
+                  videoUrl: waiting.videoUrl,
+                  packNumber: waiting.packNumber,
+                  flagEmoji: waiting.flagEmoji,
+                  flagSvgUrl: waiting.flagSvgUrl,
+                  city: waiting.city,
+                  country: waiting.country,
+                  overlayColorStart: waiting.overlayColorStart,
+                  overlayColorEnd: waiting.overlayColorEnd,
+                  backgroundColor: waiting.backgroundColor,
+                },
+              );
+            }
             setCheckoutModal(null);
             if (!guest) openStore();
             else requireAuth({ type: "store" });
@@ -706,7 +756,7 @@ function CartCheckoutModal({
             icon={<AlertTriangle className="size-7" />}
             tone="danger"
             title="Checkout failed"
-            body="Something went wrong and you were not charged. Your packs are still in Pack Pocket."
+            body="Something went wrong and you were not charged. Your packs are still in My Packs."
             primary={{ label: "Close", onClick: onClose }}
           />
         )}
@@ -743,15 +793,14 @@ function CartCheckoutModalBody({
       >
         {icon}
       </span>
-      <h2 className="mt-5 text-[24px] font-bold tracking-[-0.02em]">{title}</h2>
-      <p className="mt-2 max-w-sm text-[14px] leading-relaxed text-white/55">{body}</p>
+      <h2 className="mt-5 text-headline font-bold tracking-[-0.02em]">{title}</h2>
+      <p className="mt-2 max-w-sm text-body leading-relaxed text-white/55">{body}</p>
       <div className="mt-7 h-14 w-full max-w-sm">
         <CtaButton
           {...ctaButtonPropsFromTemplate("squircleCTA")}
           fillParent
           label={primary.label}
           costAmount={null}
-          fontSize={15}
           strokeWidth={1}
           onClick={primary.onClick}
         />
@@ -760,7 +809,7 @@ function CartCheckoutModalBody({
         <button
           type="button"
           onClick={secondary.onClick}
-          className="mt-3 h-11 px-6 text-[13px] font-medium text-white/55 hover:text-white/80"
+          className="mt-3 h-11 px-6 text-caption font-medium text-white/55 hover:text-white/80"
         >
           {secondary.label}
         </button>

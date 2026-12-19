@@ -6,6 +6,13 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight, Heart } from "lucide-react";
+import { CollectionAvatarRing } from "@/components/collection/CollectionAvatarRing";
+import { useHoldRepeat } from "@/hooks/useHoldRepeat";
+import {
+  collectionProgressFromBoard,
+  loadCreatorBoard,
+  type CollectionProgressCounts,
+} from "@/services/creatorBoard";
 import type { ContinueCollectingItem } from "@/services/homepage";
 
 export type CollectionCardData = {
@@ -31,7 +38,7 @@ export type ContinueCollectingSectionProps = {
   ariaLabel?: string;
   /** When true, hides progress rings, percentage and fraction from cards. */
   hideProgress?: boolean;
-  /** See-all control label (default SEE ALL). */
+  /** See-all control label (default Search). */
   seeAllLabel?: string;
   /** Extra class on the section root (e.g. home-v2 title casing). */
   className?: string;
@@ -45,6 +52,42 @@ function progressColor(percent: number): string {
   if (percent >= 35) return "oklch(0.806 0.136 84.74)";
   if (percent >= 20) return "oklch(0.71 0.139 59.4)";
   return "oklch(0.633 0 0)";
+}
+
+function useCollectPageProgress(creatorIds: string[]) {
+  const idsKey = [...new Set(creatorIds.filter(Boolean))].sort().join("|");
+  const [byId, setById] = useState<Record<string, CollectionProgressCounts>>(
+    {},
+  );
+  const [ready, setReady] = useState(!idsKey);
+
+  useEffect(() => {
+    let cancelled = false;
+    const ids = idsKey ? idsKey.split("|") : [];
+    if (!ids.length) {
+      setById({});
+      setReady(true);
+      return;
+    }
+    setReady(false);
+    void Promise.all(
+      ids.map(async (creatorId) => {
+        const board = await loadCreatorBoard(creatorId);
+        return [creatorId, collectionProgressFromBoard(board)] as const;
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, CollectionProgressCounts> = {};
+      for (const [creatorId, progress] of entries) next[creatorId] = progress;
+      setById(next);
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [idsKey]);
+
+  return { byId, ready };
 }
 
 function toCard(item: ContinueCollectingItem): CollectionCardData {
@@ -71,7 +114,7 @@ export function ContinueCollectingSection({
   icon,
   ariaLabel,
   hideProgress = false,
-  seeAllLabel = "SEE ALL",
+  seeAllLabel = "Search",
   className,
   avatarOnly = false,
 }: ContinueCollectingSectionProps) {
@@ -103,7 +146,9 @@ export function ContinueCollectingSection({
   const scrollByPage = useCallback((direction: -1 | 1) => {
     const el = scrollRef.current;
     if (!el) return;
-    const card = el.querySelector<HTMLElement>(".continue-collecting-card");
+    const card = el.querySelector<HTMLElement>(
+      ".continue-collecting-card:not(.is-shim)",
+    );
     const styles = window.getComputedStyle(el);
     const gap = Number.parseFloat(styles.columnGap || styles.gap) || 20;
     const cardWidth = card?.offsetWidth ?? 120;
@@ -117,11 +162,24 @@ export function ContinueCollectingSection({
     });
   }, []);
 
+  const holdPrev = useHoldRepeat(() => scrollByPage(-1));
+  const holdNext = useHoldRepeat(() => scrollByPage(1));
+
+  const { byId: progressById, ready: progressReady } = useCollectPageProgress(
+    hideProgress ? [] : items.map((item) => item.creatorId),
+  );
+
   if (!items.length) return null;
 
   return (
     <section
-      className={["continue-collecting", className].filter(Boolean).join(" ")}
+      className={[
+        "continue-collecting",
+        items.length <= 3 ? "is-few" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       aria-label={ariaLabel ?? title.toLowerCase()}
     >
       <div className="continue-collecting-header">
@@ -153,21 +211,37 @@ export function ContinueCollectingSection({
           className="continue-collecting-arrow is-prev glass glass-strength-50 glass-chromatic-50 glass-blur-1 glass-saturation-150 glass-brightness-35 glass-surface"
           aria-label="Previous creators"
           disabled={!canScrollLeft}
-          onClick={() => scrollByPage(-1)}
+          {...holdPrev}
         >
           <ChevronLeft className="size-5" aria-hidden="true" />
         </button>
 
-        <div className="continue-collecting-viewport">
+        <div
+          className={[
+            "continue-collecting-viewport",
+            canScrollLeft ? "has-fade-left" : "",
+            canScrollRight ? "has-fade-right" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
           <div ref={scrollRef} className="continue-collecting-scroll">
-            {items.map((item) => {
+            <div className="continue-collecting-track">
+            <div
+              className="continue-collecting-card is-shim"
+              aria-hidden="true"
+            />
+            {items.map((item, index) => {
               const card = toCard(item);
               return (
                 <CollectionCard
                   key={card.id}
                   card={card}
+                  collectProgress={progressById[card.id]}
+                  progressPending={!hideProgress && !progressReady}
                   hideProgress={hideProgress}
                   avatarOnly={avatarOnly}
+                  index={index}
                   onClick={() => {
                     onCardClick?.(card.id);
                     onOpen?.(item);
@@ -175,6 +249,11 @@ export function ContinueCollectingSection({
                 />
               );
             })}
+            <div
+              className="continue-collecting-card is-shim is-shim-end"
+              aria-hidden="true"
+            />
+            </div>
           </div>
           <div
             className={[
@@ -197,7 +276,7 @@ export function ContinueCollectingSection({
           className="continue-collecting-arrow is-next glass glass-strength-50 glass-chromatic-50 glass-blur-1 glass-saturation-150 glass-brightness-35 glass-surface"
           aria-label="Next creators"
           disabled={!canScrollRight}
-          onClick={() => scrollByPage(1)}
+          {...holdNext}
         >
           <ChevronRight className="size-5" aria-hidden="true" />
         </button>
@@ -213,23 +292,32 @@ export function ContinueCollecting(props: ContinueCollectingSectionProps) {
 
 function CollectionCard({
   card,
+  collectProgress,
+  progressPending = false,
   onClick,
   hideProgress = false,
   avatarOnly = false,
+  index,
 }: {
   card: CollectionCardData;
+  collectProgress?: CollectionProgressCounts;
+  progressPending?: boolean;
   onClick: () => void;
   hideProgress?: boolean;
   avatarOnly?: boolean;
+  index: number;
 }) {
-  const percent = Math.round(
-    (card.progressCurrent / Math.max(1, card.progressTotal)) * 100,
-  );
+  const progressCurrent = collectProgress?.owned ?? card.progressCurrent;
+  const progressTotal = collectProgress?.total ?? card.progressTotal;
+  const percent =
+    collectProgress?.pct ??
+    Math.round((progressCurrent / Math.max(1, progressTotal)) * 100);
   const color = progressColor(percent);
   const showRank = !avatarOnly && card.rank != null && !card.isNew;
   // Just Drop In / unread: always show NEW when flagged (even at 0%).
   const showNew = !avatarOnly && Boolean(card.isNew);
   const showMeta = !avatarOnly;
+  const ringPercent = hideProgress || progressPending ? 0 : percent;
 
   return (
     <button
@@ -237,31 +325,36 @@ function CollectionCard({
       className={[
         "continue-collecting-card",
         avatarOnly ? "is-avatar-only" : "",
+        progressPending ? "is-progress-pending" : "",
       ]
         .filter(Boolean)
         .join(" ")}
       onClick={onClick}
       aria-label={
-        hideProgress || avatarOnly
-          ? `${card.creatorName}${
-              avatarOnly && !hideProgress
-                ? `, ${percent}% collected`
-                : ""
-            }`
-          : `${card.creatorName}, ${percent}% collected, ${card.progressCurrent} of ${card.progressTotal}`
+        hideProgress
+          ? card.creatorName
+          : progressPending
+            ? `${card.creatorName}, loading progress`
+            : `${card.creatorName}, ${percent}% collected`
       }
     >
       <div className="continue-collecting-avatar-wrap">
-        <ProgressRing percent={hideProgress ? 0 : percent} color={color}>
-          <img
-            src={card.avatarUrl}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="continue-collecting-avatar"
-            style={{ objectFit: "cover", objectPosition: "center 20%" }}
+        {avatarOnly ? (
+          <CollectionAvatarRing percent={ringPercent} index={index} />
+        ) : (
+          <ProgressRing
+            percent={ringPercent}
+            color={progressPending ? "oklch(1 0 0 / 0.2)" : color}
           />
-        </ProgressRing>
+        )}
+        <img
+          src={card.avatarUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="continue-collecting-avatar media-fade-in is-ready"
+          style={{ objectFit: "cover", objectPosition: "center 20%" }}
+        />
         {showRank ? (
           <span className="continue-collecting-rank">{card.rank}</span>
         ) : null}
@@ -270,8 +363,13 @@ function CollectionCard({
 
       {showMeta && !hideProgress ? (
         <span
-          className="continue-collecting-dot"
-          style={{ background: color }}
+          className={[
+            "continue-collecting-dot",
+            progressPending ? "is-pending" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          style={progressPending ? undefined : { background: color }}
           aria-hidden="true"
         />
       ) : null}
@@ -281,39 +379,49 @@ function CollectionCard({
           <span className="continue-collecting-name">{card.creatorName}</span>
           {!hideProgress ? (
             <span
-              className="continue-collecting-pct"
-              style={{
-                color:
-                  percent >= 60
-                    ? "oklch(0.669 0.23 6.08)"
-                    : "oklch(1 0 0 / 0.92)",
-              }}
+              className={[
+                "continue-collecting-pct",
+                progressPending ? "is-pending" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={
+                progressPending
+                  ? undefined
+                  : {
+                      color:
+                        percent >= 60
+                          ? "oklch(0.669 0.23 6.08)"
+                          : "oklch(1 0 0 / 0.92)",
+                    }
+              }
             >
-              {percent}%
+              {progressPending ? "—" : `${percent}%`}
             </span>
           ) : null}
         </div>
       ) : null}
       {showMeta && !hideProgress ? (
-        <p className="continue-collecting-fraction">
-          {card.progressCurrent} / {card.progressTotal}
+        <p
+          className={[
+            "continue-collecting-fraction",
+            progressPending ? "is-pending" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          {progressPending ? "— / —" : `${progressCurrent} / ${progressTotal}`}
         </p>
       ) : null}
     </button>
   );
 }
 
-function ProgressRing({
-  percent,
-  color,
-  children,
-}: {
-  percent: number;
-  color: string;
-  children: ReactNode;
-}) {
+function ProgressRing({ percent, color }: { percent: number; color: string }) {
   const r = 54;
   const c = 2 * Math.PI * r;
+  const size = 120;
+  const mid = size / 2;
   const target = c - (Math.min(100, Math.max(0, percent)) / 100) * c;
   const [offset, setOffset] = useState(c);
 
@@ -335,18 +443,23 @@ function ProgressRing({
       aria-valuemax={100}
       aria-valuenow={percent}
     >
-      <svg className="continue-collecting-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+      <svg
+        className="continue-collecting-ring-svg"
+        viewBox={`0 0 ${size} ${size}`}
+        aria-hidden="true"
+      >
         <circle
-          cx="60"
-          cy="60"
+          className="continue-collecting-ring-track"
+          cx={mid}
+          cy={mid}
           r={r}
           fill="none"
           stroke="oklch(1 0 0 / 0.08)"
           strokeWidth="4"
         />
         <circle
-          cx="60"
-          cy="60"
+          cx={mid}
+          cy={mid}
           r={r}
           fill="none"
           stroke={color}
@@ -354,11 +467,10 @@ function ProgressRing({
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={offset}
-          transform="rotate(-90 60 60)"
+          transform={`rotate(-90 ${mid} ${mid})`}
           className="continue-collecting-ring-arc"
         />
       </svg>
-      {children}
     </span>
   );
 }

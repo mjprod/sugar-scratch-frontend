@@ -18,9 +18,14 @@ const COVERFLOW_MOBILE_QUERY = '(max-width: 980px)'
 const MAX_LIVE_DECODERS_MOBILE = 1
 
 let playingFrameIntervalMs = PLAYING_FRAME_INTERVAL_MS
-let mobileCoverflowViewport = false
+let mobileCoverflowViewport =
+  typeof window !== 'undefined' && window.matchMedia(COVERFLOW_MOBILE_QUERY).matches
 
-function isMobileCoverflowViewport() {
+/** Phone coverflow (≤980px). Read live — the module flag starts false until sync. */
+export function isMobileCoverflowViewport() {
+  if (typeof window !== 'undefined') {
+    mobileCoverflowViewport = window.matchMedia(COVERFLOW_MOBILE_QUERY).matches
+  }
   return mobileCoverflowViewport
 }
 
@@ -96,7 +101,7 @@ export function makeVideoTextureCacheKey(input: VideoTextureCacheKeyInput): stri
   ].join('|')
 }
 
-function createCanvasTexture(
+export function createPackFaceCanvas(
   size: number,
   flipY: boolean,
 ): {
@@ -127,20 +132,22 @@ function createCanvasTexture(
   return { canvas, context, texture }
 }
 
-function drawVideoToContext(
-  entry: CacheEntry,
+/** Paint a video frame or poster still onto the pack-face canvas (same UV framing). */
+export function paintPackFaceSource(
   context: CanvasRenderingContext2D,
   texture: CanvasTexture,
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
+  fitMode: VideoFitMode,
+  textureTransform: VideoTextureTransform,
 ) {
-  const { video, fitMode, textureTransform } = entry
   const textureSize = context.canvas.width
 
-  if (textureSize <= 1 || video.videoWidth === 0 || video.videoHeight === 0) {
+  if (textureSize <= 1 || sourceWidth === 0 || sourceHeight === 0) {
     return
   }
 
-  const sourceWidth = video.videoWidth
-  const sourceHeight = video.videoHeight
   const sourceRatio = sourceWidth / sourceHeight
   const targetRatio = 1
 
@@ -185,7 +192,7 @@ function drawVideoToContext(
   context.rotate((textureTransform.rotation * Math.PI) / 180)
   context.scale(textureTransform.scaleX, textureTransform.scaleY)
   context.drawImage(
-    video,
+    source,
     offsetX - textureSize / 2,
     offsetY - textureSize / 2,
     drawWidth,
@@ -195,6 +202,26 @@ function drawVideoToContext(
   context.filter = 'none'
 
   texture.needsUpdate = true
+}
+
+function drawVideoToContext(
+  entry: CacheEntry,
+  context: CanvasRenderingContext2D,
+  texture: CanvasTexture,
+) {
+  const { video, fitMode, textureTransform } = entry
+  if (video.videoWidth === 0 || video.videoHeight === 0) {
+    return
+  }
+  paintPackFaceSource(
+    context,
+    texture,
+    video,
+    video.videoWidth,
+    video.videoHeight,
+    fitMode,
+    textureTransform,
+  )
 }
 
 function drawLiveFrame(entry: CacheEntry) {
@@ -363,15 +390,16 @@ function capLiveDecoders(keep: CacheEntry) {
   if (!isMobileCoverflowViewport()) {
     return
   }
-  let playing = 0
+  // `keep` is about to attach, so the cap is for everyone else. Count
+  // attached-but-not-yet-playing too — acquire used to start neighbors
+  // before playingCount moved, and the old "already at the cap" check
+  // then let the triple play through.
+  let others = 0
   for (const entry of cache.values()) {
-    if (entry.playingCount > 0) playing += 1
-  }
-  if (playing < MAX_LIVE_DECODERS_MOBILE) {
-    return
-  }
-  for (const entry of cache.values()) {
-    if (entry === keep || entry.playingCount <= 0) continue
+    if (entry === keep) continue
+    if (entry.playingCount <= 0 && !entry.decoderAttached) continue
+    others += 1
+    if (others < MAX_LIVE_DECODERS_MOBILE) continue
     teardownOffscreen(entry)
   }
 }
@@ -403,8 +431,8 @@ function ensureEntry(input: VideoTextureCacheKeyInput): CacheEntry {
     return existing
   }
 
-  const still = createCanvasTexture(stillCanvasSize(input.textureSize), input.flipY)
-  const live = createCanvasTexture(1, input.flipY)
+  const still = createPackFaceCanvas(stillCanvasSize(input.textureSize), input.flipY)
+  const live = createPackFaceCanvas(1, input.flipY)
 
   const resolvedVideoUrl = resolveVideoTextureUrl(input.videoUrl)
 
@@ -478,7 +506,11 @@ function ensureEntry(input: VideoTextureCacheKeyInput): CacheEntry {
 export function acquireVideoTexture(input: VideoTextureCacheKeyInput): CacheEntry {
   const entry = ensureEntry(input)
   entry.refCount += 1
-  if (!entry.isReady) {
+  // Phone: never attach on acquire. Home used to start a decoder per visible
+  // pack (center ± 2) — the triple play / webglcontextlost / abort sequence
+  // in the iOS timeline. Playback attaches the one live decoder.
+  // Desktop still warms on acquire so the center pack isn't a black still.
+  if (!entry.isReady && !isMobileCoverflowViewport()) {
     attachDecoder(entry)
   }
   return entry
@@ -581,9 +613,10 @@ export function setVideoTexturePlaying(key: string, playing: boolean) {
 
   if (playing) {
     entry.pausedPlayingCount = 0
+    // Evict other phone decoders before this one attaches, not after.
+    if (entry.playingCount === 0) capLiveDecoders(entry)
     entry.playingCount += 1
     if (entry.playingCount === 1) {
-      capLiveDecoders(entry)
       restoreLiveCanvas(entry)
       attachDecoder(entry)
       void entry.video.play().catch(() => {

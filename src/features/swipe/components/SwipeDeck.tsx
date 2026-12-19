@@ -24,6 +24,7 @@ import {
   swipeThresholdPx,
   type SwipeCardData,
 } from '../constants/cards'
+import { isIosDecoderCap } from '@/lib/memory/exclusiveMedia'
 import { useSwipeCircleLivePublisher } from '../context/SwipeCircleDebugContext'
 import { StackBacks } from './StackBacks'
 import { StackSlot } from './StackSlot'
@@ -356,6 +357,8 @@ export function SwipeDeck({
   const [likeSequence01, setLikeSequence01] = useState(0)
   const [nopeSequence01, setNopeSequence01] = useState(0)
   const [busy, setBusy] = useState(false)
+  /** Finger currently owns the front card (will-change / compositor hint). */
+  const [dragging, setDragging] = useState(false)
   const [stampFinish, setStampFinish] = useState<StampFinish | null>(null)
   /** Finish gate: false while remaining sequence tweens; true runs CSS exit. */
   const [stampExiting, setStampExiting] = useState(false)
@@ -1206,6 +1209,7 @@ export function SwipeDeck({
       // Only busy blocks input (cleared early on fast mobile / keyboard).
       if (!interactiveFront || busyRef.current) {
         cancel?.()
+        setDragging(false)
         return
       }
 
@@ -1214,6 +1218,7 @@ export function SwipeDeck({
       if (first || hintActiveRef.current) {
         cancelSwipeHint({ settle: false })
       }
+      if (first) setDragging(true)
 
       // Up→YES / down→NOPE project onto the same signed axis as left/right.
       // Down is capped at ~5dvh on desktop; progress remaps into left NOPE space.
@@ -1244,6 +1249,8 @@ export function SwipeDeck({
         shouldCommitByDistance(projected.progressT, Math.abs(clampedIntent)) ||
         (Math.abs(intentV) > swipeFlickVelocity() &&
           Math.abs(clampedIntent) > swipeFlickMinPx())
+
+      setDragging(false)
 
       if (shouldCommit) {
         const finalDir: 'left' | 'right' =
@@ -1339,7 +1346,7 @@ export function SwipeDeck({
   return (
     <div className="swipe-deck-root">
     <div
-      className={`swipe-deck${busy ? ' is-busy' : ''}${hintPlaying ? ' is-hinting' : ''}`}
+      className={`swipe-deck${busy ? ' is-busy' : ''}${dragging ? ' is-dragging' : ''}${hintPlaying ? ' is-hinting' : ''}`}
     >
       {/*
         z=0 — always under every real slot (slots use z ≥ 1).
@@ -1393,6 +1400,7 @@ export function SwipeDeck({
       ) : null}
       {displayCards
         .map((card, index) => {
+          const iosCap = isIosDecoderCap()
           const isLeaving = leaving?.card.id === card.id
           // Live deck head stays interactive even while a flyer is leaving
           // (mobile fast flicks / keyboard chain). Flyer keeps display index 0.
@@ -1423,17 +1431,21 @@ export function SwipeDeck({
               isFront={isFront}
               // Only depth 0 uses this; behind cards stay flat until promote.
               restRot={heroRestRot}
-              // Mount ≤2 decoders (front + warm next). Only the live front and a
-              // leaving flyer actually play — avoids iOS dual-autoplay first-land fails.
-              // When leave flight ends the flyer unmounts and SwipeCard hard-releases
-              // its decoder (src cleared + load) so swiped clips don't keep iOS buffers.
+              // Desktop: front + one warm neighbor. iOS: only the live clip
+              // gets src — metadata+autoPlay still attaches a full decoder.
               mountVideo={
-                isLeaving ||
-                (stackIndex >= 0 &&
-                  stackIndex <
-                    (leaving ? MAX_MOUNTED_VIDEOS - 1 : MAX_MOUNTED_VIDEOS))
+                iosCap
+                  ? isLeaving || (isFront && !leaving)
+                  : isLeaving ||
+                    (stackIndex >= 0 &&
+                      stackIndex <
+                        (leaving ? MAX_MOUNTED_VIDEOS - 1 : MAX_MOUNTED_VIDEOS))
               }
-              playing={isLeaving || isFront}
+              playing={
+                iosCap
+                  ? isLeaving || (isFront && !leaving)
+                  : isLeaving || isFront
+              }
               drag={isFront ? { x, y, rot, scale } : undefined}
               leave={
                 isLeaving

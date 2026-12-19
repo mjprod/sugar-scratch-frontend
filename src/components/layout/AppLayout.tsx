@@ -1,12 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { PagePushStage } from "@/components/layout/PagePushStage";
 // The auth sheet is lazy, but its CTA styles must keep their entry-CSS slot
 // ahead of LiquidGlassNav.css / theme.css or equal-specificity rules flip.
 // BorderGlow.css must stay after CtaButton.css (ties on .border-glow-card).
 import "@/components/cta/CtaButton.css";
-import { PacksButton } from "@/components/InboxButton";
 import { LiquidGlassNav } from "@/components/LiquidGlassNav";
 import { MobileDiamondUtility } from "@/components/MobileDiamondBalance";
 import { ChunkErrorBoundary } from "@/components/ui/ChunkErrorBoundary";
@@ -115,6 +114,7 @@ export function AppLayout() {
     onVerified,
     onVerifyBack,
     verifyFromRegister,
+    verifyEmailSent,
     verifyEmail,
     setInboxUnread,
     invalidateRemoteSession,
@@ -225,18 +225,22 @@ export function AppLayout() {
     location.pathname.startsWith("/game") ||
     location.pathname.startsWith("/game-ui") ||
     location.pathname.startsWith("/photo-scratch") ||
-    location.pathname.startsWith("/audio-test");
+    location.pathname.startsWith("/photo-card-lab") ||
+    location.pathname.startsWith("/video-card-lab") ||
+    location.pathname.startsWith("/audio-test") ||
+    location.pathname.startsWith("/card-open-test") ||
+    location.pathname === "/nowin";
 
   const onPackPocket =
     location.pathname.startsWith("/pack-pocket") ||
     location.pathname.startsWith("/cart");
   const onSearch = searchOpen;
 
-  const showTopUtility = !hideChrome;
-
-  const showNav =
-    !hideChrome &&
-    !location.pathname.startsWith("/settings");
+  // Keep chrome mounted and fade via CSS (is-chrome-hidden) so game entry
+  // isn't a hard cut. HUD offset still tracks hideChrome so immersive pages
+  // don't reserve top padding for a faded utility bar.
+  const chromeMounted = true;
+  const showHudOffset = !hideChrome;
 
   // Android-only: Chrome's bottom toolbar overlays the layout viewport while
   // safe-area stays 0. Safari/iOS keep the pre-fix stage (100dvh + safe-area).
@@ -296,54 +300,22 @@ export function AppLayout() {
     };
   }, [guest, invalidateRemoteSession, setInboxUnread]);
 
-  const mobileTrailing = (
-    <div className="flex items-center gap-3">
-      <button
-        type="button"
-        onClick={openSearch}
-        aria-label="Search"
-        aria-pressed={onSearch}
-        data-top-nav-target="search"
-        className={[
-          // AC23: ≥44×44 touch target
-          "inbox-utility-btn inbox-utility-btn--ghost relative grid size-11 shrink-0 place-items-center rounded-md border border-transparent bg-transparent text-white/55 transition hover:bg-white/6 hover:text-white/85 active:scale-95",
-          onSearch ? "is-active" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-      >
-        <Search className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
-      </button>
-      <PacksButton
-        onOpen={openCart}
-        variant="ghost"
-        active={onPackPocket}
-        data-top-nav-target="pack-pocket"
-      />
-    </div>
-  );
-
   return (
     <div
       className={[
         "relative flex min-h-0 flex-1 flex-col",
-        showTopUtility ? "app-layout--hud" : "",
+        showHudOffset ? "app-layout--hud" : "",
       ]
         .filter(Boolean)
         .join(" ")}
     >
-      {showTopUtility ? (
+      {chromeMounted ? (
         <MobileDiamondUtility
           coins={guest ? null : coins}
           balance={guest ? null : diamonds}
           onOpenStore={openStore}
           onOpenHome={() => requestTab(guest ? "feed" : "bag")}
-          onOpenPackPocket={openCart}
-          onOpenSearch={openSearch}
-          packsActive={onPackPocket}
-          searchActive={onSearch}
-          visible
-          trailing={mobileTrailing}
+          visible={!hideChrome}
         />
       ) : null}
 
@@ -362,7 +334,7 @@ export function AppLayout() {
 
       <PackAddedToast />
 
-      {showNav ? (
+      {chromeMounted ? (
         <LiquidGlassNav
           activeTab={tab}
           onTabChange={requestTab}
@@ -376,6 +348,7 @@ export function AppLayout() {
           packsActive={onPackPocket}
           searchActive={onSearch}
           hideDock={isPurchase && !isTearOpen}
+          hidden={hideChrome}
         />
       ) : null}
 
@@ -411,6 +384,7 @@ export function AppLayout() {
               open={verifyOpen}
               email={verifyEmail}
               fromRegister={verifyFromRegister}
+              emailSent={verifyEmailSent}
               onBack={onVerifyBack}
               onVerified={onVerified}
             />
@@ -419,7 +393,7 @@ export function AppLayout() {
       ) : null}
 
       {navNotice ? (
-        <div className="pointer-events-none absolute bottom-28 left-1/2 z-40 -translate-x-1/2 rounded-full border border-white/10 bg-black/85 px-4 py-2 text-[13px] backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-28 left-1/2 z-40 -translate-x-1/2 rounded-full border border-white/10 bg-black/85 px-4 py-2 text-caption backdrop-blur-md">
           {navNotice}
         </div>
       ) : null}

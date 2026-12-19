@@ -1,4 +1,89 @@
 /* theme.css rules owned by RecIntroPage (lazy route CSS). */
+body[data-theme="v8"] .auth7-onboard-shell--intro {
+  justify-content: stretch;
+  overflow: hidden;
+  height: 100%;
+  max-height: 100dvh;
+  padding-top: max(var(--space-3), env(safe-area-inset-top, 0px));
+  /* Actions own the chrome clearance (same dvh offset as the bottom nav). */
+  padding-bottom: 0;
+}
+
+body[data-theme="v8"] .auth7-intro-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body[data-theme="v8"] .auth7-onboard-shell--intro .auth7-onboard-header {
+  flex-shrink: 0;
+  margin-bottom: var(--space-2-5);
+  padding: var(--space-1-5) var(--space-1) 0;
+}
+
+body[data-theme="v8"] .auth7-onboard-shell--intro .auth2-logo-img {
+  height: 3rem;
+}
+
+body[data-theme="v8"] .auth7-onboard-shell--intro .auth7-onboard-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  justify-content: stretch;
+}
+
+body[data-theme="v8"] .auth7-onboard-shell--intro .auth7-onboard-main > * {
+  min-height: 0;
+  height: 100%;
+}
+
+body[data-theme="v8"] .auth7-intro-dir-marks svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+@media (min-width: 821px) {
+  body[data-theme="v8"] .auth7-onboard-shell--intro {
+    max-width: none;
+    width: 100%;
+    min-height: 100dvh;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4) var(--space-6);
+    background:
+      radial-gradient(ellipse 55% 45% at 50% 35%, oklch(0.639 0.256 9.89 / 0.14), transparent 70%),
+      oklch(0.13 0.005 285.67);
+  }
+
+  body[data-theme="v8"] .auth7-intro-card {
+    flex: 0 1 auto;
+    max-width: 480px;
+    height: min(53rem, calc(100dvh - 32px));
+    max-height: min(53rem, calc(100dvh - 32px));
+    padding: var(--space-4-5) var(--space-8) 0;
+    border-radius: 28px;
+    border: 1px solid oklch(1 0 0 / 0.1);
+    background:
+      linear-gradient(165deg, oklch(0.217 0.036 298.74 / 0.96), oklch(0.153 0.011 294.27 / 0.98));
+    box-shadow:
+      0 24px 64px oklch(0 0 0 / 0.45),
+      0 0 0 1px oklch(0.628 0.23 297.02 / 0.06) inset;
+  }
+}
+
+@media (min-width: 1024px) {
+  body[data-theme="v8"] .auth7-intro-card {
+    max-width: 500px;
+    padding: 20px 36px 28px;
+  }
+}
+
 body[data-theme="v8"] .auth7-intro-panel {
   display: flex;
   flex-direction: column;
@@ -8,7 +93,7 @@ body[data-theme="v8"] .auth7-intro-panel {
   height: 100%;
   min-height: 0;
   margin: 0 auto;
-  padding: 4px 8px 0;
+  padding: var(--space-1) var(--space-2) 0;
   text-align: center;
 }
 
@@ -42,7 +127,7 @@ body[data-theme="v8"] .auth7-intro-title {
 }
 
 body[data-theme="v8"] .auth7-intro-copy {
-  margin: 8px auto 0;
+  margin: var(--space-2) auto 0;
   max-width: 50ch;
   color: oklch(1 0 0 / 0.58);
   font-size: 1rem;
@@ -60,33 +145,41 @@ body[data-theme="v8"] .auth7-intro-demo {
   grid-template-columns: max-content max-content;
   align-content: center;
   justify-content: center;
-  column-gap: 18px;
+  column-gap: var(--space-4-5);
   width: 100%;
   min-height: 0;
-  margin-top: 28px;
+  margin-top: var(--space-7);
 }
 
 body[data-theme="v8"] .auth7-intro-demo-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   margin: 0;
   min-height: 0;
 }
 
 body[data-theme="v8"] .auth7-intro-demo-card {
   display: block;
+  overflow: hidden;
   width: auto;
   height: clamp(125px, 26dvh, 179px);
   aspect-ratio: 164 / 285;
-  object-fit: cover;
-  object-position: center top;
   border-radius: 12px;
   border: 1px solid oklch(1 0 0 / 0.14);
   box-shadow: 0 10px 24px oklch(0 0 0 / 0.42);
   background: oklch(0.198 0.01 285.46);
   zoom: 1.2;
+}
+
+body[data-theme="v8"] .auth7-intro-demo-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  transform: rotate(357.1deg) scale(1.04);
 }
 
 body[data-theme="v8"] .auth7-intro-demo-card--left {
@@ -101,8 +194,8 @@ body[data-theme="v8"] .auth7-intro-dir {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  margin: 1rem 0 0;
+  gap: var(--space-0-5);
+  margin: var(--space-4) 0 0;
 }
 
 body[data-theme="v8"] .auth7-intro-dir-marks {
@@ -136,7 +229,7 @@ body[data-theme="v8"] .auth7-intro-actions {
   /* Lift the CTA off the viewport edge; scales with dynamic viewport height. */
   margin-bottom: 4dvh;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* Intro start CTA reuses the shared auth CtaButton slot (hf-buy look). */
@@ -152,7 +245,7 @@ body[data-theme="v8"] .auth7-intro-skip {
   position: static;
   width: auto;
   min-height: 40px;
-  padding: 8px 16px 4px;
+  padding: var(--space-2) var(--space-4) var(--space-1);
   border: none;
   background: transparent;
   color: oklch(1 0 0 / 0.5);
@@ -166,12 +259,12 @@ body[data-theme="v8"] .auth7-intro-skip:hover {
 }
 
 body[data-theme="v8"] .auth7-intro-skip:focus-visible {
-  outline: 2px solid oklch(0.711 0.203 357.66 / 0.7);
+  outline: 2px solid oklch(0.639 0.256 9.89 / 0.7);
   outline-offset: 3px;
 }
 
 body[data-theme="v8"] .auth7-intro-start .cta-button:focus-visible {
-  outline: 2px solid oklch(0.711 0.203 357.66 / 0.7);
+  outline: 2px solid oklch(0.639 0.256 9.89 / 0.7);
   outline-offset: 3px;
 }
 
@@ -181,11 +274,11 @@ body[data-theme="v8"] .auth7-intro-start .cta-button:focus-visible {
   }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 821px) {
 
   body[data-theme="v8"] .auth7-intro-panel {
     max-width: none;
-    padding: 8px 0 0;
+    padding: var(--space-2) 0 0;
   }
 
   body[data-theme="v8"] .auth7-intro-title {
@@ -194,7 +287,7 @@ body[data-theme="v8"] .auth7-intro-start .cta-button:focus-visible {
 
   body[data-theme="v8"] .auth7-intro-demo {
     column-gap: 22px;
-    margin-top: 32px;
+    margin-top: var(--space-8);
   }
 
   body[data-theme="v8"] .auth7-intro-demo-card {

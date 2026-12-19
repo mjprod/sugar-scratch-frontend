@@ -1,5 +1,6 @@
 import { m } from "framer-motion";
 import { useState, type PointerEvent, type ReactNode } from "react";
+import { PackFaceVideo } from "@/components/media/PackFaceVideo";
 import { isVideoSrc } from "@/services/models";
 
 export function HolographicPackCard({
@@ -9,6 +10,7 @@ export function HolographicPackCard({
   compact = false,
   interactive = true,
   children,
+  poster,
 }: {
   src: string;
   name: string;
@@ -16,6 +18,7 @@ export function HolographicPackCard({
   compact?: boolean;
   interactive?: boolean;
   children?: ReactNode;
+  poster?: string;
 }) {
   const [light, setLight] = useState({ x: 50, y: 35 });
 
@@ -50,13 +53,10 @@ export function HolographicPackCard({
     >
       <div className="relative size-full overflow-hidden rounded-[21px] bg-[oklch(0.162_0.01_285.17)]">
         {isVideoSrc(src) ? (
-          <video
+          <PackFaceVideo
             src={src}
-            muted
-            loop
-            playsInline
-            autoPlay
-            className="pointer-events-none absolute inset-0 size-full object-cover"
+            poster={poster}
+            className="absolute inset-0 size-full object-cover"
           />
         ) : (
           <img src={src} alt={name} className="absolute inset-0 size-full object-cover" />
@@ -65,7 +65,7 @@ export function HolographicPackCard({
         <div
           className="pointer-events-none absolute inset-0 opacity-40 mix-blend-color-dodge transition-opacity group-hover:opacity-65"
           style={{
-            background: `radial-gradient(circle at ${light.x}% ${light.y}%, oklch(1 0 0 / 0.8), transparent 18%), conic-gradient(from 210deg at ${light.x}% ${light.y}%, oklch(0.606 0.219 292.72 / 0.18), oklch(0.656 0.212 354.31 / 0.2), oklch(0.773 0.153 163.22 / 0.12), oklch(0.767 0.139 91.06 / 0.18), oklch(0.606 0.219 292.72 / 0.18))`,
+            background: `radial-gradient(circle at ${light.x}% ${light.y}%, oklch(1 0 0 / 0.8), transparent 18%), conic-gradient(from 210deg at ${light.x}% ${light.y}%, oklch(0.606 0.219 292.72 / 0.18), oklch(0.639 0.256 9.89 / 0.2), oklch(0.773 0.153 163.22 / 0.12), oklch(0.767 0.139 91.06 / 0.18), oklch(0.606 0.219 292.72 / 0.18))`,
           }}
         />
         <div className="pointer-events-none absolute inset-0 opacity-20 [background-image:repeating-linear-gradient(115deg,transparent_0,transparent_8px,oklch(1_0_0_/_0.18)_9px,transparent_10px)]" />
@@ -75,7 +75,7 @@ export function HolographicPackCard({
           transition={{ duration: 3.8, repeat: Infinity, repeatDelay: 2.5, ease: "easeOut" }}
         />
         {badge ? (
-          <span className="absolute top-3 left-3 rounded-full border border-white/25 bg-black/55 px-2.5 py-1 text-[10px] font-bold tracking-[0.12em] text-white uppercase backdrop-blur-md">
+          <span className="absolute top-3 left-3 rounded-full border border-white/25 bg-black/55 px-2.5 py-1 text-caption font-bold tracking-[0.12em] text-white uppercase backdrop-blur-md">
             {badge}
           </span>
         ) : null}

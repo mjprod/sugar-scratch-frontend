@@ -10,17 +10,19 @@ import {
   type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import { lottieRenderConfig } from "@/utils/lottieRender";
 import { GameSymbolIcon } from "./GameSymbolIcon";
 import { resolveFoilCanvasPixelRatio } from "./foilCanvasPixelRatio";
 import {
+  easeOutCubic,
   MATCH_SHAKE_CYCLE_MS,
   MATCH_SHAKE_CYCLES,
   MATCH_SHAKE_START_MS,
 } from "./matchFlightPath";
 import { SYMBOL_TYPES, TOP_SYMBOL_COUNT } from "./matchGame";
 import { noteScratchSoundActivity, stopScratchSounds } from "./scratchSound";
+import { type ScratchZoomMode } from "@/services/scratchZoomPref";
 
 const BRUSH_RADIUS_CSS = 12;
 const SLOT_REVEAL_THRESHOLD = 0.55;
@@ -42,12 +44,16 @@ const PEEL_LOTTIE_CYCLE_MS = PEEL_LOTTIE_DURATION_MS + PEEL_LOTTIE_PAUSE_MS;
 const CLEAR_CELEBRATE_MS = 420;
 /** Start the "Scratch" text this far before the dock climb so it leads the bar. */
 const SCRATCH_TEXT_LEAD_MS = 180;
-/** Center → top climb duration (rAF pixel tween, includes anticipation). */
-const DOCK_FLY_MS = 280;
-/** Peak CSS blur during dock climb (px) — light motion-blur read. */
-const DOCK_FLY_BLUR_PX = 14;
+/** Slot 1 leads into the left dock; the rest follow and stack under it. */
+const SLOT_DOCK_MS = 420;
+const SLOT_DOCK_FOLLOW_MS = 120;
+const SLOT_DOCK_STAGGER_MS = 40;
+const SLOT_DOCK_TOTAL_MS =
+  SLOT_DOCK_FOLLOW_MS +
+  SLOT_DOCK_STAGGER_MS * (TOP_SYMBOL_COUNT - 2) +
+  SLOT_DOCK_MS;
+
 /** Last dormant cascade delay (200ms) + 520ms fade, then a beat before hide. */
-const DOCK_SETTLE_MS = 200 + 520 + 280;
 
 function foilCanvasDpr(): number {
   if (typeof window === "undefined") return 1;
@@ -112,8 +118,10 @@ function rgbBytesToOklch(r: number, g: number, b: number) {
 
 export type TopBarPhase = "center" | "docked" | "showcase";
 
-/** Fly back to center + pulse matched finds before advancing. */
-export const TOP_BAR_SHOWCASE_MS = 400;
+/** Reverse-dock entrance + pulse matched finds before advancing. */
+export const TOP_BAR_SHOWCASE_MS = 4000;
+/** Slot flight back to the center row — pulse CSS must wait for this. */
+export const SHOWCASE_REVERSE_ENTRANCE_MS = SLOT_DOCK_TOTAL_MS;
 
 type TopSymbolBarProps = {
   symbols: number[];
@@ -125,6 +133,8 @@ type TopSymbolBarProps = {
   matchedSlots?: boolean[];
   /** Docked hunt: matching type is shaking with the flying body icon. */
   shakingSlots?: boolean[];
+  /** A matched symbol is still flying home — hold the dock until it lands. */
+  matchInFlight?: boolean;
   /** Per-slot extra delay (ms) so concurrent matches stagger like the flights. */
   shakeDelayMs?: number[];
   /** Optional mirror of slot DOM nodes for fly-to-slot animations. */
@@ -137,8 +147,12 @@ type TopSymbolBarProps = {
   quietDecorativeLottie?: boolean;
   /** First stroke on the center foil pad (icon revealer). */
   onScratchStart?: () => void;
-  /** Docked bar has slid off-screen (finger-down brings it back). */
+  /** Kept for call-site compat; dock no longer autohides. */
   onDockHiddenChange?: (hidden: boolean) => void;
+  /** Kept for call-site compat; unused after dock autohide removal. */
+  holdAfterPointerMs?: number;
+  /** Kept for call-site compat; unused after dock autohide removal. */
+  zoomMode?: ScratchZoomMode;
 };
 
 let scratchTexture: HTMLImageElement | null = null;
@@ -382,6 +396,7 @@ export function TopSymbolBar({
   forceRevealed = false,
   matchedSlots,
   shakingSlots,
+  matchInFlight: _matchInFlight = false,
   shakeDelayMs,
   slotElsOutRef,
   freezeSymbols = false,
@@ -389,7 +404,12 @@ export function TopSymbolBar({
   quietDecorativeLottie = false,
   onScratchStart,
   onDockHiddenChange,
+  holdAfterPointerMs: _holdAfterPointerMs = 0,
+  zoomMode: _zoomMode = "motion",
 }: TopSymbolBarProps) {
+  void _holdAfterPointerMs;
+  void _zoomMode;
+  void _matchInFlight;
   const barRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<CoatingCanvas | null>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -426,28 +446,26 @@ export function TopSymbolBar({
   /** Only mount the flake canvas once scratching starts — never during idle/load. */
   const [flakesActive, setFlakesActive] = useState(false);
   /**
-   * Dock fly: keep center layout; WAAPI pure-px translateY+scale (opacity 1);
-   * settle docked only after WAAPI finishes.
+   * Dock fly: keep center/horizontal layout through move + settle rotate;
+   * column docked CSS applies only after both beats finish.
    */
   const [dockExiting, setDockExiting] = useState(false);
+  /** True while slots are flying between the reveal row and the left dock. */
+  const [slotDocking, setSlotDocking] = useState(false);
+  const slotFlipFirstRef = useRef<DOMRect[] | null>(null);
+  const slotFlipReverseRef = useRef(false);
+  const slotFlipStartedRef = useRef(false);
   /** One-shot "Scratch" text, started just before the dock climb. */
   const [scratchTextPlay, setScratchTextPlay] = useState(false);
-  /** After the dock sequence settles, slide the bar up until a finger is down. */
-  const [dockPeek, setDockPeek] = useState(false);
-  /** Armed once the first hide starts, so the return slides instead of snapping. */
-  const [dockAutohide, setDockAutohide] = useState(false);
-  const dockPeekRef = useRef(false);
-  dockPeekRef.current = dockPeek;
   const onDockHiddenChangeRef = useRef(onDockHiddenChange);
   onDockHiddenChangeRef.current = onDockHiddenChange;
-  /** First hide waits before AutoScratch; later swaps don't. */
-  const dockHiddenOnceRef = useRef(false);
   const prevPhaseRef = useRef<TopBarPhase>(phase);
   /** Last center-phase bar rect (viewport coords). */
   const centerBarRectRef = useRef<DOMRect | null>(null);
   /** Bumps so a cancelled/stale rAF fly can't clear a newer one. */
   const dockFlyGenRef = useRef(0);
   const dockRafRef = useRef<number | null>(null);
+  const dockHoldTimerRef = useRef<number | null>(null);
 
   function clearDockInlineStyles(el: HTMLElement | null) {
     if (!el) return;
@@ -457,9 +475,85 @@ export function TopSymbolBar({
     el.style.marginLeft = "";
     el.style.marginRight = "";
     el.style.transform = "";
+    el.style.transformOrigin = "";
     el.style.opacity = "";
     el.style.filter = "";
     el.style.willChange = "";
+    clearDockSlotRotates(el);
+  }
+
+  function clearDockSlotRotates(bar: HTMLElement | null) {
+    if (!bar) return;
+    bar.classList.remove(
+      "is-dock-symbol-spin",
+      "is-dock-symbol-unspin",
+      "is-slot-docking",
+    );
+    for (const slot of bar.querySelectorAll<HTMLElement>(".top-symbol-slot")) {
+      slot.style.transform = "";
+      slot.style.animation = "";
+      slot.style.transition = "";
+      slot.style.transformOrigin = "";
+      slot.style.willChange = "";
+      slot.style.zIndex = "";
+    }
+  }
+
+  /** FLIP the slots from `first` rects into the layout already on the bar. */
+  function playSlotFlip(
+    node: HTMLElement,
+    first: DOMRect[],
+    gen: number,
+    reverse: boolean,
+    onDone: () => void,
+  ) {
+    const slots = [
+      ...node.querySelectorAll<HTMLElement>(".top-symbol-slot"),
+    ];
+    node.classList.add("is-slot-docking");
+    const moves = slots.map((slot, i) => {
+      const last = slot.getBoundingClientRect();
+      const from = first[i] ?? last;
+      slot.style.transition = "none";
+      slot.style.transformOrigin = "top left";
+      slot.style.willChange = "transform";
+      slot.style.zIndex = i === 0 ? "3" : "2";
+      const dx = from.left - last.left;
+      const dy = from.top - last.top;
+      const sx = last.width > 1 ? from.width / last.width : 1;
+      const sy = last.height > 1 ? from.height / last.height : 1;
+      slot.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+      return { slot, dx, dy, sx, sy };
+    });
+
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      if (dockFlyGenRef.current !== gen) return;
+      let done = true;
+      for (let i = 0; i < moves.length; i += 1) {
+        const order = reverse ? moves.length - 1 - i : i;
+        const delay =
+          order === 0
+            ? 0
+            : SLOT_DOCK_FOLLOW_MS + SLOT_DOCK_STAGGER_MS * (order - 1);
+        const u = Math.min(1, Math.max(0, (now - t0 - delay) / SLOT_DOCK_MS));
+        if (u < 1) done = false;
+        const e = easeOutCubic(u);
+        const move = moves[i]!;
+        const dx = move.dx * (1 - e);
+        const dy = move.dy * (1 - e);
+        const sx = move.sx + (1 - move.sx) * e;
+        const sy = move.sy + (1 - move.sy) * e;
+        move.slot.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+      }
+      if (!done) {
+        dockRafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+      dockRafRef.current = null;
+      onDone();
+    };
+    dockRafRef.current = requestAnimationFrame(tick);
   }
 
   function cancelDockAnim() {
@@ -468,29 +562,11 @@ export function TopSymbolBar({
       cancelAnimationFrame(dockRafRef.current);
       dockRafRef.current = null;
     }
-    clearDockInlineStyles(barRef.current);
-  }
-
-  /** Docked chrome top Y in viewport coordinates. */
-  function dockTargetViewportY(el: HTMLElement): number {
-    const stage = el.closest(".stage");
-    const stageTop =
-      stage instanceof HTMLElement ? stage.getBoundingClientRect().top : 0;
-    const approx =
-      Math.max(12, 0) +
-      (typeof window !== "undefined" ? window.innerHeight * 0.015 : 8);
-    try {
-      const host = el.closest(".stage-game") ?? document.documentElement;
-      const raw = getComputedStyle(host as Element)
-        .getPropertyValue("--game-top-hud")
-        .trim();
-      if (raw.endsWith("px")) {
-        return stageTop + (parseFloat(raw) || approx);
-      }
-    } catch {
-      /* use approx */
+    if (dockHoldTimerRef.current != null) {
+      window.clearTimeout(dockHoldTimerRef.current);
+      dockHoldTimerRef.current = null;
     }
-    return stageTop + approx;
+    clearDockInlineStyles(barRef.current);
   }
 
   const slots = symbols.slice(0, TOP_SYMBOL_COUNT);
@@ -675,9 +751,15 @@ export function TopSymbolBar({
     }
   }, [phase, dockExiting]);
 
-  // Center → docked: one rAF pixel climb. Gen-guarded; never cancelled by re-render.
+  // Center → docked: slot 1 flies to the left rail, then the rest stack under it.
   useLayoutEffect(() => {
     const prev = prevPhaseRef.current;
+
+    const snapPhase = (next: TopBarPhase) => {
+      cancelDockAnim();
+      setDockExiting(false);
+      prevPhaseRef.current = next;
+    };
 
     if (phase === "docked" && prev === "center") {
       let reduced = false;
@@ -687,13 +769,9 @@ export function TopSymbolBar({
         reduced = false;
       }
       if (reduced) {
-        cancelDockAnim();
-        setDockExiting(false);
-        prevPhaseRef.current = "docked";
+        snapPhase("docked");
         return;
       }
-
-      // Already flying — do not re-enter or cancel.
       if (dockRafRef.current != null) return;
 
       const el = barRef.current;
@@ -702,150 +780,100 @@ export function TopSymbolBar({
         return;
       }
 
-      const live = el.getBoundingClientRect();
-      const stored = centerBarRectRef.current;
-      const origin =
-        live.width > 8 && live.height > 8 && live.top > 60
-          ? live
-          : stored && stored.height > 8 && stored.top > 60
-            ? stored
-            : null;
-      if (!origin) {
-        prevPhaseRef.current = "docked";
-        return;
-      }
-
-      const stage = el.closest(".stage");
-      const stageTop =
-        stage instanceof HTMLElement ? stage.getBoundingClientRect().top : 0;
-      const startTopPx = origin.top - stageTop;
-      const dy = dockTargetViewportY(el) - origin.top;
-      // Hold prevPhaseRef at "center" for visualPhase until finish.
-      const gen = ++dockFlyGenRef.current;
-      const durationMs = DOCK_FLY_MS;
-      const t0 = performance.now();
-      // Hold the DOM node in the closure — barRef can be briefly null on re-render
-      // and a `if (!barRef.current) return` was aborting the climb at ~200ms.
-      const node = el;
-
-      setDockExiting(true);
+      const first = [...el.querySelectorAll<HTMLElement>(".top-symbol-slot")].map(
+        (slot) => slot.getBoundingClientRect(),
+      );
       if (!quietDecorativeLottie) {
-        const stage = node.closest(".stage");
-        if (stage instanceof HTMLElement) setStageEl(stage);
+        const stageHost = el.closest(".stage");
+        if (stageHost instanceof HTMLElement) setStageEl(stageHost);
         setScratchTextPlay(true);
       }
 
-      node.style.top = `${startTopPx}px`;
-      node.style.left = "50%";
-      node.style.right = "auto";
-      node.style.marginLeft = "0";
-      node.style.marginRight = "0";
-      node.style.willChange = "transform, filter";
-      node.style.opacity = "1";
-      node.style.filter = "blur(0px)";
-      node.style.transform = "translateX(-50%) translateY(0px) scale(1)";
-      node.dataset.dockFly = "1";
-      node.dataset.dockFlyDy = String(Math.round(dy));
-      node.dataset.dockFlyDur = String(durationMs);
+      // Commit the left-rail column, then invert each slot back to its reveal spot.
+      prevPhaseRef.current = "docked";
+      slotFlipFirstRef.current = first;
+      slotFlipReverseRef.current = false;
+      slotFlipStartedRef.current = false;
+      setDockExiting(false);
+      setClearedBurst(false);
+      setSlotDocking(true);
+      return;
+    }
 
-      const finishFly = () => {
-        if (dockFlyGenRef.current !== gen) return;
-        if (dockRafRef.current != null) {
-          cancelAnimationFrame(dockRafRef.current);
-          dockRafRef.current = null;
-        }
-        delete node.dataset.dockFly;
-        delete node.dataset.dockFlyDy;
-        delete node.dataset.dockFlyDur;
-        delete node.dataset.dockFlyT;
-        delete node.dataset.dockFlyElapsed;
+    // Docked → showcase: slots fly from the left rail back to the center row.
+    if (phase === "showcase" && prev === "docked") {
+      let reduced = false;
+      try {
+        reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      } catch {
+        reduced = false;
+      }
+      if (reduced) {
+        snapPhase("showcase");
+        return;
+      }
+      if (dockRafRef.current != null) {
+        cancelDockAnim();
+      }
 
-        // Handoff without flash:
-        // 1) Pin the bar at the docked rest pose with inline styles still on.
-        // 2) flip visualPhase → docked (is-phase-docked) in the same turn.
-        // 3) ONLY THEN drop fly styles. Clearing while still is-phase-center
-        //    painted the bar back at mid-screen for one frame (the flash).
-        const stage = node.closest(".stage");
-        const stageTop =
-          stage instanceof HTMLElement
-            ? stage.getBoundingClientRect().top
-            : 0;
-        const dockTopPx = Math.max(0, dockTargetViewportY(node) - stageTop);
-        node.style.top = `${dockTopPx}px`;
-        node.style.left = "50%";
-        node.style.right = "auto";
-        node.style.marginLeft = "0";
-        node.style.marginRight = "0";
-        node.style.transform = "translateX(-50%) translateY(0) scale(1)";
-        node.style.opacity = "1";
-        node.style.filter = "blur(0px)";
-        node.style.willChange = "auto";
+      const el = barRef.current;
+      if (!el) {
+        prevPhaseRef.current = "showcase";
+        return;
+      }
 
-        prevPhaseRef.current = "docked";
-        flushSync(() => {
-          setDockExiting(false);
-        });
-        // DOM now has is-phase-docked; safe to release fly overrides.
-        clearDockInlineStyles(node);
-      };
-
-      const tick = (now: number) => {
-        if (dockFlyGenRef.current !== gen) return;
-
-        const elapsed = now - t0;
-        const t = Math.min(1, elapsed / durationMs);
-        // 0–22%: anticipation opposite travel (dip + grow).
-        // 22–100%: climb full measured dy with soft ease-in-out.
-        let ty: number;
-        let scale: number;
-        let blur: number;
-        if (t < 0.22) {
-          const u = t / 0.22;
-          // ease-out into the dip
-          const e = 1 - (1 - u) * (1 - u);
-          ty = 14 * e;
-          scale = 1 + 0.08 * e;
-          blur = DOCK_FLY_BLUR_PX * 0.25 * u;
-        } else {
-          const u = (t - 0.22) / 0.78;
-          // smoothstep climb
-          const e = u * u * (3 - 2 * u);
-          ty = 14 + (dy - 14) * e;
-          scale = 1.08 + (0.84 - 1.08) * e;
-          // blur peaks mid-climb then clears for land
-          blur = DOCK_FLY_BLUR_PX * Math.sin(Math.PI * u);
-        }
-        node.style.transform = `translateX(-50%) translateY(${ty}px) scale(${scale})`;
-        node.style.filter = `blur(${blur.toFixed(2)}px)`;
-        node.style.opacity = "1";
-
-        if (t < 1) {
-          dockRafRef.current = requestAnimationFrame(tick);
-          return;
-        }
-        finishFly();
-      };
-      dockRafRef.current = requestAnimationFrame(tick);
+      const first = [...el.querySelectorAll<HTMLElement>(".top-symbol-slot")].map(
+        (slot) => slot.getBoundingClientRect(),
+      );
+      prevPhaseRef.current = "showcase";
+      slotFlipFirstRef.current = first;
+      slotFlipReverseRef.current = true;
+      slotFlipStartedRef.current = false;
+      setDockExiting(false);
+      setSlotDocking(true);
       return;
     }
 
     // Leaving docked/center fly path — only cancel when going back to a non-dock phase.
-    if (phase === "center" || phase === "showcase") {
+    if (phase === "center") {
       prevPhaseRef.current = phase;
-      if (dockRafRef.current != null || dockExiting) {
+      if (dockRafRef.current != null || dockExiting || slotDocking) {
         cancelDockAnim();
         setDockExiting(false);
+        setSlotDocking(false);
+        slotFlipStartedRef.current = false;
+        slotFlipFirstRef.current = null;
       }
       return;
     }
 
+    if (phase === "showcase" && prevPhaseRef.current === "showcase") {
+      return;
+    }
+
     if (phase === "docked" && prevPhaseRef.current === "docked") {
-      // Settled docked; peek/hide is handled below.
+      // Settled docked.
       return;
     }
 
     prevPhaseRef.current = phase;
   }, [phase, quietDecorativeLottie]);
+
+  // Destination layout has committed. Invert from the stored rects and fly.
+  useLayoutEffect(() => {
+    if (!slotDocking || slotFlipStartedRef.current) return;
+    const el = barRef.current;
+    const first = slotFlipFirstRef.current;
+    if (!el || !first) return;
+    slotFlipStartedRef.current = true;
+    const gen = ++dockFlyGenRef.current;
+    playSlotFlip(el, first, gen, slotFlipReverseRef.current, () => {
+      if (dockFlyGenRef.current !== gen) return;
+      clearDockInlineStyles(el);
+      slotFlipFirstRef.current = null;
+      setSlotDocking(false);
+    });
+  }, [slotDocking, phase]);
 
   useEffect(() => {
     if (!scratchTextPlay) return;
@@ -861,74 +889,10 @@ export function TopSymbolBar({
     setStageEl(stage instanceof HTMLElement ? stage : null);
   }, [phase, showCoating, roundKey]);
 
-  // After the dock fly + grayscale cascade settle, slide the bar up out of view.
-  // A finger on the screen brings it back; lifting hides it again.
+  // Dock stays on screen after landing — no touch-to-peek autohide.
   useEffect(() => {
-    if (phase !== "docked" || dockExiting) {
-      setDockPeek(false);
-      setDockAutohide(false);
-      return;
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    let hideTimer = 0;
-    const armHide = () => {
-      window.clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => {
-        setDockAutohide(true);
-        setDockPeek(true);
-      }, DOCK_SETTLE_MS);
-    };
-    const show = () => {
-      window.clearTimeout(hideTimer);
-      setDockPeek(false);
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-      const target = event.target;
-      if (
-        target instanceof Element &&
-        target.closest(".stage-game__auto-scratch")
-      ) {
-        return;
-      }
-      show();
-    };
-    const onPointerEnd = () => {
-      if (!dockPeekRef.current) armHide();
-    };
-
-    armHide();
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("pointerup", onPointerEnd, true);
-    window.addEventListener("pointercancel", onPointerEnd, true);
-    return () => {
-      window.clearTimeout(hideTimer);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("pointerup", onPointerEnd, true);
-      window.removeEventListener("pointercancel", onPointerEnd, true);
-      onDockHiddenChangeRef.current?.(false);
-    };
+    onDockHiddenChangeRef.current?.(false);
   }, [phase, dockExiting, roundKey]);
-
-  // Hold AutoScratch on the first hide so it isn't an immediate tap. Later
-  // swaps show it as soon as the dock leaves. A returning dock cancels the wait.
-  useEffect(() => {
-    const hidden = phase === "docked" && !dockExiting && dockPeek;
-    if (!hidden) {
-      onDockHiddenChangeRef.current?.(false);
-      return;
-    }
-    if (dockHiddenOnceRef.current) {
-      onDockHiddenChangeRef.current?.(true);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      dockHiddenOnceRef.current = true;
-      onDockHiddenChangeRef.current?.(true);
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [phase, dockExiting, dockPeek]);
 
   useEffect(() => {
     return () => {
@@ -1293,10 +1257,14 @@ export function TopSymbolBar({
   // parent sets phase=docked (dockExiting state hasn't committed yet).
   // prevPhaseRef is only advanced in the dock layout effect, so it still
   // reads "center" on that first docked render.
+  // Showcase reverse: hold docked column for one frame, then dockExiting
+  // reconstitutes the tipped horizontal pose under rAF.
   const visualPhase: TopBarPhase =
     dockExiting || (phase === "docked" && prevPhaseRef.current === "center")
       ? "center"
-      : phase;
+      : phase === "showcase" && prevPhaseRef.current === "docked"
+        ? "docked"
+        : phase;
   const settleDocked = visualPhase === "docked";
 
   return (
@@ -1306,12 +1274,10 @@ export function TopSymbolBar({
       className={`symbol-bar top-symbol-bar is-phase-${visualPhase}${
         revealedCount >= TOP_SYMBOL_COUNT ? " is-symbols-complete" : ""
       }${showCoating ? " is-scratchable" : ""}${
-        clearedBurst && !dockExiting ? " is-cleared" : ""
+        clearedBurst && phase === "center" && !dockExiting ? " is-cleared" : ""
       }${forceRevealed ? " is-force-revealed" : ""}${
         dockExiting ? " is-dock-exiting" : ""
-      }${dockAutohide && visualPhase === "docked" ? " is-dock-autohide" : ""}${
-        dockPeek && visualPhase === "docked" ? " is-dock-peek" : ""
-      }`}
+      }${slotDocking ? " is-slot-docking" : ""}`}
       aria-label="Match symbols — scratch to reveal"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

@@ -10,6 +10,10 @@
 
 export type Point = { x: number; y: number };
 
+/** White dot lands on the reveal spot this long before the symbol pops
+ *  (same beat as PhotoScratch's body-symbol dot). */
+export const MATCH_REVEAL_DOT_MS = 160;
+
 /** In-place anticipation pop before the travel (CSS `matchAnticipate`).
  *  Fade-up, 0.3s read, 3× punch, then gather for the climb. */
 export const MATCH_ANTICIPATION_MS = 1800;

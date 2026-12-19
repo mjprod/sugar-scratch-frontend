@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect } from "react";
-import { useSearchParams } from "react-router-dom";
-import { GameHub } from "@/features/game/GameHub";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ScratchPrototype } from "@/features/game/scratch/ScratchPrototype";
+import { StageSoundsDebug } from "@/features/game/StageSoundsDebug";
 import scratchCss from "@/features/game/scratch/styles.css?inline";
 import { FirstPlayTutorial } from "@/components/game/FirstPlayTutorial";
 import { PaidCardPlayGate } from "@/hooks/PaidCardPlayGate";
@@ -9,8 +9,15 @@ import { collectionReturnHref } from "@/shared/navigation/collectionReturn";
 import { memoryNavigate } from "@/lib/memory/memoryNavigate";
 import { Paths } from "@/routes/Paths";
 import {
+  loadGameSession,
   persistGameProgress,
 } from "@/features/game/modules/gameSession";
+import {
+  motionNowinHref,
+  motionNowinPayloadFromPending,
+  motionWinHref,
+  motionWinPayloadFromPending,
+} from "@/features/game/modules/motionWinPage";
 import "@/features/game/game.css";
 import "@/features/packs/packs.css";
 
@@ -43,6 +50,7 @@ function ScratchGameEmbed() {
   const model = searchParams.get("model")?.trim() || "";
   const card = searchParams.get("card")?.trim() || "";
   const creator = searchParams.get("creator")?.trim() || "";
+  const theme = searchParams.get("theme")?.trim() || "";
 
   // Leave from the pause overlay — progress is saved, so no second confirm.
   function leaveGame() {
@@ -51,6 +59,7 @@ function ScratchGameEmbed() {
       memoryNavigate(
         collectionReturnHref({
           creatorId: creator,
+          themeId: theme,
           modelId: model,
           cardId: card,
         }),
@@ -64,6 +73,7 @@ function ScratchGameEmbed() {
     memoryNavigate(
       collectionReturnHref({
         creatorId: creator,
+        themeId: theme,
         modelId: model,
         cardId: card,
       }),
@@ -74,13 +84,15 @@ function ScratchGameEmbed() {
     <PaidCardPlayGate
       kind="motion"
       cardId={card}
-      skip={gameMode || playlistMode || freePlay}
+      freePlay={freePlay}
+      skip={gameMode || playlistMode}
       onLeave={leaveGame}
     >
       <div className="app-shell app-shell--game">
         <div className="stage-game">
           <ScratchPrototype onLeave={leaveGame} />
           <FirstPlayTutorial scene="foil" />
+          <StageSoundsDebug />
         </div>
       </div>
     </PaidCardPlayGate>
@@ -88,11 +100,37 @@ function ScratchGameEmbed() {
 }
 
 export function GamePage() {
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const model = searchParams.get("model")?.trim();
   const card = searchParams.get("card")?.trim();
 
-  // Bare /game → pack-fan hub. model+card → scratch (collection or ?game=1 hand).
+  // Don't attach scratch videos when a result page is waiting — /game/win
+  // and /game/nowin unmount play so iOS can drop the previous decoder.
+  const pending = loadGameSession()?.pendingMotionResult;
+  const pendingWin = motionWinPayloadFromPending(pending);
+  if (pendingWin) {
+    return (
+      <Navigate
+        to={motionWinHref(location.search)}
+        replace
+        state={pendingWin}
+      />
+    );
+  }
+  const pendingNowin = motionNowinPayloadFromPending(pending);
+  if (pendingNowin) {
+    return (
+      <Navigate
+        to={motionNowinHref(location.search)}
+        replace
+        state={pendingNowin}
+      />
+    );
+  }
+
+  // Only a motion card can be played here. Bare /game (no model+card) has no
+  // hub any more — send the player back to My Collection.
   if (model && card) {
     return (
       <ScratchGameEmbed
@@ -101,11 +139,7 @@ export function GamePage() {
     );
   }
 
-  return (
-    <div className="app-shell app-shell--game-hub">
-      <GameHub />
-    </div>
-  );
+  return <Navigate to={Paths.collection} replace />;
 }
 
 export default GamePage;

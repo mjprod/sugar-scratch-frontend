@@ -5,19 +5,16 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useNavigate } from "react-router-dom";
-import { navigateBackOr } from "@/hooks/useGoBack";
 import { consumeLoseGlContextOnUnmount } from "@/lib/memory/glContextLeave";
+import { memoryNavigate } from "@/lib/memory/memoryNavigate";
 import { useMarkPageReady } from "@/shared/ui/usePageReady";
 import {
   effectiveSoundEffect,
   setGameSoundOn,
   subscribeGameAudioPrefs,
 } from "@/services/gameAudioPrefs";
-import { noteCoinsReceived } from "@/services/coinReceipt";
 import {
-  isScratchHandQuotaExhausted,
-  persistScratchCoins,
+  scratchHandAlreadyIssued,
   startScratchHand,
 } from "@/services/scratchCoinReward";
 import {
@@ -32,22 +29,18 @@ import {
 } from "./glRenderer";
 import { GamePauseButton } from "../GamePauseButton";
 import { StageCoinCount } from "../StageCoinCount";
-import { CurrencyBalances } from "@/components/CurrencyBalances";
+import { DiamondLottie } from "@/components/ui/DiamondLottie";
+import { formatBalance } from "@/lib/formatBalance";
 import { GameSymbolIcon } from "../modules/GameSymbolIcon";
-import { MatchFlight } from "../modules/MatchFlight";
 import {
   finaleHaptics,
   playFinaleBoomSound,
-  playFinaleChargeSound,
 } from "../modules/finaleFx";
 import {
   chargeAmount,
-  explosionOrigin,
   finaleHidesForeground,
   finalePhaseAt,
-  finaleTimeline,
   garmentRevealSatisfied,
-  shouldExplodeGarment,
   type FinalePhase,
   type FinaleTimeline,
 } from "../modules/garmentExplosion";
@@ -64,30 +57,62 @@ import {
   type GameSession,
 } from "../modules/gameSession";
 import { PhotoHandSummary } from "../modules/PhotoHandSummary";
-import { PhotoDiamondReveal } from "../modules/PhotoDiamondReveal";
-import { NoMatchOutcome } from "../modules/NoMatchOutcome";
 import { gameReturnHrefFromSearch } from "@/shared/navigation/collectionReturn";
+import { PhotoCountdown } from "@/components/photo-countdown/PhotoCountdown";
+import {
+  PHOTO_COUNTDOWN_FROM,
+  PHOTO_COUNTDOWN_TO,
+  countdownDigits,
+} from "@/components/photo-countdown/countdownValue";
+import { PhotoScorePops, type PhotoScorePop } from "@/components/photo-pop-number/PhotoScorePops";
+import {
+  PHOTO_READY_GO_MS,
+  PhotoReadyGo,
+} from "../modules/PhotoReadyGo";
+import {
+  PHOTO_FIRE_RUSH_S,
+  PHOTO_POP_SLOT_SIZE_PX,
+  PhotoFireRush,
+} from "../modules/PhotoFireRush";
+import {
+  bubbleGroupForColor,
+  bubbleSlotHex,
+  createBubblePop,
+  type BubblePopApi,
+  type BubblePopItem,
+} from "../modules/bubblePop";
+import {
+  createFeverWisps,
+  type FeverWispsApi,
+} from "../modules/feverWisps";
+import { MatchFlight } from "../modules/MatchFlight";
 import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import {
   advanceHuntHintCycle,
-  applyBodyFindHits,
   buildBodySymbols,
-  buildTopSymbols,
-  claimNextTopSlot,
+  clearInProgressSequence,
+  clickColorSequence,
+  EMPTY_COLOR_SEQUENCE,
   loadSymbolTypes,
-  matchedTopSlots,
-  resolveHuntPhase,
-  resolveMatchGame,
-  resolveScratchOutcome,
+  lostColorSets,
+  outcomeForColorSets,
+  photoHuntSymbolCount,
+  popEntireColorSet,
+  shouldKeepBodySymbolIcon,
   SYMBOL_TYPE_COUNT,
-  TOP_SYMBOL_COUNT,
+  tripleBubbleColors,
+  unclickColorSet,
+  type ColorSequence,
   type HuntHintCycle,
   type MatchGameOutcome,
 } from "../modules/matchGame";
 import {
+  ComboBurst,
+  comboBurstSrc,
+} from "../modules/ComboBurst";
+import {
   isCountdownSoundUnlocked,
-  TOP_BAR_DOCK_MS,
   unlockCountdownSound,
   resumeCountdownAudioIfActive,
   stopCountdownAudio,
@@ -96,7 +121,7 @@ import {
   syncMotionScratchBgm,
   unlockMotionScratchBgm,
 } from "../modules/motionScratchBgm";
-import { useMotionScratchBgm } from "../modules/useMotionScratchBgm";
+import { useMotionScratchBgm, useScratchBgmSrc } from "../modules/useMotionScratchBgm";
 import {
   gameAudioStartTime,
   getGameAudioContext,
@@ -119,14 +144,9 @@ import {
   stampScratchCoverage,
 } from "../modules/scratchCoverage";
 import {
-  ScratchFrameProgress,
-  type SymbolDiscoveryBatch,
-} from "../modules/ScratchFrameProgress";
-import { TopSymbolBar, type TopBarPhase } from "../modules/TopSymbolBar";
-import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
-  SYMBOL_POINT_COUNT,
+  PHOTO_SYMBOL_POINT_COUNT,
   parseTrackedMesh,
   sampleMeshUvToWorld,
   sampleTrackedMesh,
@@ -145,6 +165,18 @@ import {
   unbindThemeIntroVideo,
 } from "../shared/media";
 import { soundMixOutput } from "../shared/soundMix";
+import {
+  buildBubbleSoundBank,
+  comboSound,
+  correctTapSound,
+  EMPTY_BUBBLE_SOUND_BANK,
+  fetchBubbleSounds,
+  playBubbleSound,
+  preloadBubbleSounds,
+  wrongTapSound,
+  type BubbleSoundBank,
+} from "../shared/bubbleSounds";
+import { THEME_INTROS_ENABLED } from "../shared/themes";
 import { useMotion } from "@/features/collection/hooks/useMotion";
 import { useDeviceParallax, type ParallaxState } from "../useDeviceParallax";
 import { COIN_LOTTIE_SRC } from "@/components/ui/CoinLottie";
@@ -154,11 +186,10 @@ import {
   celebrateBurstCount,
   celebrateDurationMs,
   celebrateParticleBoost,
-  crossedProgressMilestones,
   CURSOR_FX_EMIT_MODE,
-  CURSOR_FX_FALL_GRAVITY,
-  CURSOR_FX_FALL_VELOCITY,
   CURSOR_FX_MOBILE_BURST_SIZE_MUL,
+  CURSOR_FX_RISE_GRAVITY,
+  CURSOR_FX_RISE_VELOCITY,
   resolveCursorFxDeviceProfile,
 } from "../modules/cursorFxCelebrate";
 import {
@@ -166,11 +197,6 @@ import {
   shouldSpawnFairyDust,
 } from "../modules/fairyDustSpawnPolicy";
 import {
-  COIN_BADGE_AWARD_HOLD_MS,
-  rollSparkleCoinAward,
-} from "../modules/sparkleCoinAward";
-import {
-  playSparkleCoinSound,
   preloadSparkleCoinSounds,
   stopSparkleCoinSounds,
 } from "../modules/sparkleCoinSound";
@@ -191,7 +217,8 @@ function detectPhotoCursorFx() {
   });
 }
 
-const PHOTO_CURSOR_FX = detectPhotoCursorFx();
+/** Photo scratch keeps the coin trail off — diamonds are the prize, not FX coins. */
+const PHOTO_CURSOR_FX = { ...detectPhotoCursorFx(), fairyDust: false };
 const PHOTO_CURSOR_FX_REDUCED =
   typeof window !== "undefined" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -200,6 +227,20 @@ const BACK_LAYER_SRC = "/photo-scratch/background.jpg";
 const MID_LAYER_SRC = "/photo-scratch/mid.png";
 const FRONT_LAYER_SRC = "/photo-scratch/foreground.png";
 const MESH_SRC = "/photo-scratch/mesh.json";
+
+/** Demo police photo intro — stills + 1-frame white flash behind Ready/Go. */
+/** Under /images — /photo-scratch/ is proxied to media and would 404 these. */
+const DEMO_POLICE_INTRO_STILLS = [
+  "/images/photo-intro/demo-police/01.webp",
+  "/images/photo-intro/demo-police/02.webp",
+  "/images/photo-intro/demo-police/03.webp",
+] as const;
+/** One display frame at 60Hz — camera flash between stills. */
+const INTRO_FLASH_FRAME_MS = 16;
+
+function isDemoPoliceFlashIntro(cardId: string): boolean {
+  return /demo_wg2_police/i.test(cardId.trim());
+}
 
 type PhotoScratchCardEntry = CatalogPhotoCard;
 
@@ -229,8 +270,23 @@ const AUTO_SCRATCH_PATH_STEP_UV = AUTO_SCRATCH_RADIUS * 0.72;
 const AUTO_SCRATCH_FILL_BATCH = 36;
 const AUTO_SCRATCH_MAX_PER_FRAME = 32;
 const FULL_REVEAL_MANUAL_THRESHOLD = 0.7;
+/** Once this share of the garment is scratched, auto scratch clears the rest. */
+const AUTO_FINISH_REVEAL_FRACTION = 0.9;
+/**
+ * Within the 5s earn window: hit this coverage → Fever Mode + finish auto-scratch.
+ * After the window, only AUTO_FINISH_REVEAL_FRACTION (no fever) applies.
+ */
+const FEVER_EARN_REVEAL_FRACTION = 0.75;
 const GAME_OUTCOME_OVERLAY_PAD_MS = 300;
 const GAME_OUTCOME_SILENT_DELAY_MS = 1500;
+/** After scratch: POP COINS window to tap color sets (PopCoins 8s, 999→100). */
+const BUBBLE_COLLECT_TIMER_S = 8;
+const BUBBLE_COLLECT_TIMER_SIZE_PX = PHOTO_POP_SLOT_SIZE_PX;
+/** After Ready→Go: scratch ≥75% within this window → fever ×10 + auto-scratch. */
+const FIRE_MODE_EARN_WINDOW_S = 5;
+/** If garment not cleared by then, auto-scratch. Matches Fever Mode (8s). */
+const GARMENT_AUTO_SCRATCH_S = PHOTO_FIRE_RUSH_S;
+const FIRE_MODE_MULTIPLIER = 10;
 const FOREGROUND_CHROMA = false;
 // Room bg needs extra overscan beyond PRESENT_ZOOM so tilt + finger parallax
 // never reveals the stage letterboxing.
@@ -252,7 +308,7 @@ const IDLE_SWAY_PERIOD_MS = 4200;
 const IDLE_SWAY_EASE = 0.04;
 // Softly ease girl cam toward lock (center) / unlock — no hard snap.
 const GIRL_CAM_EASE = 0.085;
-// Room blur/zoom ease slower than girl lock; keep blur subtle.
+// Room blur eases slower than the girl lock; keep blur subtle.
 const BG_FX_EASE = 0.035;
 const BG_BLUR_PX = 7;
 const BG_BRIGHTNESS_DIM = 0.8;
@@ -267,6 +323,9 @@ const SYMBOL_SCRATCH_REVEAL_THRESHOLD = 0.55;
 /** Lottie backing store matches the CSS marker so the find-bounce doesn't
  * upscale a soft canvas. */
 const BODY_SYMBOL_ICON_PX = 44;
+/** Bubbles bounce in one after another: delay per bubble, and how many steps before it stops growing. */
+const BUBBLE_POP_STAGGER_MS = 45;
+const BUBBLE_POP_STAGGER_MAX_STEPS = 8;
 
 // Ring one unfound mark at a time once the player is idle and either only a few
 // remain or the garment already reads as finished. The garment threshold is the
@@ -279,19 +338,12 @@ const HINT_IDLE_MS = 2200;
 const HINT_PULSE_DWELL_MS = 2600;
 const HINT_PULSE_GAP_MS = 1600;
 
-type FlyingMatch = {
-  id: number;
-  typeId: number;
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
-  delayMs: number;
-  bodyIndex: number;
-  topSlot: number;
-};
-
-const MATCH_FLIGHT_STAGGER_MS = 90;
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 function clamp(value: number, lo: number, hi: number) {
   return value < lo ? lo : value > hi ? hi : value;
@@ -314,7 +366,13 @@ type SymbolAudioState = {
 type GameResult = "win" | "lose";
 
 function buildSessionSymbols(): number[] {
-  return buildBodySymbols();
+  return buildBodySymbols("photo");
+}
+
+/** True once enough is scratched for auto scratch to take over the last stretch. */
+function hasReachedAutoFinish(revealedCount: number, sampleCount: number) {
+  if (sampleCount === 0) return false;
+  return revealedCount >= Math.ceil(sampleCount * AUTO_FINISH_REVEAL_FRACTION);
 }
 
 function isGarmentFullyRevealed(
@@ -365,13 +423,16 @@ function playlistForGameSession(
 const loadSoundEnabled = () => effectiveSoundEffect();
 
 function loadAutoScratchSettings(): AutoScratchSettings {
-  if (typeof window === "undefined") return AUTO_SCRATCH_DEFAULTS;
+  // Photo scratch hides AutoScratch — never restore a motion-card "on" toggle.
+  if (typeof window === "undefined") {
+    return { ...AUTO_SCRATCH_DEFAULTS, enabled: false };
+  }
   try {
     const raw = localStorage.getItem(AUTO_SCRATCH_STORAGE_KEY);
-    if (!raw) return AUTO_SCRATCH_DEFAULTS;
+    if (!raw) return { ...AUTO_SCRATCH_DEFAULTS, enabled: false };
     const parsed = JSON.parse(raw) as Partial<AutoScratchSettings>;
     return {
-      enabled: parsed.enabled ?? AUTO_SCRATCH_DEFAULTS.enabled,
+      enabled: false,
       speed: clamp(
         Number(parsed.speed) || AUTO_SCRATCH_DEFAULTS.speed,
         1,
@@ -379,7 +440,7 @@ function loadAutoScratchSettings(): AutoScratchSettings {
       ),
     };
   } catch {
-    return AUTO_SCRATCH_DEFAULTS;
+    return { ...AUTO_SCRATCH_DEFAULTS, enabled: false };
   }
 }
 
@@ -389,43 +450,6 @@ function ensureSymbolAudio(state: SymbolAudioState) {
   if (!state.ctx) return null;
   if (state.ctx.state === "suspended") void state.ctx.resume();
   return state.ctx;
-}
-
-function playMatchFindSound(
-  state: SymbolAudioState,
-  enabled: boolean,
-  startOffsetS = 0,
-) {
-  if (!enabled) return;
-  const ctx = ensureSymbolAudio(state);
-  if (!ctx) return;
-  const t = gameAudioStartTime(ctx) + startOffsetS;
-  // Bright ascending ding — claims a top-bar slot.
-  const out = soundMixOutput("match") ?? getGameAudioOutput(ctx);
-  scheduleTone(ctx, t, 659.25, 0.1, 0.2, "triangle", out);
-  scheduleTone(ctx, t + 0.055, 880, 0.12, 0.18, "sine", out);
-  scheduleTone(ctx, t + 0.11, 1174.66, 0.14, 0.12, "sine", out);
-}
-
-/** Per newly revealed body icon: ding only when it claims a top-bar slot. */
-function playBodyFindSounds(
-  state: SymbolAudioState,
-  top: number[],
-  body: number[],
-  revealedBefore: readonly boolean[],
-  newlyRevealed: readonly number[],
-  enabled: boolean,
-) {
-  if (!enabled || newlyRevealed.length === 0) return;
-  const revealed = revealedBefore.slice();
-  newlyRevealed.forEach((index, i) => {
-    const before = matchedTopSlots(top, body, revealed).filter(Boolean).length;
-    revealed[index] = true;
-    const after = matchedTopSlots(top, body, revealed).filter(Boolean).length;
-    if (after > before) {
-      playMatchFindSound(state, true, i * 0.07);
-    }
-  });
 }
 
 function scheduleTone(
@@ -837,17 +861,33 @@ function motionStatusLabel(status: string) {
   }
 }
 
-export function PhotoScratch({ onLeave }: { onLeave?: () => void } = {}) {
-  const navigate = useNavigate();
+export function PhotoScratch({
+  onLeave,
+  loopFromIntro = false,
+}: {
+  onLeave?: () => void;
+  /** Lab: after a card finishes, replay it from the theme intro. */
+  loopFromIntro?: boolean;
+} = {}) {
   const { authed, bumpInventoryRevision } = useAuth();
-  const { addCoins, addDiamonds, coins, diamonds } = useWallet();
+  const { addCoins, addDiamonds, spendCoins, spendDiamonds, diamonds } =
+    useWallet();
   /** Server-issued scratch hand — required to persist 10% coin awards. */
   const handIdRef = useRef("");
   const handCardIdRef = useRef<string | null>(null);
   const handStartGenRef = useRef(0);
   /** Theme toggle only. A paid launch always awards, even on an owned card. */
   const freePlayLaunch = isFreePlayUrl();
-  const practiceRef = useRef(freePlayLaunch);
+  /** Practice zeroes a prize. Free play still shows it, then gives it back. */
+  const practiceRef = useRef(false);
+  /** Free-play juice shown this visit — taken back when the card ends. */
+  const freePlayCreditRef = useRef({ coins: 0, diamonds: 0 });
+  /** Quota spent / hand start failed — skip sparkle coins only, not diamonds. */
+  const coinAwardsDisabledRef = useRef(false);
+  const handCurrencyRef = useRef<"coins" | "diamonds">("coins");
+  const [handCurrency, setHandCurrency] = useState<"coins" | "diamonds">("coins");
+  /** 10% bands crossed while the paid hand POST is still in flight. */
+  const pendingMilestonesRef = useRef<number[]>([]);
   const bgImageRef = useRef<HTMLImageElement>(null);
   const fgCanvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -867,7 +907,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const marksRef = useRef<ScratchMark[]>([]);
   const bodyMarkerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const revealedPointsRef = useRef<boolean[]>(
-    Array.from({ length: SYMBOL_POINT_COUNT }, () => false),
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
   );
   /** Single shared pulsar — repositioned onto one unfound mark at a time. */
   const huntPulsarRef = useRef<HTMLDivElement | null>(null);
@@ -887,8 +927,19 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const isScratchingRef = useRef(false);
   const coinBadge = useScratchCoinBadge({
     isScratchingRef,
-    initiallyShown: !freePlayLaunch,
   });
+  /** Top coin badge — session points only (starts 0, +bubble pops). */
+  const [sessionCoinTotal, setSessionCoinTotal] = useState(0);
+  const [sessionCoinPopNonce, setSessionCoinPopNonce] = useState(0);
+  const [sessionCoinAward, setSessionCoinAward] = useState(0);
+  const [sessionCoinKey, setSessionCoinKey] = useState(0);
+
+  function resetSessionCoinTotal() {
+    setSessionCoinTotal(0);
+    setSessionCoinPopNonce(0);
+    setSessionCoinAward(0);
+    setSessionCoinKey((key) => key + 1);
+  }
   const scratchStartedRef = useRef(false);
   const idleSwayRef = useRef<Vec2>({ x: 0, y: 0 });
   const girlCamRef = useRef<Vec2>({ x: 0, y: 0 });
@@ -937,8 +988,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   /** One completion resolve per card — reset when a new card begins. */
   const scratchCompletionHandledRef = useRef(false);
   const applyScratchAtUvRef = useRef<
-    (u: number, v: number, radius: number) => void
-  >(() => {});
+    (u: number, v: number, radius: number) => number
+  >(() => 0);
   const parallaxStateRef = useRef<ParallaxState | null>({
     fg: { x: 0, y: 0 },
     bg: { x: 0, y: 0 },
@@ -1020,49 +1071,105 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     useState<number[]>(buildSessionSymbols);
   const sessionSymbolsRef = useRef(sessionSymbols);
   sessionSymbolsRef.current = sessionSymbols;
-  const [topSymbols, setTopSymbols] = useState(buildTopSymbols);
-  const topSymbolsRef = useRef(topSymbols);
-  topSymbolsRef.current = topSymbols;
-  const [dockHidden, setDockHidden] = useState(false);
-  const [topBarPhase, setTopBarPhase] = useState<TopBarPhase>("center");
-  const topBarPhaseRef = useRef(topBarPhase);
-  topBarPhaseRef.current = topBarPhase;
-  const [topBarRound, setTopBarRound] = useState(0);
+  const [matchBubbleColors, setMatchBubbleColors] = useState<
+    ReadonlyMap<number, string>
+  >(() => new Map());
+  const matchBubbleColorsRef = useRef(matchBubbleColors);
+  matchBubbleColorsRef.current = matchBubbleColors;
+  const [colorSequence, setColorSequence] =
+    useState<ColorSequence>(EMPTY_COLOR_SEQUENCE);
+  const colorSequenceRef = useRef(colorSequence);
+  colorSequenceRef.current = colorSequence;
+  const [clickedBubbles, setClickedBubbles] = useState<boolean[]>(() =>
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
+  );
+  const clickedBubblesRef = useRef(clickedBubbles);
+  clickedBubblesRef.current = clickedBubbles;
+  const [poppedBubbles, setPoppedBubbles] = useState<boolean[]>(() =>
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
+  );
+  const poppedBubblesRef = useRef(poppedBubbles);
+  poppedBubblesRef.current = poppedBubbles;
+  const [comboBurst, setComboBurst] = useState<{ src: string; token: number } | null>(
+    null,
+  );
+  const bubbleSoundBankRef = useRef<BubbleSoundBank>(EMPTY_BUBBLE_SOUND_BANK);
+  const tapStepRef = useRef(0);
+  /** Consecutive finished sets without a wrong tap — drives combo moan / burst. */
+  const comboStreakRef = useRef(0);
+  const lastRightSoundRef = useRef<string | null>(null);
+  const lastWrongSoundRef = useRef<string | null>(null);
+  const bubblePopRef = useRef<BubblePopApi | null>(null);
+  const bubblePopCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const feverWispsRef = useRef<FeverWispsApi | null>(null);
+  const feverWispsCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const autoFinishStartedRef = useRef(false);
   const [introGateActive, setIntroGateActive] = useState(false);
   const introGateActiveRef = useRef(introGateActive);
   introGateActiveRef.current = introGateActive;
-  const introDockTimerRef = useRef<number | null>(null);
+  /** Bumps to remount Ready→Go per card / replay. */
+  const [readyGoToken, setReadyGoToken] = useState(0);
+  const readyGoTokenRef = useRef(0);
+  /** POP COINS countdown while color bubbles are collectible. */
+  const [bubbleCollectTimer, setBubbleCollectTimer] = useState<{
+    token: number;
+  } | null>(null);
+  const bubbleCollectArmedRef = useRef(false);
+  const bubbleCollectStartedAtRef = useRef(0);
+  const scorePopIdRef = useRef(1);
+  /** Last popped score this collect window — next pop may only stay flat or fall. */
+  const lastScorePopValueRef = useRef(Number.POSITIVE_INFINITY);
+  const [scorePops, setScorePops] = useState<PhotoScorePop[]>([]);
+  /**
+   * After Ready→Go: top 5→1. Clear the garment 100% before 5s → fire ×10.
+   * Slower than 5s → normal. Badge shows once earned (at 100% in time).
+   */
+  const [fireRushToken, setFireRushToken] = useState<number | null>(null);
+  const fireRushTokenRef = useRef<number | null>(null);
+  fireRushTokenRef.current = fireRushToken;
+  /** Fever stays mounted with CSS leave while POP COINS enters. */
+  const [feverSlotLeaving, setFeverSlotLeaving] = useState(false);
+  const fireRushStartedAtRef = useRef(0);
+  const fireRushHideTimerRef = useRef<number | null>(null);
+  const [fireModeEarned, setFireModeEarned] = useState(false);
+  const fireModeEarnedRef = useRef(false);
+  const fireModeMissedRef = useRef(false);
+  /** `?debug=1` — force fever + freeze POP COINS so bubbles can be tested. */
+  const photoDebugEnabled =
+    (import.meta.env.DEV || import.meta.env.VITE_ENABLE_LABS === "1") &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("debug");
+  const [debugTimerFrozen, setDebugTimerFrozen] = useState(false);
+  const debugTimerFrozenRef = useRef(false);
+  const [setFlights, setSetFlights] = useState<
+    {
+      id: number;
+      typeId: number;
+      color: string;
+      fromX: number;
+      fromY: number;
+      toX: number;
+      toY: number;
+    }[]
+  >([]);
+  /** Completed-set symbols parked under the pause control after flight. */
+  const [parkedSetSymbols, setParkedSetSymbols] = useState<
+    { id: number; typeId: number; color: string; x: number; y: number }[]
+  >([]);
+  const setFlightIdRef = useRef(0);
+  const parkedCountRef = useRef(0);
   const [matchOutcome, setMatchOutcome] = useState<MatchGameOutcome | null>(
     null,
   );
   const matchOutcomeRef = useRef<MatchGameOutcome | null>(null);
   const [revealedSymbols, setRevealedSymbols] = useState(0);
   const [bodyRevealed, setBodyRevealed] = useState<boolean[]>(() =>
-    Array.from({ length: SYMBOL_POINT_COUNT }, () => false),
+    Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false),
   );
-  const [bodyFindHits, setBodyFindHits] = useState<boolean[]>(() =>
-    Array.from({ length: SYMBOL_POINT_COUNT }, () => false),
-  );
-  const bodyFindHitsRef = useRef(bodyFindHits);
-  bodyFindHitsRef.current = bodyFindHits;
-  const [litTopSlots, setLitTopSlots] = useState<boolean[]>(() =>
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => false),
-  );
-  const [shakingTopSlots, setShakingTopSlots] = useState<boolean[]>(() =>
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => false),
-  );
-  const [shakeDelayMs, setShakeDelayMs] = useState<number[]>(() =>
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => 0),
-  );
-  const [flyingMatches, setFlyingMatches] = useState<FlyingMatch[]>([]);
-  const claimedTopSlotsRef = useRef<boolean[]>(
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => false),
-  );
-  const topBarSlotElsRef = useRef<(HTMLDivElement | null)[]>(
-    Array.from({ length: TOP_SYMBOL_COUNT }, () => null),
-  );
-  const matchFlightIdRef = useRef(0);
   const [hasBodySymbols, setHasBodySymbols] = useState(false);
+  /** Points on the loaded mesh that this round actually hunts. 0 = no hunt. */
+  const [huntTotal, setHuntTotal] = useState(0);
+  const huntTotalRef = useRef(0);
   const [soundEnabled, setSoundEnabled] = useState(loadSoundEnabled);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
@@ -1070,6 +1177,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     loadAutoScratchSettings,
   );
   const autoScratchRef = useRef(autoScratch);
+  /** True while AutoScratch is the stroke keeping the scratch clips alive. */
+  const autoScratchSoundingRef = useRef(false);
   autoScratchRef.current = autoScratch;
   /** Auto-clear garment after all body symbols found — not the settings toggle. */
   const finishAutoActiveRef = useRef(false);
@@ -1099,46 +1208,66 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   gameResultRef.current = gameResult;
   const [, setGameResultLeaving] = useState(false);
   const [playlist, setPlaylist] = useState<PhotoScratchCardEntry[]>([]);
-  const [selectedCardId, setSelectedCardId] = useState("");
+  const [selectedCardId, setSelectedCardIdState] = useState("");
+  /** Choosing the card that is already open is a replay — it needs a new hand. */
+  const [playVisit, setPlayVisit] = useState(() =>
+    scratchHandAlreadyIssued(readCardIdFromLocation()) ? 1 : 0,
+  );
+  const setSelectedCardId = useCallback((id: string) => {
+    setSelectedCardIdState((current) => {
+      if (current && current === id) setPlayVisit((visit) => visit + 1);
+      else setPlayVisit(0);
+      return id;
+    });
+  }, []);
   const [completedCardIds, setCompletedCardIds] = useState<string[]>([]);
   completedCardIdsRef.current = completedCardIds;
   useEffect(() => {
     // Signed out — drop the hand so a later sign-in on the same card starts fresh.
-    if (!authed || freePlayLaunch) {
+    if (!authed) {
       handStartGenRef.current += 1;
       handIdRef.current = "";
       handCardIdRef.current = null;
-      practiceRef.current = freePlayLaunch;
+      practiceRef.current = false;
+      coinAwardsDisabledRef.current = false;
+      pendingMilestonesRef.current = [];
       return;
     }
     const key = selectedCardId.trim();
-    if (!key || isScratchHandQuotaExhausted()) return;
-    // Remount / effect re-run for the same card must not burn quota.
-    if (handCardIdRef.current === key) return;
+    if (!key) return;
+    // Remount / effect re-run for the same visit must not start a duplicate hand.
+    // A later visit of this card is a replay — its old hand is already claimed.
+    if (playVisit === 0 && handCardIdRef.current === key) return;
     handIdRef.current = "";
     handCardIdRef.current = key;
     practiceRef.current = false;
+    coinAwardsDisabledRef.current = false;
+    pendingMilestonesRef.current = [];
     const gen = ++handStartGenRef.current;
-    void startScratchHand(key).then((result) => {
+    void startScratchHand(key, {
+      visit: playVisit,
+    }).then((result) => {
       if (gen !== handStartGenRef.current) return;
       if (result?.handId) {
         handIdRef.current = result.handId;
-        // Owned-card replays still award. Only the theme toggle skips minting.
-        practiceRef.current = freePlayLaunch;
+        handCurrencyRef.current = result.currency === "diamonds" ? "diamonds" : "coins";
+        setHandCurrency(handCurrencyRef.current);
+        // Owned-card replays still award. Free play shows the win, then
+        // gives it back — it must not skip minting.
+        practiceRef.current = false;
+        flushHeldScratchMilestones(result.handId);
         return;
       }
-      // Failed / quota — allow a later retry for this card.
-      practiceRef.current = false;
+      // Failed / quota — skip awards so the HUD cannot show coins refreshWallet
+      // will later wipe. A later card change can start a new hand.
+      coinAwardsDisabledRef.current = true;
+      pendingMilestonesRef.current = [];
       if (handCardIdRef.current === key) handCardIdRef.current = null;
     });
-  }, [authed, freePlayLaunch, selectedCardId]);
+  }, [authed, freePlayLaunch, playVisit, selectedCardId]);
   const [handSummaryDiamonds, setHandSummaryDiamonds] = useState<number | null>(
     null,
   );
-  const [frameDiscoveryBatches, setFrameDiscoveryBatches] = useState<
-    SymbolDiscoveryBatch[]
-  >([]);
-  const frameDiscoveryKeyRef = useRef(0);
   const [photoResult, setPhotoResult] = useState<{
     win: boolean;
     diamonds: number;
@@ -1153,6 +1282,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   const packFlowStateRef = useRef(packFlowState);
   packFlowStateRef.current = packFlowState;
   const [introVideoUrl, setIntroVideoUrl] = useState("");
+  const [introStillsOn, setIntroStillsOn] = useState(false);
+  const [introStillSrc, setIntroStillSrc] = useState("");
+  const [introFlash, setIntroFlash] = useState(false);
   const [introActive, setIntroActive] = useState(false);
   const [introCover, setIntroCover] = useState(false);
   const [introLeaving, setIntroLeaving] = useState(false);
@@ -1160,8 +1292,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   introActiveRef.current = introActive;
   const introCoverRef = useRef(false);
   introCoverRef.current = introCover;
+  const introStillsOnRef = useRef(false);
+  introStillsOnRef.current = introStillsOn;
   const introFreezeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const introFadeTimerRef = useRef<number | null>(null);
+  const dismissIntroRef = useRef<() => void>(() => {});
   // Theme ids whose intro clip has already played this session — one
   // playthrough per theme, even across multiple motion cards / photo slots.
   const introShownForThemeRef = useRef<Set<string>>(new Set());
@@ -1199,11 +1334,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }
 
-  function clearIntroDockTimer() {
-    if (introDockTimerRef.current !== null) {
-      window.clearTimeout(introDockTimerRef.current);
-      introDockTimerRef.current = null;
-    }
+  function photoHuntComplete(found: number) {
+    const total = huntTotalRef.current;
+    return total > 0 && found >= total;
   }
 
   function isBodyScratchLocked() {
@@ -1212,17 +1345,250 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       return true;
     }
     if (!entryReadyRef.current) return true;
+    if (introGateActiveRef.current) return true;
     if (introActiveRef.current) return true;
-    return (
-      hasBodySymbolsRef.current &&
-      (topBarPhaseRef.current === "center" || introGateActiveRef.current)
-    );
+    return false;
   }
+
+  function beginReadyGoCountdown() {
+    readyGoTokenRef.current += 1;
+    setReadyGoToken(readyGoTokenRef.current);
+    introGateActiveRef.current = true;
+    setIntroGateActive(true);
+    // Catalog list rows are often slim (no intro/assets) — stills must still
+    // arm under Ready/Go for the demo police card.
+    const cardId =
+      selectedCardId.trim() || readCardIdFromLocation();
+    if (
+      isDemoPoliceFlashIntro(cardId) &&
+      !introStillsOnRef.current &&
+      !introActiveRef.current
+    ) {
+      armIntroForEntry({
+        id: cardId,
+        label: cardId,
+        theme_id: "police",
+      } as PhotoScratchCardEntry);
+    }
+  }
+
+  function clearFireRushHideTimer() {
+    if (fireRushHideTimerRef.current != null) {
+      window.clearInterval(fireRushHideTimerRef.current);
+      fireRushHideTimerRef.current = null;
+    }
+  }
+
+  function clearFireModeState() {
+    clearFireRushHideTimer();
+    fireRushStartedAtRef.current = 0;
+    fireModeEarnedRef.current = false;
+    fireModeMissedRef.current = false;
+    setFeverSlotLeaving(false);
+    setFireRushToken(null);
+    setFireModeEarned(false);
+  }
+
+  function beginFireRush() {
+    clearFireRushHideTimer();
+    fireModeEarnedRef.current = false;
+    fireModeMissedRef.current = false;
+    setFireModeEarned(false);
+    fireRushStartedAtRef.current = performance.now();
+    setFireRushToken((token) => (token ?? 0) + 1);
+    // Pause-aware deadline: only counts down while the pause overlay is closed.
+    let remainingMs = GARMENT_AUTO_SCRATCH_S * 1000;
+    let lastTick = performance.now();
+    fireRushHideTimerRef.current = window.setInterval(() => {
+      const now = performance.now();
+      const paused =
+        typeof document !== "undefined" &&
+        Boolean(document.querySelector(".game-pause"));
+      if (!paused) {
+        remainingMs -= now - lastTick;
+        if (remainingMs <= 0) {
+          clearFireRushHideTimer();
+          expireFireRush();
+        }
+      }
+      lastTick = now;
+    }, 100);
+  }
+
+  const beginFinishAutoScratchRef = useRef<() => void>(() => undefined);
+
+  // Fever Mode burn-out (5s) → mark earn window missed if not already earned.
+  useEffect(() => {
+    const onMissed = () => {
+      if (!fireModeEarnedRef.current) fireModeMissedRef.current = true;
+    };
+    window.addEventListener("fever:missed", onMissed);
+    return () => window.removeEventListener("fever:missed", onMissed);
+  }, []);
+
+  const expireFireRush = useCallback(() => {
+    clearFireRushHideTimer();
+    // Keep Fever Mode mounted — parks on burn-out / missed frame (GPU loop already stopped).
+    if (!fireModeEarnedRef.current) {
+      fireModeMissedRef.current = true;
+    }
+    // Don't force auto-scratch once a result owns the HUD / card is leaving.
+    if (
+      photoResultRef.current != null ||
+      cardFlowStateRef.current === "showing-result"
+    ) {
+      return;
+    }
+    // Clear whatever garment is left when the auto-scratch deadline hits.
+    beginFinishAutoScratchRef.current();
+  }, []);
+
+  /**
+   * Full clear / claim still within the 5s window → fever ×10 (fallback if
+   * the 75% early path never fired).
+   */
+  function tryEarnFireModeOnFullScratch() {
+    if (fireModeEarnedRef.current || fireModeMissedRef.current) return;
+    const startedAt = fireRushStartedAtRef.current;
+    if (startedAt <= 0) {
+      fireModeMissedRef.current = true;
+      return;
+    }
+    const elapsedMs = performance.now() - startedAt;
+    if (elapsedMs >= FIRE_MODE_EARN_WINDOW_S * 1000) {
+      fireModeMissedRef.current = true;
+      return;
+    }
+    fireModeEarnedRef.current = true;
+    setFireModeEarned(true);
+  }
+
+  /**
+   * ≥75% garment clear within 5s of Ready→Go → earn Fever Mode and clear
+   * the rest of the layer instantly. Past the window: no fever; 90% still autos.
+   */
+  function tryFeverEarnAndAutoScratch() {
+    if (fireModeEarnedRef.current || fireModeMissedRef.current) return;
+    if (claimedRef.current || autoFinishStartedRef.current) return;
+    const startedAt = fireRushStartedAtRef.current;
+    if (startedAt <= 0) return;
+    if (performance.now() - startedAt >= FIRE_MODE_EARN_WINDOW_S * 1000) return;
+    const sampleCount = revealSamplesRef.current.length;
+    if (sampleCount === 0) return;
+    if (
+      revealedCountRef.current <
+      Math.ceil(sampleCount * FEVER_EARN_REVEAL_FRACTION)
+    ) {
+      return;
+    }
+    fireModeEarnedRef.current = true;
+    setFireModeEarned(true);
+    finishGarmentInstantly();
+  }
+
+  /** Drop remaining clothes immediately (no auto-scratch brush-out). */
+  function finishGarmentInstantly() {
+    if (claimedRef.current) return;
+    autoFinishStartedRef.current = true;
+    finishAutoActiveRef.current = false;
+    if (autoScratchRef.current.enabled) {
+      autoScratchRef.current = { ...autoScratchRef.current, enabled: false };
+      setAutoScratch((current) =>
+        current.enabled ? { ...current, enabled: false } : current,
+      );
+    }
+    const samples = revealSamplesRef.current;
+    const revealed = revealedRef.current;
+    for (let i = 0; i < samples.length; i += 1) {
+      if (revealed[i]) continue;
+      revealed[i] = true;
+      revealedCountRef.current += 1;
+    }
+    // Satisfy resolve gate without waiting on the brush path.
+    garmentExplodedRef.current = true;
+    markScratchClaimed();
+    tryResolveGameRef.current();
+  }
+
+  function markScratchClaimed() {
+    if (claimedRef.current) return;
+    claimedRef.current = true;
+    setClaimed(true);
+    tryEarnFireModeOnFullScratch();
+  }
+
+  const finishReadyGoCountdown = useCallback(() => {
+    if (!introGateActiveRef.current) return;
+    introGateActiveRef.current = false;
+    setIntroGateActive(false);
+    beginFireRush();
+  }, []);
+
+  /** Time’s up: forfeit every unfinished color set, then resolve the card.
+   * Keep POP COINS mounted — parks on the finished frame (GPU loop already stopped). */
+  const expireBubbleCollectTimer = useCallback(() => {
+    if (debugTimerFrozenRef.current) return;
+    bubbleCollectStartedAtRef.current = 0;
+    lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
+    if (gameResultPendingRef.current !== null) return;
+    if (scratchCompletionHandledRef.current) return;
+    const body = sessionSymbolsRef.current;
+    const colors = matchBubbleColorsRef.current;
+    const sequence = colorSequenceRef.current;
+    const lost = lostColorSets(
+      body,
+      colors,
+      poppedBubblesRef.current,
+      sequence.done,
+    );
+    // All sets already resolved — don't forfeit / re-resolve on a late tick.
+    if (colors.size > 0 && sequence.done.length + lost.size >= colors.size) {
+      return;
+    }
+    let popped = poppedBubblesRef.current.slice();
+    for (const typeId of colors.keys()) {
+      if (sequence.done.includes(typeId) || lost.has(typeId)) continue;
+      // Same as before the WebGL swap: forfeit removes the set with no pop FX.
+      popped = popEntireColorSet(body, popped, typeId);
+    }
+    poppedBubblesRef.current = popped;
+    setPoppedBubbles(popped);
+    if (sequence.typeId !== null && !sequence.done.includes(sequence.typeId)) {
+      const clicked = unclickColorSet(
+        body,
+        clickedBubblesRef.current,
+        sequence.typeId,
+      );
+      clickedBubblesRef.current = clicked;
+      setClickedBubbles(clicked);
+    }
+    const cleared = clearInProgressSequence(sequence);
+    colorSequenceRef.current = cleared;
+    setColorSequence(cleared);
+    comboStreakRef.current = 0;
+    tryResolveGameRef.current();
+  }, []);
 
   function onMatchEntryTap() {
     unlockCountdownSound();
     unlockMotionScratchBgm();
+    // Decode bubble one-shots under the gesture so pops aren't waiting on HTMLAudio.
+    preloadBubbleSounds(bubbleSoundBankRef.current);
     setEntryReady(true);
+    entryReadyRef.current = true;
+    beginReadyGoCountdown();
+  }
+
+  function clearIntroVisuals() {
+    setIntroVideoUrl("");
+    setIntroStillsOn(false);
+    setIntroStillSrc("");
+    setIntroFlash(false);
+    setIntroActive(false);
+    introActiveRef.current = false;
+    setIntroCover(false);
+    introCoverRef.current = false;
+    setIntroLeaving(false);
   }
 
   function armIntroForEntry(entry: PhotoScratchCardEntry | undefined) {
@@ -1231,18 +1597,38 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       return;
     }
     pendingIntroEntryRef.current = null;
-    const url = entry ? entry.intro?.trim() : "";
-    const themeId = entry ? entry.theme_id?.trim() : "";
-    if (!url || !themeId || introShownForThemeRef.current.has(themeId)) {
+    const cardId = entry?.id?.trim() || "";
+    const themeId = entry?.theme_id?.trim() || "";
+    const flashIntro = isDemoPoliceFlashIntro(cardId);
+    const shownKey = themeId || (flashIntro ? cardId : "");
+
+    if (flashIntro) {
+      // Already running (Ready/Go and load both call arm) — leave it alone.
+      if (introStillsOnRef.current || introActiveRef.current) return;
+      if (!shownKey || introShownForThemeRef.current.has(shownKey)) return;
+      introShownForThemeRef.current.add(shownKey);
       setIntroVideoUrl("");
-      setIntroActive(false);
-      introActiveRef.current = false;
-      setIntroCover(false);
-      introCoverRef.current = false;
+      setIntroStillSrc(DEMO_POLICE_INTRO_STILLS[0]);
+      setIntroFlash(false);
+      setIntroStillsOn(true);
+      setIntroActive(true);
+      introActiveRef.current = true;
+      setIntroCover(true);
+      introCoverRef.current = true;
       setIntroLeaving(false);
       return;
     }
+
+    const url =
+      THEME_INTROS_ENABLED && entry ? entry.intro?.trim() : "";
+    if (!url || !themeId || introShownForThemeRef.current.has(themeId)) {
+      clearIntroVisuals();
+      return;
+    }
     introShownForThemeRef.current.add(themeId);
+    setIntroStillsOn(false);
+    setIntroStillSrc("");
+    setIntroFlash(false);
     setIntroVideoUrl(url);
     setIntroActive(true);
     introActiveRef.current = true;
@@ -1285,17 +1671,38 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setIntroCover(false);
     introCoverRef.current = false;
     setIntroVideoUrl("");
+    setIntroStillsOn(false);
+    setIntroStillSrc("");
+    setIntroFlash(false);
   }
 
   function skipIntro() {
-    setIntroGateActive(false);
-    introGateActiveRef.current = false;
-    clearIntroDockTimer();
+    // Finish Ready→Go through the normal path so fire rush still arms.
+    // Clearing the gate alone would unmount PhotoReadyGo without beginFireRush.
+    if (introGateActiveRef.current) {
+      finishReadyGoCountdown();
+    }
     dismissIntro();
   }
 
   function dismissIntro() {
     if (!introActiveRef.current && !introCoverRef.current) return;
+
+    // Stills flash intro — cut to game on a white camera flash (no fade).
+    if (introStillsOnRef.current) {
+      setIntroActive(false);
+      introActiveRef.current = false;
+      setIntroLeaving(false);
+      setIntroCover(true);
+      introCoverRef.current = true;
+      setIntroFlash(true);
+      introFadeTimerRef.current = window.setTimeout(() => {
+        introFadeTimerRef.current = null;
+        finishIntroCover();
+      }, INTRO_FLASH_FRAME_MS * 4);
+      return;
+    }
+
     const intro = introVideoElRef.current;
     if (intro) {
       try {
@@ -1322,6 +1729,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       finishIntroCover();
     }, 380);
   }
+  dismissIntroRef.current = dismissIntro;
 
   function resetGameOutcome() {
     clearGameResultTimer();
@@ -1338,36 +1746,60 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
   }
 
   function resetMatchRound() {
-    clearIntroDockTimer();
-    setTopSymbols(buildTopSymbols());
-    setTopBarPhase("center");
-    topBarPhaseRef.current = "center";
     setIntroGateActive(false);
     introGateActiveRef.current = false;
-    setTopBarRound((n) => n + 1);
-    setSessionSymbols(buildBodySymbols());
+    const symbols = buildBodySymbols(
+      "photo",
+      huntTotalRef.current > 0
+        ? huntTotalRef.current
+        : PHOTO_SYMBOL_POINT_COUNT,
+    );
+    sessionSymbolsRef.current = symbols;
+    setSessionSymbols(symbols);
+    const colors = tripleBubbleColors(symbols);
+    matchBubbleColorsRef.current = colors;
+    setMatchBubbleColors(colors);
+    colorSequenceRef.current = EMPTY_COLOR_SEQUENCE;
+    setColorSequence(EMPTY_COLOR_SEQUENCE);
+    clickedBubblesRef.current = Array.from(
+      { length: PHOTO_SYMBOL_POINT_COUNT },
+      () => false,
+    );
+    setClickedBubbles(clickedBubblesRef.current.slice());
+    poppedBubblesRef.current = Array.from(
+      { length: PHOTO_SYMBOL_POINT_COUNT },
+      () => false,
+    );
+    setPoppedBubbles(poppedBubblesRef.current.slice());
+    try {
+      bubblePopRef.current?.setBubbles([]);
+    } catch {
+      /* ignore */
+    }
+    setComboBurst(null);
+    tapStepRef.current = 0;
+    comboStreakRef.current = 0;
+    lastRightSoundRef.current = null;
+    lastWrongSoundRef.current = null;
+    bubbleCollectArmedRef.current = false;
+    bubbleCollectStartedAtRef.current = 0;
+    lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
+    debugTimerFrozenRef.current = false;
+    setDebugTimerFrozen(false);
+    setSetFlights([]);
+    setParkedSetSymbols([]);
+    parkedCountRef.current = 0;
+    setBubbleCollectTimer(null);
+    setScorePops([]);
+    clearFireModeState();
     setMatchOutcome(null);
-  }
-
-  function onTopBarAllRevealed() {
-    setTopBarPhase("docked");
-    topBarPhaseRef.current = "docked";
-    setIntroGateActive(true);
-    introGateActiveRef.current = true;
-    clearIntroDockTimer();
-    // Photo scratch has no 3-2-1 — unlock body play after the bar docks.
-    introDockTimerRef.current = window.setTimeout(() => {
-      introDockTimerRef.current = null;
-      setIntroGateActive(false);
-      introGateActiveRef.current = false;
-    }, TOP_BAR_DOCK_MS);
   }
 
   function applyMesh(mesh: TrackedMesh, opts?: { resumeHand?: boolean }) {
     trackedMeshRef.current = mesh;
     trackedSampleRef.current = sampleTrackedMesh(mesh, 0);
     revealedPointsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
+      { length: PHOTO_SYMBOL_POINT_COUNT },
       () => false,
     );
     revealSamplesRef.current = buildRevealSamples(mesh);
@@ -1388,33 +1820,21 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     autoPathProgressRef.current = 0;
     claimedRef.current = false;
     setClaimed(false);
+    const huntCount = photoHuntSymbolCount(mesh.symbolPoints?.length ?? 0);
+    huntTotalRef.current = huntCount;
+    setHuntTotal(huntCount);
+    hasBodySymbolsRef.current = huntCount > 0;
     resetGameOutcome();
     resetMatchRound();
     if (opts?.resumeHand) {
-      setTopBarPhase("docked");
-      topBarPhaseRef.current = "docked";
       setIntroGateActive(false);
       introGateActiveRef.current = false;
     }
     setRevealedSymbols(0);
-    setFrameDiscoveryBatches([]);
-    frameDiscoveryKeyRef.current = 0;
-    setBodyRevealed(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
-    setBodyFindHits(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
-    bodyFindHitsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
-      () => false,
-    );
-    setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakingTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakeDelayMs(Array.from({ length: TOP_SYMBOL_COUNT }, () => 0));
-    claimedTopSlotsRef.current = Array.from(
-      { length: TOP_SYMBOL_COUNT },
-      () => false,
-    );
-    setFlyingMatches([]);
-    setHasBodySymbols(mesh.symbolPoints?.length === SYMBOL_POINT_COUNT);
+    setBodyRevealed(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
+    setHasBodySymbols(huntCount > 0);
     finishAutoActiveRef.current = false;
+    autoFinishStartedRef.current = false;
     resetGarmentFinale();
     revealedSymbolsRef.current = 0;
     setCardFlowState("ready");
@@ -1444,6 +1864,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     clearCelebrateTimer();
     setCursorFxCelebrate(false);
     coinBadge.reset();
+    resetSessionCoinTotal();
     lastScratchWorldRef.current = null;
     scratchStartedRef.current = false;
     fgRendererRef.current?.clearScratch();
@@ -1584,6 +2005,11 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setSelectedCardId(cardId);
     setUsingSample(false);
     await applyLoadedAssets(assets);
+    armIntroForEntry({
+      id: cardId,
+      label: cardId,
+      theme_id: isDemoPoliceFlashIntro(cardId) ? "police" : undefined,
+    } as PhotoScratchCardEntry);
   }
 
   async function applyUploadedLayer(
@@ -1735,14 +2161,41 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       );
 
       const autoSettings = autoScratchRef.current;
+      const huntComplete =
+        !hasBodySymbolsRef.current ||
+        photoHuntComplete(revealedSymbolsRef.current);
+      // Past 90% scratched, auto scratch may clear the rest even with symbols unfound.
+      const autoMayRun =
+        huntComplete ||
+        finishAutoActiveRef.current ||
+        (autoFinishStartedRef.current &&
+          hasReachedAutoFinish(
+            revealedCountRef.current,
+            revealSamplesRef.current.length,
+          ));
       const autoActive =
         finishAutoActiveRef.current || autoSettings.enabled;
-      const huntComplete = hasBodySymbolsRef.current
-        ? revealedSymbolsRef.current >= SYMBOL_POINT_COUNT
-        : true;
+      const autoSampleCount = revealSamplesRef.current.length;
+      const autoStillScratching =
+        autoActive &&
+        autoMayRun &&
+        !isBodyScratchLocked() &&
+        !introActiveRef.current &&
+        cardFlowStateRef.current !== "showing-result" &&
+        packFlowStateRef.current !== "complete" &&
+        !cardTransitionRef.current &&
+        !scratchCompletionHandledRef.current &&
+        sample != null &&
+        gameResultPendingRef.current === null &&
+        !claimedRef.current &&
+        !(
+          autoSampleCount > 0 &&
+          revealedCountRef.current >= autoSampleCount
+        );
+      let autoNotedSound = false;
       if (
         autoActive &&
-        (autoSettings.enabled || huntComplete) &&
+        autoMayRun &&
         !isBodyScratchLocked() &&
         !introActiveRef.current &&
         cardFlowStateRef.current !== "showing-result" &&
@@ -1754,19 +2207,36 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         !claimedRef.current
       ) {
         const path = autoPathRef.current;
+        let fresh = false;
+        let stamped = 0;
+        const paintAutoStamp = (u: number, v: number) => {
+          const newCells = applyScratchAtUvRef.current(
+            u,
+            v,
+            AUTO_SCRATCH_RADIUS,
+          );
+          const prev = lastStampUvRef.current;
+          fresh = noteStrokeStamp(
+            strokeFreshnessRef.current,
+            newCells,
+            prev ? Math.hypot(u - prev.u, v - prev.v) : 0,
+            AUTO_SCRATCH_RADIUS,
+            scratchCoverageRef.current.size,
+          );
+          lastStampUvRef.current = { u, v };
+          stamped += 1;
+        };
         if (path.length > 0 && autoPathIndexRef.current < path.length) {
           autoPathProgressRef.current += autoSettings.speed * dt;
-          let scratched = 0;
           while (
             autoPathProgressRef.current >= 1 &&
             autoPathIndexRef.current < path.length &&
-            scratched < AUTO_SCRATCH_MAX_PER_FRAME
+            stamped < AUTO_SCRATCH_MAX_PER_FRAME
           ) {
             autoPathProgressRef.current -= 1;
             const pt = path[autoPathIndexRef.current];
-            applyScratchAtUvRef.current(pt.x, pt.y, AUTO_SCRATCH_RADIUS);
+            paintAutoStamp(pt.x, pt.y);
             autoPathIndexRef.current += 1;
-            scratched += 1;
           }
         }
 
@@ -1786,10 +2256,26 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           ) {
             if (revealed[i]) continue;
             const pt = samples[i];
-            applyScratchAtUvRef.current(pt.x, pt.y, AUTO_SCRATCH_RADIUS);
+            paintAutoStamp(pt.x, pt.y);
             filled += 1;
           }
         }
+        if (stamped > 0) {
+          noteScratchStamp(fresh);
+          autoScratchSoundingRef.current = true;
+          autoNotedSound = true;
+        }
+      }
+      if (
+        autoScratchSoundingRef.current &&
+        !autoNotedSound &&
+        !isScratchingRef.current &&
+        !autoStillScratching
+      ) {
+        endScratchSoundStroke();
+        resetStrokeFreshness(strokeFreshnessRef.current);
+        lastStampUvRef.current = null;
+        autoScratchSoundingRef.current = false;
       }
 
       // Synced bikini + clothes idle sway (up/down + diagonal to the right).
@@ -1840,7 +2326,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const autoMode = autoScratchRef.current.enabled;
       const canClaim =
         !hasBodySymbolsRef.current ||
-        revealedSymbolsRef.current >= SYMBOL_POINT_COUNT;
+        photoHuntComplete(revealedSymbolsRef.current);
       const finaleStart = finaleStartRef.current;
       const finaleTl = finaleTimelineRef.current;
       let finaleHide: boolean | null = null;
@@ -1870,8 +2356,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         !cardTransitionRef.current &&
         !scratchCompletionHandledRef.current
       ) {
-        claimedRef.current = true;
-        setClaimed(true);
+        markScratchClaimed();
         tryResolveGameRef.current();
       }
 
@@ -1892,37 +2377,36 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       const stage = stageRef.current;
       if (
         bodyPoints &&
-        bodyPoints.length === SYMBOL_POINT_COUNT &&
+        photoHuntSymbolCount(bodyPoints.length) > 0 &&
         sample &&
         stage
       ) {
         const frontCam = fgRenderer.getFrontPresentCamera();
-        for (let index = 0; index < SYMBOL_POINT_COUNT; index += 1) {
+        for (let index = 0; index < bodyPoints.length; index += 1) {
           const marker = bodyMarkerRefs.current[index];
           if (!marker) continue;
           const revealed = revealedPointsRef.current[index];
-          const visible = revealed && !bodyFindHitsRef.current[index];
           const world = sampleMeshUvToWorld(
             sample,
             bodyPoints[index].u,
             bodyPoints[index].v,
           );
           const stagePos = worldPointToStage(world, fgCanvas, stage, frontCam);
-          marker.style.display = visible ? "flex" : "none";
-          if (visible) {
+          marker.style.display = revealed ? "flex" : "none";
+          if (revealed) {
             marker.style.transform = `translate(${stagePos.x}px, ${stagePos.y}px)`;
           }
-          marker.classList.toggle("is-revealed", visible);
+          marker.classList.toggle("is-revealed", revealed);
         }
+        syncBubblePopLayout();
 
         // Nudge toward one still-unfound mark once the player has run out of
         // obvious surface to scratch, or is down to the last few.
         const nowMs = performance.now();
         const remainingSymbols =
-          SYMBOL_POINT_COUNT - revealedSymbolsRef.current;
+          bodyPoints.length - revealedSymbolsRef.current;
         const pulsarEligible =
           hasBodySymbolsRef.current &&
-          topBarPhaseRef.current === "docked" &&
           !claimedRef.current &&
           !isBodyScratchLocked() &&
           remainingSymbols > 0 &&
@@ -1990,6 +2474,18 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     };
   }, [ready, showMesh]);
 
+  // Free-play juice is given back when the card ends. The ref is left set
+  // so a Strict Mode setup pass cannot wipe a credit the cleanup just undid.
+  useEffect(() => {
+    return () => {
+      if (!freePlayLaunch) return;
+      const credited = freePlayCreditRef.current;
+      if (credited.coins > 0) spendCoins(credited.coins);
+      if (credited.diamonds > 0) spendDiamonds(credited.diamonds);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Real route leave: memory purge arms the flag; lose GL context once.
   useEffect(() => {
     return () => {
@@ -2052,59 +2548,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
   }
 
+  function flushHeldScratchMilestones(_handId: string) {
+    pendingMilestonesRef.current = [];
+  }
+
   function maybeCelebrateScratchProgress(nextProgress: number) {
-    const crossedBands = crossedProgressMilestones(
-      celebrateProgressRef.current,
-      nextProgress,
-    );
+    // Photo scratch pays diamonds from color sets only — no sparkle coins,
+    // coin badge pops, or cursor FX coin bursts on scratch progress.
     celebrateProgressRef.current = nextProgress;
-    if (crossedBands.length === 0) return;
-    const crossed = crossedBands[crossedBands.length - 1];
-    // Award local sparkle coins on paid hands. Free play (theme toggle) skips awards.
-    // One finalize can jump several 10% bands; persist each band or those coins
-    // never get claimed.
-    if (!freePlayLaunch && !practiceRef.current) {
-      const handId = handIdRef.current;
-      const cardId = handCardIdRef.current || undefined;
-      for (const milestone of crossedBands) {
-        const award = rollSparkleCoinAward();
-        queueMicrotask(() => {
-          coinBadge.award(award.amount);
-          addCoins(award.amount);
-          noteCoinsReceived(award.amount);
-          playSparkleCoinSound(award.soundSrc);
-          // Persist only with a server-issued hand — forged client ids are rejected.
-          if (handId) {
-            persistScratchCoins({
-              handId,
-              milestone,
-              cardId,
-              amount: award.amount,
-            });
-          }
-          // Milestone counts as activity — hold longer so +N / count-up can read.
-          huntHintActivityAtRef.current = performance.now();
-          coinBadge.scheduleIdleHide(COIN_BADGE_AWARD_HOLD_MS);
-        });
-      }
-    }
-
-    if (PHOTO_CURSOR_FX_REDUCED) return;
-
-    const celebrateMs = celebrateDurationMs(PHOTO_CURSOR_FX.coarsePointer);
-    celebrateUntilRef.current = performance.now() + celebrateMs;
-    setCursorFxCelebrate(true);
-    setCursorFxBurstCount(
-      celebrateBurstCount(crossed, PHOTO_CURSOR_FX.coarsePointer),
-    );
-    setCursorFxBurstNonce((n) => n + 1);
-    clearCelebrateTimer();
-    celebrateTimerRef.current = window.setTimeout(() => {
-      celebrateTimerRef.current = null;
-      if (performance.now() >= celebrateUntilRef.current) {
-        setCursorFxCelebrate(false);
-      }
-    }, celebrateMs + 40);
   }
 
   function applyScratchAtUv(u: number, v: number, radius: number): number {
@@ -2134,6 +2585,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       v,
       radius,
     );
+    // Same fabric flakes as motion / ScratchPrototype — peel off on fresh stamps.
+    if (freshCells > 0) {
+      const sample = trackedSampleRef.current;
+      const world = sample ? sampleMeshUvToWorld(sample, u, v) : null;
+      if (world) fgRendererRef.current?.spawnFlakes(world.x, world.y);
+    }
     setScratchCount(marksRef.current.length);
 
     const samples = revealSamplesRef.current;
@@ -2153,10 +2610,19 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       samples.length ? revealedCountRef.current / samples.length : 0,
     );
 
+    // 75% within 5s → fever + auto-scratch; else 90% → auto-scratch only.
+    tryFeverEarnAndAutoScratch();
+    if (
+      !autoFinishStartedRef.current &&
+      hasReachedAutoFinish(revealedCountRef.current, samples.length)
+    ) {
+      autoFinishStartedRef.current = true;
+      beginFinishAutoScratch();
+    }
+
     const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    if (bodyPoints && bodyPoints.length === SYMBOL_POINT_COUNT) {
+    if (bodyPoints && photoHuntSymbolCount(bodyPoints.length) > 0) {
       const newlyRevealed: number[] = [];
-      const revealedBefore = revealedPointsRef.current.slice();
       const renderer = fgRendererRef.current;
       for (let index = 0; index < bodyPoints.length; index += 1) {
         if (revealedPointsRef.current[index]) continue;
@@ -2182,40 +2648,26 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         revealedSymbolsRef.current = nextSymbolCount;
         setRevealedSymbols(nextSymbolCount);
         setBodyRevealed(revealedPointsRef.current.slice());
-        setBodyFindHits((prev) => {
-          const next = applyBodyFindHits(
-            topSymbolsRef.current,
-            sessionSymbolsRef.current,
-            revealedBefore,
-            newlyRevealed,
-            prev,
-          );
-          bodyFindHitsRef.current = next;
-          return next;
-        });
-        playBodyFindSounds(
-          symbolAudioRef.current,
-          topSymbolsRef.current,
-          sessionSymbolsRef.current,
-          revealedBefore,
-          newlyRevealed,
-          soundEnabledRef.current,
-        );
-        pushFrameDiscoveryBatch(newlyRevealed, nextSymbolCount);
-        spawnBodyMatchFlights(newlyRevealed);
+        for (const bodyIndex of newlyRevealed) {
+          const marker = bodyMarkerRefs.current[bodyIndex];
+          if (!marker) continue;
+          marker.classList.remove("is-symbol-pop");
+          void marker.offsetWidth;
+          marker.classList.add("is-symbol-pop");
+        }
         if (
-          nextSymbolCount >= SYMBOL_POINT_COUNT &&
+          nextSymbolCount >= bodyPoints.length &&
           !startGarmentFinale(newlyRevealed) &&
           !isProductPhotoScratch()
         ) {
-          beginFinishAutoScratch();
+          finishGarmentInstantly();
         }
       }
     }
 
     const canClaim =
       !hasBodySymbolsRef.current ||
-      revealedSymbolsRef.current >= SYMBOL_POINT_COUNT;
+      photoHuntComplete(revealedSymbolsRef.current);
     if (
       canClaim &&
       finaleStartRef.current === null &&
@@ -2225,191 +2677,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
         autoScratchRef.current.enabled,
       )
     ) {
-      if (!claimedRef.current) {
-        claimedRef.current = true;
-        setClaimed(true);
-      }
+      markScratchClaimed();
       tryResolveGameRef.current();
     }
     return freshCells;
   }
   applyScratchAtUvRef.current = applyScratchAtUv;
-
-  function pushFrameDiscoveryBatch(
-    newlyRevealed: readonly number[],
-    foundAfter: number,
-  ) {
-    const stage = stageRef.current;
-    const sample = trackedSampleRef.current;
-    const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    const fgCanvas = fgCanvasRef.current;
-    if (
-      !stage ||
-      !sample ||
-      !bodyPoints ||
-      !fgCanvas ||
-      newlyRevealed.length === 0
-    ) {
-      return;
-    }
-
-    const stageRect = stage.getBoundingClientRect();
-    if (stageRect.width <= 0 || stageRect.height <= 0) return;
-    const frontCam = fgRendererRef.current?.getFrontPresentCamera() ?? {
-      x: 0,
-      y: 0,
-    };
-    const positions: SymbolDiscoveryBatch["positions"] = [];
-
-    for (const bodyIndex of newlyRevealed) {
-      const point = bodyPoints[bodyIndex];
-      if (!point) continue;
-      const world = sampleMeshUvToWorld(sample, point.u, point.v);
-      const from = worldPointToStage(world, fgCanvas, stage, frontCam);
-      positions.push({
-        nx: from.x / stageRect.width,
-        ny: from.y / stageRect.height,
-      });
-      const marker = bodyMarkerRefs.current[bodyIndex];
-      if (marker) {
-        marker.classList.remove("is-symbol-pop");
-        void marker.offsetWidth;
-        marker.classList.add("is-symbol-pop");
-      }
-    }
-
-    if (positions.length === 0) return;
-    setFrameDiscoveryBatches((prev) => [
-      ...prev,
-      {
-        key: (frameDiscoveryKeyRef.current += 1),
-        positions,
-        foundAfter,
-      },
-    ]);
-  }
-
-  function removeFlyingMatch(id: number) {
-    setFlyingMatches((current) => {
-      const coin = current.find((entry) => entry.id === id);
-      const rest = current.filter((entry) => entry.id !== id);
-      if (coin && coin.topSlot >= 0) {
-        const slot = coin.topSlot;
-        queueMicrotask(() => {
-          setShakingTopSlots((prev) => {
-            if (!prev[slot]) return prev;
-            const next = prev.slice();
-            next[slot] = false;
-            return next;
-          });
-          setLitTopSlots((prev) => {
-            if (prev[slot]) return prev;
-            const next = prev.slice();
-            next[slot] = true;
-            return next;
-          });
-        });
-      }
-      return rest;
-    });
-  }
-
-  function spawnBodyMatchFlights(newlyRevealed: readonly number[]) {
-    const stage = stageRef.current;
-    const sample = trackedSampleRef.current;
-    const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    const fgCanvas = fgCanvasRef.current;
-    if (
-      !stage ||
-      !sample ||
-      !bodyPoints ||
-      !fgCanvas ||
-      newlyRevealed.length === 0
-    ) {
-      return;
-    }
-
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const stageRect = stage.getBoundingClientRect();
-    const frontCam = fgRendererRef.current?.getFrontPresentCamera() ?? {
-      x: 0,
-      y: 0,
-    };
-    const top = topSymbolsRef.current;
-    const body = sessionSymbolsRef.current;
-    const claimed = claimedTopSlotsRef.current.slice();
-    const coins: FlyingMatch[] = [];
-    let flightIndex = 0;
-
-    for (const bodyIndex of newlyRevealed) {
-      const typeId = body[bodyIndex];
-      if (typeId === undefined) continue;
-      const topSlot = claimNextTopSlot(top, typeId, claimed);
-      if (topSlot < 0) continue;
-      claimed[topSlot] = true;
-
-      if (reduceMotion) {
-        setLitTopSlots((prev) => {
-          if (prev[topSlot]) return prev;
-          const next = prev.slice();
-          next[topSlot] = true;
-          return next;
-        });
-        continue;
-      }
-
-      const point = bodyPoints[bodyIndex];
-      const world = sampleMeshUvToWorld(sample, point.u, point.v);
-      const from = worldPointToStage(world, fgCanvas, stage, frontCam);
-      const slotEl = topBarSlotElsRef.current[topSlot];
-      if (!slotEl) {
-        setLitTopSlots((prev) => {
-          if (prev[topSlot]) return prev;
-          const next = prev.slice();
-          next[topSlot] = true;
-          return next;
-        });
-        continue;
-      }
-
-      const slotRect = slotEl.getBoundingClientRect();
-      const toX = slotRect.left - stageRect.left + slotRect.width / 2;
-      const toY = slotRect.top - stageRect.top + slotRect.height / 2;
-      coins.push({
-        id: (matchFlightIdRef.current += 1),
-        typeId,
-        fromX: from.x,
-        fromY: from.y,
-        toX,
-        toY,
-        delayMs: flightIndex * MATCH_FLIGHT_STAGGER_MS,
-        bodyIndex,
-        topSlot,
-      });
-      flightIndex += 1;
-    }
-
-    claimedTopSlotsRef.current = claimed;
-    if (coins.length > 0) {
-      setShakingTopSlots((prev) => {
-        const next = prev.slice();
-        for (const coin of coins) {
-          if (coin.topSlot >= 0) next[coin.topSlot] = true;
-        }
-        return next;
-      });
-      setShakeDelayMs((prev) => {
-        const next = prev.slice();
-        for (const coin of coins) {
-          if (coin.topSlot >= 0) next[coin.topSlot] = coin.delayMs;
-        }
-        return next;
-      });
-      setFlyingMatches((current) => [...current, ...coins]);
-    }
-  }
 
   function addScratch(clientX: number, clientY: number) {
     huntHintActivityAtRef.current = performance.now();
@@ -2466,71 +2739,28 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setGameSoundOn(enabled);
   }
 
-  function updateAutoScratch(patch: Partial<AutoScratchSettings>) {
-    if (patch.enabled && isBodyScratchLocked()) {
-      return;
-    }
-    if (patch.enabled && soundEnabledRef.current) {
-      ensureSymbolAudio(symbolAudioRef.current);
-    }
-    setAutoScratch((current) => ({ ...current, ...patch }));
-  }
-
   function beginFinishAutoScratch() {
-    autoPathIndexRef.current = 0;
-    autoPathProgressRef.current = 0;
+    // Already running (user toggle, or the 90% trigger fired first): keep the
+    // current path position so the reveal continues instead of restarting.
+    if (!autoScratchRef.current.enabled && !finishAutoActiveRef.current) {
+      autoPathIndexRef.current = 0;
+      autoPathProgressRef.current = 0;
+    }
     if (soundEnabledRef.current) ensureSymbolAudio(symbolAudioRef.current);
     finishAutoActiveRef.current = true;
+    autoScratchRef.current = { ...autoScratchRef.current, enabled: true };
+    setAutoScratch((current) =>
+      current.enabled ? current : { ...current, enabled: true },
+    );
   }
 
-  /** Last symbol found: charge up, then shatter the remaining clothes. */
-  function startGarmentFinale(newlyRevealed: readonly number[]): boolean {
-    if (
-      !shouldExplodeGarment({
-        useBodySymbols: hasBodySymbolsRef.current,
-        found: revealedSymbolsRef.current,
-        total: SYMBOL_POINT_COUNT,
-        alreadyStarted:
-          finaleStartRef.current !== null || garmentExplodedRef.current,
-        packRevealBlocked:
-          scratchCompletionHandledRef.current ||
-          cardFlowStateRef.current === "showing-result" ||
-          packFlowStateRef.current === "complete" ||
-          cardTransitionRef.current,
-      })
-    ) {
-      return false;
-    }
-    const sample = trackedSampleRef.current;
-    const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    finaleOriginRef.current = explosionOrigin(
-      newlyRevealed.map((index) => {
-        const point = bodyPoints?.[index];
-        return sample && point
-          ? sampleMeshUvToWorld(sample, point.u, point.v)
-          : null;
-      }),
-      { x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 },
-    );
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timeline = finaleTimeline({
-      reducedMotion: reducedMotion || !fgRendererRef.current,
-    });
-    finaleTimelineRef.current = timeline;
-    finalePhaseRef.current = null;
-    finaleStartRef.current = performance.now();
-    finishAutoActiveRef.current = false;
-    onPointerUp();
-    claimedRef.current = true;
-    if (!timeline.reducedMotion) {
-      if (soundEnabledRef.current) {
-        playFinaleChargeSound(timeline.burstAtMs / 1000);
-      }
-      finaleHaptics("charge");
-    }
-    return true;
+  useEffect(() => {
+    beginFinishAutoScratchRef.current = beginFinishAutoScratch;
+  });
+
+  /** Shatter disabled — caller finishes the garment via auto-scratch instead. */
+  function startGarmentFinale(_newlyRevealed: readonly number[]): boolean {
+    return false;
   }
 
   /** Runs on the first rAF of each finale phase (phases may be skipped on a slow frame). */
@@ -2557,7 +2787,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     if (!timeline.reducedMotion) {
       renderer?.explodeForeground(origin.x, origin.y);
     }
-    setClaimed(true);
+    if (!claimedRef.current) markScratchClaimed();
+    else setClaimed(true);
     if (soundEnabledRef.current) playFinaleBoomSound();
     if (timeline.reducedMotion) return;
     finaleHaptics("burst");
@@ -2628,17 +2859,23 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     }
     if (
       hasBodySymbolsRef.current &&
-      revealedSymbolsRef.current < SYMBOL_POINT_COUNT
+      !photoHuntComplete(revealedSymbolsRef.current)
     ) {
       return;
     }
     let outcome: GameResult;
     let match: MatchGameOutcome | null = null;
     if (hasBodySymbolsRef.current) {
-      match = resolveMatchGame(
-        topSymbolsRef.current,
+      const sets = matchBubbleColorsRef.current.size;
+      const done = colorSequenceRef.current.done.length;
+      const lost = lostColorSets(
         sessionSymbolsRef.current,
-      );
+        matchBubbleColorsRef.current,
+        poppedBubblesRef.current,
+        colorSequenceRef.current.done,
+      ).size;
+      if (sets > 0 && done + lost < sets) return;
+      match = outcomeForColorSets(done);
       outcome = match.result;
     } else {
       const LEGACY_WIN_MATCH_COUNT = 3;
@@ -2668,28 +2905,26 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       soundEnabledRef.current,
     );
     clearGameResultTimer();
-    // Showcase top bar briefly, then enter per-card result (overlay handles ~2s hold).
-    if (hasBodySymbolsRef.current) {
-      setTopBarPhase("showcase");
-      topBarPhaseRef.current = "showcase";
-      const reduceMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const showcaseMs = reduceMotion ? 200 : Math.min(advanceDelayMs, 400);
-      gameResultTimerRef.current = window.setTimeout(() => {
-        gameResultTimerRef.current = null;
-        enterCardResultRef.current();
-      }, showcaseMs);
-      return;
-    }
     gameResultTimerRef.current = window.setTimeout(() => {
       gameResultTimerRef.current = null;
       enterCardResultRef.current();
-    }, Math.min(advanceDelayMs, 300));
+    }, Math.min(advanceDelayMs, hasBodySymbolsRef.current ? 400 : 300));
   }
   tryResolveGameRef.current = tryResolveGame;
 
   function enterCardResult() {
+    // Lab `?debug=1`: no win/lose overlay, but still offer Restart game.
+    if (photoDebugEnabled) {
+      clearGameResultTimer();
+      gameResultPendingRef.current = null;
+      clearFireRushHideTimer();
+      setFeverSlotLeaving(false);
+      setFireRushToken(null);
+      setCardFlowState("showing-result");
+      cardFlowStateRef.current = "showing-result";
+      return;
+    }
+
     const finishedId = selectedCardId;
     if (!finishedId) {
       resetScratches();
@@ -2708,17 +2943,33 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     } else if (result === "win") {
       diamonds = 1;
     }
+    if (fireModeEarnedRef.current && diamonds > 0) {
+      diamonds *= FIRE_MODE_MULTIPLIER;
+    }
 
     if (inGame) {
-      recordPhotoCardResult(finishedId, diamonds);
+      // Bank 0 in free play so the hand summary / settle cannot keep the win.
+      // The overlay still shows the diamonds the match actually paid.
+      recordPhotoCardResult(finishedId, freePlayLaunch ? 0 : diamonds);
+    }
+    if (freePlayLaunch && diamonds > 0) {
+      const shown = Math.max(0, Math.trunc(diamonds));
+      addDiamonds(shown);
+      freePlayCreditRef.current.diamonds += shown;
     }
 
     setCardFlowState("showing-result");
     cardFlowStateRef.current = "showing-result";
+    // Drop the fever countdown — result / Restart game owns the HUD now.
+    clearFireRushHideTimer();
+    setFeverSlotLeaving(false);
+    setFireRushToken(null);
     setPhotoResult({
       win: diamonds > 0,
       diamonds,
-      resultId: `${finishedId}:${diamonds}`,
+      resultId: `${finishedId}:${diamonds}${
+        fireModeEarnedRef.current ? ":fire" : ""
+      }`,
     });
   }
 
@@ -2729,11 +2980,12 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setCompletedCardIds(nextCompleted);
   }
 
-  function resetScratchStateForNewCard(opts?: { resumeHand?: boolean }) {
+  function resetScratchStateForNewCard() {
     clearGameResultTimer();
     cardTransitionRef.current = true;
     scratchCompletionHandledRef.current = false;
     finishAutoActiveRef.current = false;
+    autoFinishStartedRef.current = false;
     revealedSymbolsRef.current = 0;
     autoPathIndexRef.current = 0;
     autoPathProgressRef.current = 0;
@@ -2745,18 +2997,16 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     resetScratches();
     setCardFlowState("ready");
     cardFlowStateRef.current = "ready";
-    if (opts?.resumeHand) {
-      setTopBarPhase("docked");
-      topBarPhaseRef.current = "docked";
-      setIntroGateActive(false);
-      introGateActiveRef.current = false;
-    }
+    // Hold the gate closed until the next card assets land, then re-arm ready/go.
+    setIntroGateActive(false);
+    introGateActiveRef.current = false;
+    clearFireModeState();
   }
 
   function loadNextPackCard(nextCard: PhotoScratchCardEntry) {
     const resumeHand =
       isGameModeUrl() && completedCardIdsRef.current.length > 0;
-    resetScratchStateForNewCard({ resumeHand });
+    resetScratchStateForNewCard();
 
     void loadCardAssets(nextCard.id)
       .then((assets) => {
@@ -2772,6 +3022,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       .then(() => {
         armIntroForEntry(nextCard);
         cardTransitionRef.current = false;
+        if (entryReadyRef.current) beginReadyGoCountdown();
       })
       .catch((error) => {
         cardTransitionRef.current = false;
@@ -2781,12 +3032,71 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       });
   }
 
+  /** Lab: replay this card instead of leaving after the result overlay. */
+  function restartCurrentCardLab() {
+    if (!loopFromIntro) return;
+    const cardId = selectedCardId;
+    if (!cardId) return;
+    const entry = playlist.find((item) => item.id === cardId);
+
+    // Free-play juice is normally clawed back on unmount — claw it here too
+    // so looping does not inflate the wallet across rounds.
+    if (freePlayLaunch) {
+      const credited = freePlayCreditRef.current;
+      if (credited.coins > 0) spendCoins(credited.coins);
+      if (credited.diamonds > 0) spendDiamonds(credited.diamonds);
+      freePlayCreditRef.current = { coins: 0, diamonds: 0 };
+    }
+
+    introShownForThemeRef.current.clear();
+    setPhotoResult(null);
+    resetScratchStateForNewCard();
+
+    const mesh = trackedMeshRef.current;
+    const back = backImageRef.current;
+    const mid = midImageRef.current;
+    const front = frontImageRef.current;
+    const finishArm = () => {
+      armIntroForEntry(entry);
+      cardTransitionRef.current = false;
+      if (entryReadyRef.current) beginReadyGoCountdown();
+    };
+
+    if (!mesh || !back || !mid || !front) {
+      void loadCardAssets(cardId)
+        .then((assets) => applyLoadedAssets(assets))
+        .then(finishArm)
+        .catch((error) => {
+          cardTransitionRef.current = false;
+          setLoadError(
+            error instanceof Error ? error.message : "Failed to reload card",
+          );
+        });
+      return;
+    }
+
+    void applyLoadedAssets({
+      back,
+      mid,
+      front,
+      mesh,
+      label: entry?.label ?? uploadLabel,
+    }).then(finishArm);
+  }
+
   function advanceAfterResult() {
     if (cardFlowStateRef.current !== "showing-result") return;
     const finishedId = selectedCardId;
     if (!finishedId) return;
 
     setPhotoResult(null);
+
+    // Lab: never leave — loop the same card for UI testing.
+    if (loopFromIntro) {
+      restartCurrentCardLab();
+      return;
+    }
+
     markCurrentCardCompleted(finishedId);
 
     if (!isGameModeUrl()) {
@@ -2795,7 +3105,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
       setClaimed(false);
       setCardFlowState("ready");
       cardFlowStateRef.current = "ready";
-      navigateBackOr(navigate, gameReturnHrefFromSearch());
+      // Force return href — history.back() drops ?theme=&scratch=turbo.
+      memoryNavigate(gameReturnHrefFromSearch());
       return;
     }
 
@@ -2830,13 +3141,14 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     marksRef.current = [];
     resetScratchCoverage(scratchCoverageRef.current);
     resetStrokeFresh();
+    resetSessionCoinTotal();
     lastScratchWorldRef.current = null;
     scratchStartedRef.current = false;
     idleSwayRef.current = { x: 0, y: 0 };
     fgRendererRef.current?.clearScratch();
     setScratchCount(0);
     revealedPointsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
+      { length: PHOTO_SYMBOL_POINT_COUNT },
       () => false,
     );
     revealedRef.current = new Array(revealSamplesRef.current.length).fill(
@@ -2850,23 +3162,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     resetGameOutcome();
     resetMatchRound();
     setRevealedSymbols(0);
-    setFrameDiscoveryBatches([]);
-    frameDiscoveryKeyRef.current = 0;
-    setBodyRevealed(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
-    setBodyFindHits(Array.from({ length: SYMBOL_POINT_COUNT }, () => false));
-    bodyFindHitsRef.current = Array.from(
-      { length: SYMBOL_POINT_COUNT },
-      () => false,
-    );
-    setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakingTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
-    setShakeDelayMs(Array.from({ length: TOP_SYMBOL_COUNT }, () => 0));
-    claimedTopSlotsRef.current = Array.from(
-      { length: TOP_SYMBOL_COUNT },
-      () => false,
-    );
-    setFlyingMatches([]);
+    setBodyRevealed(Array.from({ length: PHOTO_SYMBOL_POINT_COUNT }, () => false));
     finishAutoActiveRef.current = false;
+    autoFinishStartedRef.current = false;
     resetGarmentFinale();
     revealedSymbolsRef.current = 0;
     scratchCompletionHandledRef.current = false;
@@ -2876,11 +3174,91 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
 
   useEffect(() => () => {
     clearGameResultTimer();
-    clearIntroDockTimer();
     if (introFadeTimerRef.current !== null) {
       window.clearTimeout(introFadeTimerRef.current);
       introFadeTimerRef.current = null;
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchBubbleSounds()
+      .then((sounds) => {
+        if (cancelled) return;
+        const bank = buildBubbleSoundBank(sounds);
+        bubbleSoundBankRef.current = bank;
+        preloadBubbleSounds(bank);
+      })
+      .catch(() => {
+        // If the tap-sound catalog is unavailable, taps stay silent.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // One shared Bubble Pop WebGL context for the whole photo stage.
+  useEffect(() => {
+    const canvas = bubblePopCanvasRef.current;
+    if (!canvas) return;
+    let api: BubblePopApi | null = null;
+    try {
+      api = createBubblePop(canvas, {
+        bubbles: [],
+        interactive: false,
+        // Full-stage overlay: CSS × capped DPR (not the HTML's 256–512 preview cap).
+        matchStage: true,
+      });
+      bubblePopRef.current = api;
+      // Layout may not have clientWidth yet on the same tick.
+      requestAnimationFrame(() => api?.resize());
+    } catch {
+      bubblePopRef.current = null;
+    }
+    return () => {
+      api?.destroy();
+      bubblePopRef.current = null;
+    };
+  }, []);
+
+  // Fever wisps — one WebGL context for the stage; start/stop with fireModeEarned.
+  useEffect(() => {
+    const canvas = feverWispsCanvasRef.current;
+    if (!canvas) return;
+    let api: FeverWispsApi | null = null;
+    try {
+      api = createFeverWisps(canvas);
+      feverWispsRef.current = api;
+      if (fireModeEarnedRef.current) api.start();
+      requestAnimationFrame(() => api?.resize());
+    } catch {
+      feverWispsRef.current = null;
+    }
+    return () => {
+      api?.destroy();
+      feverWispsRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const api = feverWispsRef.current;
+    if (!api) return;
+    if (fireModeEarned) api.start();
+    else api.stop();
+  }, [fireModeEarned]);
+
+  // Pause bubble idle/pop animation while the pause sheet is open.
+  useEffect(() => {
+    const api = bubblePopRef.current;
+    if (!api) return;
+    const sync = () => {
+      if (document.querySelector(".game-pause")) api.pause();
+      else api.resume();
+    };
+    sync();
+    const mo = new MutationObserver(sync);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
   }, []);
 
   useEffect(() => {
@@ -2890,6 +3268,72 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     pendingIntroEntryRef.current = null;
     armIntroForEntry(pending.entry);
   }, [entryReady]);
+
+  // Audio already unlocked (no Tap to play): start ready/go once the card is on stage.
+  useEffect(() => {
+    if (!entryReady || !ready || loadError) return;
+    if (introGateActiveRef.current) return;
+    if (readyGoTokenRef.current > 0) return;
+    beginReadyGoCountdown();
+  }, [entryReady, ready, loadError]);
+
+  // Demo police: cycle three stills with a white flash between them.
+  // Swap the next still WHILE the flash is up so no black frame leaks through.
+  useEffect(() => {
+    if (!introActive || !introStillsOn) return;
+    let cancelled = false;
+    const timers: number[] = [];
+    const stills = DEMO_POLICE_INTRO_STILLS;
+    // Cover the src swap + a couple paint frames of pure white.
+    const flashMs = INTRO_FLASH_FRAME_MS * 3;
+    const flashGaps = stills.length - 1;
+    const holdMs = Math.max(
+      120,
+      Math.floor((PHOTO_READY_GO_MS - flashGaps * flashMs) / stills.length),
+    );
+
+    // Decode ahead so src swaps paint immediately under the flash.
+    for (const src of stills) {
+      const img = new Image();
+      img.src = src;
+    }
+
+    setIntroStillSrc(stills[0]);
+    setIntroFlash(false);
+
+    let t = holdMs;
+    for (let n = 1; n < stills.length; n += 1) {
+      const idx = n;
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled) return;
+          setIntroFlash(true);
+        }, t),
+      );
+      // One still at a time — swap while flash covers so no stack / no black.
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) setIntroStillSrc(stills[idx]);
+        }, t + INTRO_FLASH_FRAME_MS),
+      );
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) setIntroFlash(false);
+        }, t + flashMs),
+      );
+      t += flashMs + holdMs;
+    }
+    timers.push(
+      window.setTimeout(() => {
+        if (!cancelled) dismissIntroRef.current();
+      }, t),
+    );
+
+    return () => {
+      cancelled = true;
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [introActive, introStillsOn]);
 
   // Android/iOS block unmuted autoplay after refresh or async mount — kick
   // playback with a muted fallback so the intro still runs.
@@ -2939,6 +3383,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           ensureSymbolAudio(symbolAudioRef.current);
           unlockCountdownSound();
           unlockMotionScratchBgm();
+          preloadBubbleSounds(bubbleSoundBankRef.current);
           preloadSparkleCoinSounds();
           preloadScratchSounds();
           resumeCountdownAudioIfActive();
@@ -3022,61 +3467,386 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     coinBadge.scheduleIdleHide();
   }
 
+  /** Push marker positions into the shared Bubble Pop renderer (0..1 stage space). */
+  function syncBubblePopLayout() {
+    const api = bubblePopRef.current;
+    const stage = stageRef.current;
+    if (!api || !stage) return;
+    if (!claimedRef.current) {
+      try {
+        api.setBubbles([]);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w < 1 || h < 1) return;
+    const body = sessionSymbolsRef.current;
+    const colors = matchBubbleColorsRef.current;
+    const clicked = clickedBubblesRef.current;
+    const popped = poppedBubblesRef.current;
+    const items: BubblePopItem[] = [];
+    for (let index = 0; index < body.length; index += 1) {
+      // Idle faces only — clicked/popped are gone (mid-pop lingers inside the renderer).
+      if (clicked[index] || popped[index]) continue;
+      if (!revealedPointsRef.current[index]) continue;
+      const typeId = body[index];
+      if (typeId === undefined) continue;
+      const color = colors.get(typeId);
+      if (!color) continue;
+      const marker = bodyMarkerRefs.current[index];
+      if (!marker || marker.style.display === "none") continue;
+      const stageBox = stage.getBoundingClientRect();
+      const box = marker.getBoundingClientRect();
+      const x = (box.left + box.width / 2 - stageBox.left) / w;
+      const y = (box.top + box.height / 2 - stageBox.top) / h;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      items.push({
+        id: index,
+        x: Math.min(1, Math.max(0, x)),
+        y: Math.min(1, Math.max(0, y)),
+        group: bubbleGroupForColor(color),
+      });
+      if (items.length >= 16) break;
+    }
+    try {
+      api.setBubbles(items);
+    } catch {
+      /* invalid layout — skip frame */
+    }
+  }
+
+  function popBubbleVisual(index: number) {
+    bubblePopRef.current?.pop(index);
+  }
+
+  function playWrongTapSound() {
+    if (!soundEnabledRef.current) return;
+    const src = wrongTapSound(bubbleSoundBankRef.current, lastWrongSoundRef.current);
+    if (!src) return;
+    lastWrongSoundRef.current = src;
+    playBubbleSound(src);
+  }
+
+  /** Next note up the scale. */
+  function playRightTapSound() {
+    tapStepRef.current += 1;
+    if (!soundEnabledRef.current) return;
+    const src = correctTapSound(
+      bubbleSoundBankRef.current,
+      tapStepRef.current,
+      lastRightSoundRef.current,
+    );
+    if (!src) return;
+    lastRightSoundRef.current = src;
+    playBubbleSound(src);
+  }
+
+  /** Plays on top of the last tap of a set: streak 2 = combo, 3 = nice, 4+ = ultra. */
+  function playComboSoundForSet(streak: number) {
+    const burstSrc = comboBurstSrc(streak);
+    if (burstSrc && !prefersReducedMotion()) {
+      setComboBurst((current) => ({
+        src: burstSrc,
+        token: (current?.token ?? 0) + 1,
+      }));
+    }
+    if (!soundEnabledRef.current) return;
+    const src = comboSound(bubbleSoundBankRef.current, streak);
+    if (src) playBubbleSound(src);
+  }
+
+  /**
+   * Wrong color while a same-color set is in play (or tapping a lost set):
+   * - First miss: one error pop + ouch, combo streak restarts, in-progress taps clear.
+   * - Leftover bubbles of that lost color: remove silently (no second error).
+   */
+  function penalizeWrongTap(index: number, typeId: number) {
+    const body = sessionSymbolsRef.current;
+    const sequence = colorSequenceRef.current;
+    const alreadyLost = lostColorSets(
+      body,
+      matchBubbleColorsRef.current,
+      poppedBubblesRef.current,
+      sequence.done,
+    ).has(typeId);
+
+    if (alreadyLost) {
+      // Same lost color again — just clear the leftover bubble, no error / restart.
+      const popped = poppedBubblesRef.current.slice();
+      popped[index] = true;
+      poppedBubblesRef.current = popped;
+      setPoppedBubbles(popped);
+      tryResolveGameRef.current();
+      return;
+    }
+
+    // Sound first — HTML/React work after made pops feel late.
+    playWrongTapSound();
+    // Fresh wrong color: one error pop on the mistapped bubble; rest of the set clears.
+    popBubbleVisual(index);
+    const popped = popEntireColorSet(body, poppedBubblesRef.current, typeId);
+    poppedBubblesRef.current = popped;
+    setPoppedBubbles(popped);
+
+    // Undo partial taps on the color that was in play so that set can restart.
+    if (
+      sequence.typeId !== null &&
+      sequence.typeId !== typeId &&
+      !sequence.done.includes(sequence.typeId)
+    ) {
+      const clicked = unclickColorSet(
+        body,
+        clickedBubblesRef.current,
+        sequence.typeId,
+      );
+      clickedBubblesRef.current = clicked;
+      setClickedBubbles(clicked);
+    }
+
+    const cleared = clearInProgressSequence(sequence);
+    colorSequenceRef.current = cleared;
+    setColorSequence(cleared);
+
+    comboStreakRef.current = 0;
+    tryResolveGameRef.current();
+  }
+
+  function onBubbleClick(index: number) {
+    if (clickedBubblesRef.current[index] || poppedBubblesRef.current[index]) return;
+    const body = sessionSymbolsRef.current;
+    const typeId = body[index];
+    const color =
+      typeId === undefined ? undefined : matchBubbleColorsRef.current.get(typeId);
+    if (typeId === undefined || color === undefined) return;
+    const sequence = colorSequenceRef.current;
+    const lostSets = lostColorSets(
+      body,
+      matchBubbleColorsRef.current,
+      poppedBubblesRef.current,
+      sequence.done,
+    );
+    // Combo / sequence needs the same color: any other color in play is wrong.
+    const wrong =
+      lostSets.has(typeId) ||
+      sequence.done.includes(typeId) ||
+      (sequence.typeId !== null && sequence.typeId !== typeId);
+    if (wrong) {
+      penalizeWrongTap(index, typeId);
+      return;
+    }
+    const next = clickColorSequence(
+      body,
+      matchBubbleColorsRef.current,
+      sequence,
+      index,
+    );
+    if (!next) {
+      penalizeWrongTap(index, typeId);
+      return;
+    }
+    // Sound first so it lands with the pop, not after React state.
+    playRightTapSound();
+    const completed = next.done.length > sequence.done.length;
+    if (completed) {
+      comboStreakRef.current += 1;
+      playComboSoundForSet(comboStreakRef.current);
+    }
+    // Visual only — game state below is unchanged from the Lottie era.
+    popBubbleVisual(index);
+    const clicked = clickedBubblesRef.current.slice();
+    clicked[index] = true;
+    clickedBubblesRef.current = clicked;
+    setClickedBubbles(clicked);
+    colorSequenceRef.current = next;
+    setColorSequence(next);
+    spawnBubbleScorePop(index);
+    if (completed) {
+      spawnSetCompleteFlight(index, typeId);
+      tryResolveGameRef.current();
+    }
+  }
+
+  /** Under the pause control; each next set parks downward with a clear gap. */
+  function pauseParkPoint(parkIndex: number): { x: number; y: number } {
+    const parkIconPx = 34;
+    const parkGapPx = 12;
+    const step = parkIconPx + parkGapPx;
+    const oneDvh =
+      typeof window !== "undefined" ? window.innerHeight * 0.01 : 8;
+    const stage = stageRef.current;
+    if (!stage) return { x: 40, y: 74 + oneDvh + parkIndex * step };
+    const stageBox = stage.getBoundingClientRect();
+    const pauseBtn = stage.querySelector(".stage-game__pause");
+    let x = 40;
+    let y = 74 + oneDvh;
+    if (pauseBtn) {
+      const pauseBox = pauseBtn.getBoundingClientRect();
+      x = pauseBox.left + pauseBox.width / 2 - stageBox.left;
+      y = pauseBox.bottom - stageBox.top + 20 + oneDvh;
+    }
+    return { x, y: y + parkIndex * step };
+  }
+
+  /** Last bubble of a color set → arc the symbol up under the pause control. */
+  function spawnSetCompleteFlight(bodyIndex: number, typeId: number) {
+    const stage = stageRef.current;
+    const marker = bodyMarkerRefs.current[bodyIndex];
+    if (!stage || !marker) return;
+    const id = ++setFlightIdRef.current;
+    const park = pauseParkPoint(parkedCountRef.current);
+    parkedCountRef.current += 1;
+    const color = matchBubbleColorsRef.current.get(typeId) ?? "pink";
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setParkedSetSymbols((current) => [
+        ...current,
+        { id, typeId, color, x: park.x, y: park.y },
+      ]);
+      return;
+    }
+    const stageBox = stage.getBoundingClientRect();
+    const fromBox = marker.getBoundingClientRect();
+    const fromX = fromBox.left + fromBox.width / 2 - stageBox.left;
+    const fromY = fromBox.top + fromBox.height / 2 - stageBox.top;
+    setSetFlights((current) => [
+      ...current,
+      { id, typeId, color, fromX, fromY, toX: park.x, toY: park.y },
+    ]);
+  }
+
+  /** Combo multiplier for the streak already earned (cap ×4). Streak 0/1 → ×1. */
+  function bubbleScoreMultiplier(streak: number): number {
+    return Math.min(4, Math.max(1, streak || 1));
+  }
+
+  function spawnBubbleScorePop(index: number) {
+    const startedAt = bubbleCollectStartedAtRef.current;
+    if (startedAt <= 0) return;
+    const elapsedSec = Math.max(
+      0,
+      (performance.now() - startedAt) / 1000,
+    );
+    // Base value from PopCoins linear reel (999→100).
+    const base = countdownDigits(
+      elapsedSec,
+      BUBBLE_COLLECT_TIMER_S,
+      PHOTO_COUNTDOWN_FROM,
+      PHOTO_COUNTDOWN_TO,
+    );
+    const mult = bubbleScoreMultiplier(comboStreakRef.current);
+    const score = Math.round(base * mult);
+    const stage = stageRef.current;
+    const marker = bodyMarkerRefs.current[index];
+    let x = stage ? stage.clientWidth / 2 : 0;
+    let y = 80;
+    if (stage && marker) {
+      const stageBox = stage.getBoundingClientRect();
+      const markerBox = marker.getBoundingClientRect();
+      x = markerBox.left + markerBox.width / 2 - stageBox.left;
+      y = markerBox.top - stageBox.top;
+    }
+    // Timer falls; never let a pop climb above the previous one (combo can't reverse that).
+    const value = Math.min(score, lastScorePopValueRef.current);
+    lastScorePopValueRef.current = value;
+    const id = scorePopIdRef.current++;
+    setScorePops((current) => [...current.slice(-7), { id, value, x, y }]);
+    setSessionCoinTotal((current) => current + value);
+    setSessionCoinAward(value);
+    setSessionCoinPopNonce((nonce) => nonce + 1);
+  }
+
+  function dismissScorePop(id: number) {
+    setScorePops((current) => current.filter((pop) => pop.id !== id));
+  }
+
   const parallaxState = parallaxStateRef.current;
   const symbolsHuntComplete =
-    hasBodySymbols && revealedSymbols >= SYMBOL_POINT_COUNT;
+    hasBodySymbols && huntTotal > 0 && revealedSymbols >= huntTotal;
+  const lostSetCount = lostColorSets(
+    sessionSymbols,
+    matchBubbleColors,
+    poppedBubbles,
+    colorSequence.done,
+  ).size;
+  const setsLeft =
+    matchBubbleColors.size - colorSequence.done.length - lostSetCount;
+  /** All color sets done or lost — freeze POP COINS where it is. */
+  const allBubbleSetsResolved =
+    matchBubbleColors.size > 0 && setsLeft <= 0;
+  const clearedBubbles = sessionSymbols.map(
+    (_, i) => Boolean(poppedBubbles[i]) || Boolean(clickedBubbles[i]),
+  );
+  // Keep mounted after countdown / sets finish (parked frame). Hide only
+  // during garment scratch (pre-claim) and when leaving the card entirely.
+  const showBubbleCollectTimer =
+    claimed &&
+    matchBubbleColors.size > 0 &&
+    handSummaryDiamonds == null &&
+    bubbleCollectTimer != null;
+
+  // Arm the bubble-collect timer once when bubbles first become tappable.
+  useEffect(() => {
+    if (!claimed || matchBubbleColors.size === 0) {
+      bubbleCollectStartedAtRef.current = 0;
+      lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
+      setBubbleCollectTimer(null);
+      setScorePops([]);
+      setFeverSlotLeaving(false);
+      if (!claimed) bubbleCollectArmedRef.current = false;
+      return;
+    }
+    if (bubbleCollectArmedRef.current || setsLeft <= 0) return;
+    bubbleCollectArmedRef.current = true;
+    bubbleCollectStartedAtRef.current = performance.now();
+    lastScorePopValueRef.current = Number.POSITIVE_INFINITY;
+    // Hand fever → POP COINS with CSS anticipate leave/enter (keep fever mounted).
+    clearFireRushHideTimer();
+    if (fireRushTokenRef.current != null) {
+      setFeverSlotLeaving(true);
+    } else {
+      setFeverSlotLeaving(false);
+      setFireRushToken(null);
+    }
+    setBubbleCollectTimer((current) => ({
+      token: (current?.token ?? 0) + 1,
+    }));
+  }, [claimed, matchBubbleColors.size, setsLeft]);
+
   const cursorFxPlayWindow =
     entryReady &&
     !introActive &&
+    !introGateActive &&
     !introCover &&
     !gameResult &&
     (!hasBodySymbols || (!introGateActive && !symbolsHuntComplete));
   const cursorFxSpawnGate = useCallback(() => strokeFreshRef.current, []);
+  const photoThemeKey =
+    playlist.find((entry) => entry.id === selectedCardId)?.theme_id?.trim() || "";
+  const bgmSrc = useScratchBgmSrc(photoThemeKey);
   useMotionScratchBgm({
     warm:
       hasBodySymbols &&
       entryReady &&
       !introActive &&
-      !introGateActive &&
       !gameResult,
-    topBarPhase,
+    topBarPhase: "docked",
+    src: bgmSrc,
   });
-  const huntPhase = resolveHuntPhase({
-    active:
-      hasBodySymbols &&
-      entryReady &&
-      !introActive &&
-      !introGateActive &&
-      !gameResult,
-    topBarPhase,
-    found: revealedSymbols,
-    total: SYMBOL_POINT_COUNT,
-  });
-  const photoOutcome = resolveScratchOutcome({
-    scratchCompleted: photoResult != null,
-    photoCardFound: false,
-    diamondFound: (photoResult?.diamonds ?? 0) > 0,
-  });
-  // Keep the frame mounted through the no-match beat so its energy can drain
-  // instead of vanishing with the rest of the gameplay HUD.
-  const frameSettling = hasBodySymbols && photoOutcome === "no-match";
-  const frameProgressActive =
-    (hasBodySymbols &&
-      entryReady &&
-      !introActive &&
-      !introGateActive &&
-      !gameResult &&
-      handSummaryDiamonds == null &&
-      topBarPhase !== "center" &&
-      (huntPhase === "hunt" || revealedSymbols >= SYMBOL_POINT_COUNT)) ||
-    frameSettling;
-  const autoScratchLocked =
-    introActive ||
-    cardFlowState === "showing-result" ||
-    packFlowState === "complete" ||
-    cardTransitionRef.current ||
-    (hasBodySymbols &&
-      (topBarPhase === "center" || introGateActive));
+  // Result overlays removed — lab waits on Restart; live packs auto-advance.
+  useEffect(() => {
+    if (!photoResult) return;
+    if (loopFromIntro || photoDebugEnabled) return;
+    const timer = window.setTimeout(() => {
+      advanceAfterResultRef.current();
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [photoResult, loopFromIntro, photoDebugEnabled]);
+
   const remainingCards = playlist.filter(
     (entry) => !completedCardIds.includes(entry.id),
   );
@@ -3089,7 +3859,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
     setHandSummaryDiamonds(null);
     settleDonePhotoHand(addDiamonds, addCoins);
     bumpInventoryRevision();
-    navigateBackOr(navigate, gameReturnHrefFromSearch());
+    memoryNavigate(gameReturnHrefFromSearch());
   }
 
   return (
@@ -3124,7 +3894,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                 <code>?card=</code>.
               </li>
               <li>Click and drag on the canvas to scratch the clothes off.</li>
-              <li>Turn on phone tilt in Profile to enable tilt parallax.</li>
             </ol>
           </section>
 
@@ -3360,7 +4129,7 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             <span className="photo-scratch-count">Marks: {scratchCount}</span>
             {hasBodySymbols ? (
               <span className="photo-scratch-count">
-                Symbols: {revealedSymbols}/{SYMBOL_POINT_COUNT}
+                Symbols: {revealedSymbols}/{huntTotal}
               </span>
             ) : null}
             {playlist.length > 0 ? (
@@ -3382,44 +4151,6 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                 type="checkbox"
               />
               Game sounds
-            </label>
-          </fieldset>
-
-          <fieldset className="photo-scratch-settings">
-            <legend>Auto scratch</legend>
-            {autoScratchLocked ? (
-              <p className="auto-scratch-hint">
-                {topBarPhase === "center"
-                  ? "Scratch the foil to unlock play controls."
-                  : introGateActive
-                    ? "Get ready — play starts when the top bar docks."
-                    : "Wait for play to unlock."}
-              </p>
-            ) : null}
-            <label className="checkbox-label">
-              <input
-                checked={autoScratch.enabled}
-                disabled={autoScratchLocked}
-                onChange={(event) =>
-                  updateAutoScratch({ enabled: event.currentTarget.checked })
-                }
-                type="checkbox"
-              />
-              Enable auto scratch
-            </label>
-            <label>
-              Speed ({autoScratch.speed.toFixed(0)} pts/s)
-              <input
-                disabled={!autoScratch.enabled}
-                max={120}
-                min={1}
-                onChange={(event) =>
-                  updateAutoScratch({ speed: Number(event.currentTarget.value) })
-                }
-                step={1}
-                type="range"
-                value={autoScratch.speed}
-              />
             </label>
           </fieldset>
 
@@ -3460,11 +4191,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
           data-tutorial-target="reveal"
           className={`stage photo-scratch-stage${ready ? " is-ready" : ""}${isScratching ? " is-finger-dragging is-scratching" : ""}${showLayerBg ? "" : " is-bg-hidden"}${
             gameResult ? " is-game-over" : ""
-          }${handSummaryDiamonds != null ? " is-hand-summary" : ""}${topBarPhase === "showcase" ? " is-showcase-phase" : ""}${
-            hasBodySymbols && !introActive && topBarPhase === "center"
-              ? " is-bar-phase"
-              : ""
-          }${hasBodySymbols && introGateActive ? " is-countdown-phase" : ""}${introActive ? " is-intro-video-phase" : ""}${
+          }${handSummaryDiamonds != null ? " is-hand-summary" : ""}${
+            introGateActive ? " is-countdown-phase" : ""
+          }${introActive ? " is-intro-video-phase" : ""}${
             finalePhase === "charge" ? " is-finale-charge" : ""
           }${
             finalePhase === "burst" || finalePhase === "hold"
@@ -3492,8 +4221,8 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     )
                   : PHOTO_CURSOR_FX.particleCount
               }
-              gravity={CURSOR_FX_FALL_GRAVITY}
-              initialVelocity={CURSOR_FX_FALL_VELOCITY}
+              gravity={CURSOR_FX_RISE_GRAVITY}
+              initialVelocity={CURSOR_FX_RISE_VELOCITY}
               emitMode={CURSOR_FX_EMIT_MODE}
               spawnEnabled={shouldSpawnFairyDust({
                 playWindow: cursorFxPlayWindow,
@@ -3528,7 +4257,9 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               <span className="match-audio-gate-label">Tap to play</span>
             </div>
           ) : null}
-          {introCover || (introActive && introVideoUrl) ? (
+          <PhotoScorePops pops={scorePops} onDone={dismissScorePop} />
+          {introCover ||
+          (introActive && (introVideoUrl || introStillsOn)) ? (
             <div
               className={`photo-scratch-intro-video${introLeaving ? " is-leaving" : ""}`}
               aria-hidden="true"
@@ -3545,10 +4276,37 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                     onError={dismissIntro}
                   />
                 ) : null}
+                {introStillsOn ? (
+                  <img
+                    className="photo-scratch-intro-backdrop"
+                    src={backSrc}
+                    alt=""
+                    draggable={false}
+                    decoding="async"
+                  />
+                ) : null}
+                {introStillsOn && introStillSrc ? (
+                  <img
+                    className="photo-scratch-intro-still"
+                    src={introStillSrc}
+                    alt=""
+                    draggable={false}
+                    decoding="sync"
+                  />
+                ) : null}
                 <canvas
                   ref={introFreezeCanvasRef}
-                  className={`photo-scratch-intro-freeze${introActive ? "" : " is-visible"}`}
+                  className={`photo-scratch-intro-freeze${
+                    introActive || introStillsOn ? "" : " is-visible"
+                  }`}
                 />
+                {introStillsOn ? (
+                  <div
+                    className={`photo-scratch-intro-photo-flash${
+                      introFlash ? " is-on" : ""
+                    }`}
+                  />
+                ) : null}
               </div>
               {introActive ? (
                 <button
@@ -3562,75 +4320,34 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
             </div>
           ) : null}
           {/* Top chrome — match motion cards:
-                row 1: pause | icon-bar track
+                row 1: pause | always-on coin badge (fills to safe edge)
                 row 2: cards left | progress toast slot */}
-          <div
-            className={`stage-game__top-chrome${
-              topBarPhase === "docked" ? " is-docked" : ""
-            }`}
-          >
+          <div className="stage-game__top-chrome is-docked is-photo-coin-badge">
             <div className="stage-game__top-chrome-row is-controls">
               <div className="stage-game__top-chrome-side is-start">
-                {onLeave ? <GamePauseButton onLeave={onLeave} /> : null}
+                {onLeave ? (
+                  <GamePauseButton onLeave={onLeave} zoomMode="photo" />
+                ) : null}
               </div>
               <div className="stage-game__top-chrome-center">
-                {selectedCardId &&
-                dockHidden &&
-                handSummaryDiamonds == null &&
-                photoResult == null &&
-                gameResult == null ? (
-                  <button
-                    type="button"
-                    className={[
-                      "stage-game__auto-scratch",
-                      autoScratch.enabled ? "is-active" : "",
-                      symbolsHuntComplete ? "is-symbols-complete" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    disabled={autoScratchLocked}
-                    aria-label={
-                      autoScratchLocked
-                        ? "Auto scratch unlocks when play starts"
-                        : autoScratch.enabled
-                          ? "Auto scratch running"
-                          : "Enable auto scratch"
+                <div className="stage-game__top-coin-badge">
+                  {freePlayLaunch ? (
+                    <span className="stage-game__free-play-pill">
+                      Free play · no rewards
+                    </span>
+                  ) : null}
+                  <StageCoinCount
+                    key={sessionCoinKey}
+                    sessionOnly
+                    awardFloat="below"
+                    sessionDelta={sessionCoinTotal}
+                    popNonce={sessionCoinPopNonce}
+                    awardAmount={sessionCoinAward}
+                    feverMultiplier={
+                      entryReady && fireModeEarned ? FIRE_MODE_MULTIPLIER : 0
                     }
-                    aria-pressed={autoScratch.enabled}
-                    onClick={() =>
-                      updateAutoScratch({ enabled: !autoScratch.enabled })
-                    }
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 18.45 16.95"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M9.28,9.47c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5ZM7.57,8.19c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0s.2.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM12.27,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM7.14,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM8.08,5.29c-.13,0-.26-.05-.35-.15l-.51-.51c-.2-.19-.2-.51,0-.71s.51-.2.71,0l.51.51c.2.19.2.51,0,.71-.1.1-.23.15-.35.15ZM10.47,5.29c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0,.19.2.19.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM9.28,4.35c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5Z" />
-                      <rect x="13.27" y="5.83" width="1.5" height="9.79" transform="translate(-3.48 13.06) rotate(-45)" />
-                      <path d="M9.21,13.38c-.19,0-.38-.07-.53-.22L3.1,7.59c-.29-.29-.29-.77,0-1.06s.77-.29,1.06,0l5.57,5.57c.29.29.29.77,0,1.06-.15.15-.34.22-.53.22Z" />
-                      <rect x="8.53" y="5.48" width="2.09" height="1.5" transform="translate(7.21 -4.95) rotate(45)" />
-                      <path d="M6.26,13.51c-.16,0-.32-.06-.44-.18l-2.78-2.78c-.24-.24-.24-.64,0-.88s.64-.24.88,0l2.78,2.78c.24.24.24.64,0,.88-.12.12-.28.18-.44.18Z" />
-                      <path d="M4.25,13.75c-.1,0-.19-.04-.27-.11l-.91-.91c-.15-.15-.15-.38,0-.53s.38-.15.53,0l.91.91c.15.15.15.38,0,.53-.07.07-.17.11-.27.11Z" />
-                      <path d="M13.3,12.13v1.17c0,.61-.49,1.1-1.1,1.1H3.2c-.61,0-1.1-.49-1.1-1.1V3.3c0-.61.49-1.1,1.1-1.1h9c.61,0,1.1.49,1.1,1.1v4.58l1.8,1.8V3.3c0-1.6-1.3-2.9-2.9-2.9H3.2C1.6.4.3,1.7.3,3.3v10c0,1.6,1.3,2.9,2.9,2.9h9c1.4,0,2.58-1,2.84-2.33l-1.74-1.74Z" />
-                    </svg>
-                    <span className="stage-game__auto-scratch-label">AutoScratch</span>
-                  </button>
-                ) : null}
-              </div>
-              <div className="stage-game__top-chrome-side is-end">
-                {topBarPhase === "docked" ? (
-                  <div className="stage-game__diamond-enter">
-                    <CurrencyBalances
-                      coins={coins}
-                      diamonds={diamonds}
-                      compact
-                      diamondsOnly
-                    />
-                  </div>
-                ) : null}
+                  />
+                </div>
               </div>
             </div>
             <div className="stage-game__top-chrome-row is-status">
@@ -3657,54 +4374,43 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               />
             </div>
           </div>
-          {hasBodySymbols ? (
-            <TopSymbolBar
-              symbols={topSymbols}
-              phase={topBarPhase}
-              roundKey={topBarRound}
-              matchedSlots={litTopSlots}
-              shakingSlots={shakingTopSlots}
-              shakeDelayMs={shakeDelayMs}
-              slotElsOutRef={topBarSlotElsRef}
-              onAllRevealed={onTopBarAllRevealed}
-              onDockHiddenChange={setDockHidden}
+          {comboBurst ? (
+            <ComboBurst
+              key={comboBurst.token}
+              src={comboBurst.src}
+              onDone={() =>
+                setComboBurst((current) =>
+                  current?.token === comboBurst.token ? null : current,
+                )
+              }
             />
           ) : null}
-          <ScratchFrameProgress
-            active={frameProgressActive}
-            found={revealedSymbols}
-            total={SYMBOL_POINT_COUNT}
-            batches={frameDiscoveryBatches}
-            settling={frameSettling}
-          />
           {/* Bottom HUD: [ coin count | Sugar Scratch logo ], same as motion. Badge idle-hides. */}
           <div className="stage-game__bottom-chrome">
             <div className="stage-game__bottom-chrome-row is-status">
               <div className="stage-game__bottom-chrome-status-cards">
-                {freePlayLaunch ? (
-                  <span className="stage-game__free-play-pill">
-                    Free play · no rewards
-                  </span>
-                ) : null}
-                {coinBadge.shown && topBarPhase === "docked" ? (
-                  <div
-                    key={coinBadge.enterKey}
-                    className={[
-                      "stage-game__cards-left",
-                      "pack-progress-shell",
-                      "pack-progress-shell--bottom-left",
-                      coinBadge.leaving ? "is-leaving" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onAnimationEnd={coinBadge.onLeaveEnd}
-                  >
-                    <StageCoinCount
-                      popNonce={coinBadge.popNonce}
-                      awardAmount={coinBadge.awardFlash}
-                    />
-                  </div>
-                ) : null}
+                <div
+                  key={coinBadge.enterKey}
+                  className={[
+                    "stage-game__cards-left",
+                    "pack-progress-shell",
+                    "pack-progress-shell--bottom-left",
+                    coinBadge.leaving ? "is-leaving" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onAnimationEnd={coinBadge.onLeaveEnd}
+                >
+                  {handCurrency === "diamonds" ? (
+                    <div
+                      className="stage-game__coin-count"
+                      aria-label={`${formatBalance(diamonds)} diamonds`}
+                    >
+                      <DiamondLottie size={22} aria-hidden />
+                      <span className="tabular-nums">{formatBalance(diamonds)}</span>
+                    </div>
+                  ) : null}
+                </div>
               </div>
               <div className="stage-game__bottom-chrome-brand" aria-hidden="true">
                 <img
@@ -3729,6 +4435,65 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               draggable={false}
             />
           </div>
+          {/* Fever wisps: above bg, under woman (fg). */}
+          <canvas
+            ref={feverWispsCanvasRef}
+            className="fever-wisps-canvas"
+            aria-hidden="true"
+          />
+          {/* Fever ↔ POP COINS share one slot: just above bg, under mid/clothes. */}
+          {entryReady && fireRushToken != null ? (
+            <PhotoFireRush
+              key={fireRushToken}
+              seconds={GARMENT_AUTO_SCRATCH_S}
+              onExpire={expireFireRush}
+              leaving={feverSlotLeaving}
+              onLeaveEnd={() => {
+                setFeverSlotLeaving(false);
+                setFireRushToken(null);
+              }}
+            />
+          ) : null}
+          {showBubbleCollectTimer && bubbleCollectTimer ? (
+            <div
+              className={[
+                "photo-bubble-collect-timer",
+                "is-entering",
+                /* Hue only after fire mode — miss the fever window → plain POP COINS. */
+                fireModeEarned ? "is-hue-animating" : "",
+                /* All sets cleared — pulse scale; digits/arc held, energy still runs. */
+                allBubbleSetsResolved ? "is-sets-cleared" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={
+                {
+                  ["--photo-pop-size" as string]: `${BUBBLE_COLLECT_TIMER_SIZE_PX}px`,
+                } as CSSProperties
+              }
+              aria-live="polite"
+            >
+              {debugTimerFrozen ? (
+                <div className="photo-debug-timer-stopped" aria-label="Timer stopped">
+                  STOPPED
+                </div>
+              ) : (
+                <PhotoCountdown
+                  key={bubbleCollectTimer.token}
+                  size={BUBBLE_COLLECT_TIMER_SIZE_PX}
+                  from={PHOTO_COUNTDOWN_FROM}
+                  to={PHOTO_COUNTDOWN_TO}
+                  duration={BUBBLE_COLLECT_TIMER_S}
+                  paused={
+                    allBubbleSetsResolved ||
+                    matchOutcome != null ||
+                    cardFlowState === "showing-result"
+                  }
+                  onComplete={expireBubbleCollectTimer}
+                />
+              )}
+            </div>
+          ) : null}
           {finaleBurst ? (
             <div
               key={finaleBurst.key}
@@ -3778,32 +4543,86 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
               }}
               onPointerCancel={onPointerUp}
             />
+            <canvas
+              ref={bubblePopCanvasRef}
+              className={[
+                "bubble-pop-canvas",
+                fireModeEarned ? "is-fever-sat" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-hidden="true"
+            />
             {hasBodySymbols
-              ? sessionSymbols.map((typeId, index) => (
-                  <div
-                    key={`body-symbol-${index}`}
-                    ref={(el) => {
-                      bodyMarkerRefs.current[index] = el;
-                    }}
-                    className={`body-symbol-marker${
-                      bodyRevealed[index] && !bodyFindHits[index]
-                        ? " is-missed"
-                        : ""
-                    }`}
-                    style={{ display: "none" }}
-                  >
-                    {bodyRevealed[index] && !bodyFindHits[index] ? (
-                      <span className="body-symbol-icon">
-                        <GameSymbolIcon
-                          typeId={typeId}
-                          size={BODY_SYMBOL_ICON_PX}
-                          pixelScale={1.2}
-                          paused
+              ? sessionSymbols.map((typeId, index) => {
+                  const revealed = Boolean(bodyRevealed[index]);
+                  const color = revealed ? matchBubbleColors.get(typeId) : undefined;
+                  const picked = Boolean(color && clickedBubbles[index]);
+                  const finished =
+                    color !== undefined && colorSequence.done.includes(typeId);
+                  const bubbleGone =
+                    Boolean(poppedBubbles[index]) || Boolean(clickedBubbles[index]);
+                  const keepSymbolIcon =
+                    !color ||
+                    shouldKeepBodySymbolIcon(
+                      sessionSymbols,
+                      index,
+                      clearedBubbles,
+                    );
+                  const markerClass = [
+                    "body-symbol-marker",
+                    revealed ? "is-revealed" : "",
+                    color ? "is-color" : "",
+                    claimed && revealed && !color ? "is-missed" : "",
+                    picked ? "is-picked" : "",
+                    finished ? "is-done" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+                  return (
+                    <div
+                      key={`body-symbol-${index}`}
+                      ref={(el) => {
+                        bodyMarkerRefs.current[index] = el;
+                      }}
+                      className={markerClass}
+                      style={{ display: "none" }}
+                    >
+                      {revealed && !claimed ? (
+                        <span className="body-symbol-dot" aria-hidden="true" />
+                      ) : null}
+                      {revealed && keepSymbolIcon ? (
+                        <span
+                          className={[
+                            "body-symbol-icon",
+                            !claimed ? "is-delayed" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                        >
+                          <GameSymbolIcon
+                            typeId={typeId}
+                            size={BODY_SYMBOL_ICON_PX}
+                            pixelScale={1.2}
+                            paused
+                          />
+                        </span>
+                      ) : null}
+                      {claimed && revealed && color && !bubbleGone ? (
+                        <button
+                          type="button"
+                          className="bubble-hit"
+                          style={{
+                            animationDelay: `${Math.min(index, BUBBLE_POP_STAGGER_MAX_STEPS) * BUBBLE_POP_STAGGER_MS}ms`,
+                          }}
+                          aria-label={`${color.charAt(0).toUpperCase()}${color.slice(1)} bubble`}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => onBubbleClick(index)}
                         />
-                      </span>
-                    ) : null}
-                  </div>
-                ))
+                      ) : null}
+                    </div>
+                  );
+                })
               : null}
             {hasBodySymbols ? (
               <div
@@ -3816,34 +4635,122 @@ const setIntroVideoEl = useCallback((el: HTMLVideoElement | null) => {
                 <span className="hunt-hint-pulsar-core" />
               </div>
             ) : null}
-            {flyingMatches.map((coin) => (
-              <MatchFlight
-                key={coin.id}
-                typeId={coin.typeId}
-                fromX={coin.fromX}
-                fromY={coin.fromY}
-                toX={coin.toX}
-                toY={coin.toY}
-                delayMs={coin.delayMs}
-                onArrive={() => removeFlyingMatch(coin.id)}
-              />
-            ))}
           </div>
-          {photoResult && photoOutcome === "diamond" ? (
-            <PhotoDiamondReveal
-              key={photoResult.resultId}
-              diamonds={photoResult.diamonds}
-              resultId={photoResult.resultId}
-              onComplete={advanceAfterResult}
+          {setFlights.map((flight) => (
+            <MatchFlight
+              key={flight.id}
+              typeId={flight.typeId}
+              fromX={flight.fromX}
+              fromY={flight.fromY}
+              toX={flight.toX}
+              toY={flight.toY}
+              delayMs={0}
+              anticipate={false}
+              onArrive={() => {
+                setSetFlights((current) =>
+                  current.filter((entry) => entry.id !== flight.id),
+                );
+                setParkedSetSymbols((current) => [
+                  ...current,
+                  {
+                    id: flight.id,
+                    typeId: flight.typeId,
+                    color: flight.color,
+                    x: flight.toX,
+                    y: flight.toY,
+                  },
+                ]);
+              }}
+            />
+          ))}
+          {parkedSetSymbols.map((parked, parkIndex) => {
+            const rank = parkIndex + 1;
+            const multLabel = rank > 1 ? `${rank}x` : null;
+            return (
+              <div
+                key={`parked-set-${parked.id}`}
+                className="photo-set-parked"
+                style={
+                  {
+                    transform: `translate(${parked.x}px, ${parked.y}px) translate(-50%, -50%)`,
+                    ["--park-stroke" as string]: bubbleSlotHex(parked.color),
+                  } as CSSProperties
+                }
+                aria-hidden="true"
+              >
+                <span className="photo-set-parked__icon">
+                  <GameSymbolIcon
+                    typeId={parked.typeId}
+                    size={22}
+                    pixelScale={1.2}
+                    paused
+                  />
+                </span>
+                {multLabel ? (
+                  <span className="photo-set-parked__label">{multLabel}</span>
+                ) : null}
+              </div>
+            );
+          })}
+          {/* HUD after the garment / bubble canvases. */}
+          {entryReady && introGateActive ? (
+            <PhotoReadyGo
+              key={readyGoToken}
+              onComplete={finishReadyGoCountdown}
             />
           ) : null}
-          {photoResult && photoOutcome === "no-match" ? (
-            <NoMatchOutcome
-              key={photoResult.resultId}
-              onComplete={advanceAfterResult}
-            />
+          {photoDebugEnabled ? (
+            <div className="photo-scratch-debug" role="group" aria-label="Photo debug">
+              <button
+                type="button"
+                className="photo-scratch-debug__btn"
+                onClick={() => {
+                  fireModeMissedRef.current = false;
+                  fireModeEarnedRef.current = true;
+                  setFireModeEarned(true);
+                }}
+              >
+                Fever mode on
+              </button>
+              <button
+                type="button"
+                className="photo-scratch-debug__btn"
+                disabled={debugTimerFrozen || !showBubbleCollectTimer}
+                onClick={() => {
+                  debugTimerFrozenRef.current = true;
+                  setDebugTimerFrozen(true);
+                }}
+              >
+                Stop timer
+              </button>
+              <button
+                type="button"
+                className="photo-scratch-debug__btn"
+                disabled={
+                  !entryReady ||
+                  introGateActive ||
+                  photoResult != null ||
+                  autoScratch.enabled
+                }
+                onClick={() => beginFinishAutoScratch()}
+              >
+                Auto scratch
+              </button>
+            </div>
           ) : null}
-          {handSummaryDiamonds != null ? (
+          {(photoDebugEnabled || loopFromIntro) &&
+          cardFlowState === "showing-result" ? (
+            <div className="photo-scratch-debug-restart" role="group">
+              <button
+                type="button"
+                className="no-match__skip no-match__restart"
+                onClick={() => advanceAfterResult()}
+              >
+                Restart game
+              </button>
+            </div>
+          ) : null}
+          {!photoDebugEnabled && handSummaryDiamonds != null ? (
             <PhotoHandSummary
               diamondTotal={handSummaryDiamonds}
               onCollect={leavePhotoScratchAfterHand}

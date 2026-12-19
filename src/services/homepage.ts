@@ -26,11 +26,19 @@ import {
   type BackendModel,
 } from "./models";
 import { normalizeMediaUrl } from "../lib/mediaUrl";
+import {
+  fetchThemes,
+  lookupThemePoster,
+} from "../features/game/shared/themes";
 import { feedPosterUrl } from "./creatorFeed";
 import {
   fetchCards,
   type BackendCard,
 } from "../shared/backend/collection";
+import {
+  influencerStatus,
+  isDiscoverableInfluencer,
+} from "./influencerStatus";
 import { loadPackCatalog, packUnitCost } from "./purchase";
 import { listOwnedPacks } from "./packInventory";
 
@@ -190,10 +198,21 @@ export function formatPrice(price: Price) {
 
 export const LEADERBOARD_CATEGORIES: { id: LeaderboardCategory; label: string }[] = [
   { id: "purchased", label: "Purchased" },
-  { id: "hot", label: "🔥 Hot" },
+  { id: "hot", label: "🔥 Trending" },
   { id: "all", label: "All Time" },
   { id: "new", label: "New" },
 ];
+
+/** Display cap so leaderboard buys stay in a believable range. */
+export const PURCHASE_COUNT_CAP = 150_000;
+
+export function formatPurchaseCount(count: number): string {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (n > PURCHASE_COUNT_CAP) {
+    return `${PURCHASE_COUNT_CAP.toLocaleString("en-US")}+`;
+  }
+  return n.toLocaleString("en-US");
+}
 
 const FEATURED: FeaturedPack[] = [
   {
@@ -283,7 +302,7 @@ const FEATURED: FeaturedPack[] = [
     expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 84).toISOString(),
     accentColors: {
       primary: "oklch(0.85 0.123 82.79)",
-      secondary: "oklch(0.656 0.212 354.31)",
+      secondary: "oklch(0.639 0.256 9.89)",
       glow: "oklch(0.85 0.123 82.79 / 0.28)",
     },
     rewardHint: "Complete theme for Replay Mode",
@@ -307,7 +326,7 @@ const FEATURED: FeaturedPack[] = [
     rarity: "rare",
     accentColors: {
       primary: "oklch(0.714 0.143 254.62)",
-      secondary: "oklch(0.656 0.212 354.31)",
+      secondary: "oklch(0.639 0.256 9.89)",
       glow: "oklch(0.714 0.143 254.62 / 0.28)",
     },
     rewardHint: "Earn Diamond bonuses",
@@ -453,12 +472,17 @@ export function continueCollectingFromModels(
   ]);
   const nowSec = Date.now() / 1000;
 
-  const items = models.map((model, index) => {
+  const items = models.flatMap((model, index) => {
     const id = modelId(model, index);
     const name = modelDisplayName(model);
     const total = counts.get(id) ?? 0;
     const ledger = ledgerForModel(ledgerByKey, model, id, name);
     const collected = Math.max(0, ledger?.collected ?? 0);
+    const status = influencerStatus(model);
+    // Unpublished is gone from home entirely. Deprecated stays only when the
+    // player already has ledger progress (sealed packs stay in inventory).
+    if (status === "unpublished") return [];
+    if (status === "deprecated" && collected === 0) return [];
     const capped =
       total > 0 ? Math.min(total, collected) : collected;
     const resolvedTotal = total > 0 ? total : capped;
@@ -468,15 +492,17 @@ export function continueCollectingFromModels(
     const avatarUrl = avatarRaw
       ? normalizeMediaUrl(avatarRaw)
       : CREATOR_PHOTOS.emma.avatar;
-    return {
-      creatorId: id,
-      creatorName: name,
-      avatarUrl,
-      collected: capped,
-      total: resolvedTotal,
-      percent,
-      isNew: isNewModel(model, nowSec),
-    } satisfies ContinueCollectingItem;
+    return [
+      {
+        creatorId: id,
+        creatorName: name,
+        avatarUrl,
+        collected: capped,
+        total: resolvedTotal,
+        percent,
+        isNew: isNewModel(model, nowSec),
+      } satisfies ContinueCollectingItem,
+    ];
   });
 
   return items.sort((a, b) => {
@@ -533,6 +559,7 @@ export function leaderboardFromModels(
   const rows: LeaderboardRow[] = [];
 
   for (const model of models) {
+    if (!isDiscoverableInfluencer(model)) continue;
     const profile = profileFromModel(model);
     const creatorName = profile.name;
     const avatarRaw = model.avatar?.trim() ?? "";
@@ -593,7 +620,7 @@ async function loadLeaderboard(): Promise<LeaderboardRow[]> {
 
 const LIVE_PACK_ACCENT = {
   primary: "oklch(0.85 0.123 82.79)",
-  secondary: "oklch(0.656 0.212 354.31)",
+  secondary: "oklch(0.639 0.256 9.89)",
   glow: "oklch(0.85 0.123 82.79 / 0.22)",
 };
 
@@ -606,6 +633,7 @@ export function packLibraryFromModels(
   const motionCounts = cardCountsByModel(cards);
 
   for (const model of models) {
+    if (!isDiscoverableInfluencer(model)) continue;
     const profile = profileFromModel(model);
     const creatorName = profile.name;
     const avatarRaw = model.avatar?.trim() ?? "";
@@ -720,11 +748,23 @@ function wait(ms = 420) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function withThemePosters(packs: FeaturedPack[]): FeaturedPack[] {
+  return packs.map((pack) => {
+    const poster =
+      lookupThemePoster(pack.themeName) ||
+      lookupThemePoster(pack.id) ||
+      "";
+    if (!poster || poster === pack.coverImageUrl) return pack;
+    return { ...pack, coverImageUrl: poster };
+  });
+}
+
 export async function fetchHomepage(): Promise<HomepageData> {
   const continueCollecting = await loadContinueCollecting();
   if (isDemoMode()) {
+    await fetchThemes().catch(() => []);
     return {
-      featured: FEATURED,
+      featured: withThemePosters(FEATURED),
       continueCollecting,
       leaderboard: LEADERBOARD,
     };
@@ -807,7 +847,7 @@ export async function fetchPackLibrary(): Promise<FeaturedPack[]> {
     collectionTotal: 15,
     accentColors: {
       primary: "oklch(0.85 0.123 82.79)",
-      secondary: "oklch(0.656 0.212 354.31)",
+      secondary: "oklch(0.639 0.256 9.89)",
       glow: "oklch(0.85 0.123 82.79 / 0.22)",
     },
     isAvailable: true as const,

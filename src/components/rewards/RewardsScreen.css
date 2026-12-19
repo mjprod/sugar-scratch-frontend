@@ -47,7 +47,7 @@ body[data-theme="v8"] .hub-section-label--active {
 /* -------- Level 2: Active feature tiles -------- */
 body[data-theme="v8"] .hub-active-grid {
   display: grid;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 body[data-theme="v8"] .hub-active-grid--solo {
@@ -56,7 +56,7 @@ body[data-theme="v8"] .hub-active-grid--solo {
 
 @media (min-width: 1024px) {
   body[data-theme="v8"] .hub-active-grid:not(.hub-active-grid--solo) {
-    gap: 12px;
+    gap: var(--space-3);
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -65,11 +65,11 @@ body[data-theme="v8"] .hub-feature-tile {
   display: flex;
   min-height: 72px;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   border-radius: 18px;
   border: 1px solid oklch(1 0 0 / 0.09);
   background: oklch(1 0 0 / 0.04);
-  padding: 14px 14px;
+  padding: var(--space-3-5) var(--space-3-5);
   text-align: left;
   transition:
     background 0.15s ease,
@@ -87,7 +87,7 @@ body[data-theme="v8"] .hub-feature-tile:active {
 }
 
 body[data-theme="v8"] .hub-feature-tile:focus-visible {
-  outline: 2px solid oklch(0.711 0.203 357.66);
+  outline: 2px solid oklch(0.639 0.256 9.89);
   outline-offset: 2px;
 }
 
@@ -113,18 +113,18 @@ body[data-theme="v8"] .hub-feature-tile-copy {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 
 body[data-theme="v8"] .hub-feature-tile-title {
-  font-size: 15px;
+  font-size: var(--text-body);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: oklch(1 0 0);
 }
 
 body[data-theme="v8"] .hub-feature-tile-detail {
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.35;
   color: oklch(1 0 0 / 0.48);
 }
@@ -140,8 +140,8 @@ body[data-theme="v8"] .hub-feature-tile-chevron {
   body[data-theme="v8"] .hub-feature-tile {
     min-height: 88px;
     border-radius: 22px;
-    padding: 16px;
-    gap: 14px;
+    padding: var(--space-4);
+    gap: var(--space-3-5);
   }
 
   body[data-theme="v8"] .hub-feature-tile-icon {
@@ -151,11 +151,11 @@ body[data-theme="v8"] .hub-feature-tile-chevron {
   }
 
   body[data-theme="v8"] .hub-feature-tile-title {
-    font-size: 16px;
+    font-size: var(--text-title);
   }
 
   body[data-theme="v8"] .hub-feature-tile-detail {
-    font-size: 13px;
+    font-size: var(--text-caption);
   }
 }
 @media (max-width: 1023px) {

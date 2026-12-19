@@ -133,9 +133,8 @@ export function ChangePasswordScreen({
               {...ctaButtonPropsFromTemplate("squircleCTA")}
               fillParent
               type="button"
-              label="Back to Profile"
+              label="Back to Settings"
               costAmount={null}
-              fontSize={15}
               strokeWidth={1}
               onClick={onBack}
             />
@@ -260,7 +259,6 @@ export function ChangePasswordScreen({
             type="submit"
             label={submitting ? "Changing…" : "Change Password"}
             costAmount={null}
-            fontSize={15}
             strokeWidth={1}
             disabled={!canSubmit}
           />

@@ -9,25 +9,25 @@
 .following-body {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 8px 0 24px;
+  gap: var(--space-7);
+  padding: var(--space-2) 0 var(--space-6);
 }
 
 .following-section-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3-5);
 }
 
 .following-section-title {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   color: oklch(1 0 0);
-  font-size: 16px;
+  font-size: var(--text-title);
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -37,11 +37,11 @@
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: var(--color-accent, oklch(0.656 0.212 354.31));
+  background: var(--color-accent, oklch(0.639 0.256 9.89));
   box-shadow: 0 0 8px
     color-mix(
       in oklch,
-      var(--color-accent, oklch(0.656 0.212 354.31)) 55%,
+      var(--color-accent, oklch(0.639 0.256 9.89)) 55%,
       transparent
     );
 }
@@ -56,7 +56,7 @@
   border-radius: 999px;
   background: oklch(0.2 0.01 285);
   color: oklch(1 0 0 / 0.62);
-  font-size: 11px;
+  font-size: var(--text-body);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -65,13 +65,13 @@
 .following-sort-btn {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-0-5);
   margin: 0;
-  padding: 4px 2px;
+  padding: var(--space-1) var(--space-0-5);
   border: 0;
   background: transparent;
-  color: var(--color-accent, oklch(0.656 0.212 354.31));
-  font-size: 13px;
+  color: var(--color-accent, oklch(0.639 0.256 9.89));
+  font-size: var(--text-body);
   font-weight: 600;
   cursor: pointer;
 }
@@ -89,10 +89,10 @@
 .following-recent-scroll {
   display: flex;
   flex-wrap: nowrap;
-  gap: 14px;
+  gap: var(--space-3-5);
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 2px 8px;
+  padding: var(--space-0-5) var(--space-0-5) var(--space-2);
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -107,7 +107,7 @@
   flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 72px;
   padding: 0;
   border: 0;
@@ -124,15 +124,15 @@
   height: 64px;
   border-radius: 999px;
   border: 1.5px solid oklch(1 0 0 / 0.14);
-  padding: 2px;
+  padding: var(--space-0-5);
 }
 
 .following-recent-avatar-wrap.is-new {
-  border-color: var(--color-accent, oklch(0.656 0.212 354.31));
+  border-color: var(--color-accent, oklch(0.639 0.256 9.89));
   box-shadow: 0 0 0 1px
     color-mix(
       in oklch,
-      var(--color-accent, oklch(0.656 0.212 354.31)) 35%,
+      var(--color-accent, oklch(0.639 0.256 9.89)) 35%,
       transparent
     );
 }
@@ -146,9 +146,9 @@
 }
 
 .following-new-badge {
-  margin-top: -2px;
-  color: var(--color-accent, oklch(0.656 0.212 354.31));
-  font-size: 10px;
+  margin-top: calc(var(--space-0-5) * -1);
+  color: var(--color-accent, oklch(0.639 0.256 9.89));
+  font-size: var(--text-caption);
   font-weight: 750;
   letter-spacing: 0.06em;
   line-height: 1;
@@ -158,7 +158,7 @@
   max-width: 100%;
   overflow: hidden;
   color: oklch(1 0 0 / 0.88);
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
@@ -170,14 +170,14 @@
 .following-card-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .following-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px;
+  gap: var(--space-3-5);
+  padding: var(--space-3-5);
   border: 1px solid oklch(1 0 0 / 0.08);
   border-radius: 20px;
   background: oklch(0.17 0.01 285 / 0.92);
@@ -186,14 +186,14 @@
 .following-card-top {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .following-card-identity {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
   padding: 0;
   border: 0;
@@ -211,7 +211,7 @@
   border: 1.5px solid
     color-mix(
       in oklch,
-      var(--color-accent, oklch(0.656 0.212 354.31)) 45%,
+      var(--color-accent, oklch(0.639 0.256 9.89)) 45%,
       transparent
     );
   object-fit: cover;
@@ -229,7 +229,7 @@
 .following-card-name {
   overflow: hidden;
   color: oklch(1 0 0);
-  font-size: 16px;
+  font-size: var(--text-title);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -240,7 +240,7 @@
 .following-card-handle {
   overflow: hidden;
   color: oklch(1 0 0 / 0.5);
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 500;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -249,13 +249,13 @@
 
 .following-unfollow-btn {
   flex-shrink: 0;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   padding: 7px 12px;
-  border: 1px solid var(--color-accent, oklch(0.656 0.212 354.31));
+  border: 1px solid var(--color-accent, oklch(0.639 0.256 9.89));
   border-radius: 999px;
   background: transparent;
-  color: var(--color-accent, oklch(0.656 0.212 354.31));
-  font-size: 12px;
+  color: var(--color-accent, oklch(0.639 0.256 9.89));
+  font-size: var(--text-caption);
   font-weight: 650;
   line-height: 1;
   cursor: pointer;
@@ -264,7 +264,7 @@
 .following-unfollow-btn:hover {
   background: color-mix(
     in oklch,
-    var(--color-accent, oklch(0.656 0.212 354.31)) 12%,
+    var(--color-accent, oklch(0.639 0.256 9.89)) 12%,
     transparent
   );
 }
@@ -272,7 +272,7 @@
 .following-collection {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   padding-left: 76px;
 }
 
@@ -285,7 +285,7 @@
 .following-collection-label {
   margin: 0;
   color: oklch(1 0 0 / 0.42);
-  font-size: 11px;
+  font-size: var(--text-body);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -294,7 +294,7 @@
 .following-collection-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   width: 100%;
   padding: 0;
   border: 0;
@@ -318,13 +318,13 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 
 .following-collection-name {
   overflow: hidden;
   color: oklch(1 0 0 / 0.92);
-  font-size: 14px;
+  font-size: var(--text-title);
   font-weight: 650;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -333,14 +333,14 @@
 
 .following-collection-season {
   color: oklch(1 0 0 / 0.45);
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 500;
   line-height: 1.25;
 }
 
 .following-collection-new {
-  color: var(--color-accent, oklch(0.656 0.212 354.31));
-  font-size: 12px;
+  color: var(--color-accent, oklch(0.639 0.256 9.89));
+  font-size: var(--text-caption);
   font-weight: 650;
   line-height: 1.25;
 }
@@ -373,7 +373,7 @@
 .following-sort-sheet {
   position: relative;
   z-index: 1;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-4-5) var(--space-4) calc(var(--space-4-5) + env(safe-area-inset-bottom, 0px));
   border-radius: 22px 22px 0 0;
   border: 1px solid oklch(1 0 0 / 0.1);
   border-bottom: 0;
@@ -381,9 +381,9 @@
 }
 
 .following-sort-title {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   color: oklch(1 0 0);
-  font-size: 15px;
+  font-size: var(--text-body);
   font-weight: 700;
 }
 
@@ -396,15 +396,15 @@
 .following-sort-option {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   min-height: 48px;
-  padding: 10px 4px;
+  padding: var(--space-2-5) var(--space-1);
   border: 0;
   border-top: 1px solid oklch(1 0 0 / 0.06);
   background: transparent;
   color: oklch(1 0 0 / 0.88);
-  font-size: 15px;
+  font-size: var(--text-body);
   font-weight: 550;
   text-align: left;
   cursor: pointer;
@@ -427,9 +427,9 @@
 }
 
 .following-sort-radio.is-on {
-  border-color: var(--color-accent, oklch(0.656 0.212 354.31));
+  border-color: var(--color-accent, oklch(0.639 0.256 9.89));
   box-shadow: inset 0 0 0 4px
-    var(--color-accent, oklch(0.656 0.212 354.31));
+    var(--color-accent, oklch(0.639 0.256 9.89));
 }
 
 /* —— Empty —— */
@@ -438,28 +438,31 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-height: min(52vh, 360px);
-  padding: 40px 20px;
+  padding: var(--space-10) var(--space-5);
   text-align: center;
 }
 
-.following-empty-icon {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 6px;
-  border-radius: 20px;
-  border: 1px solid oklch(1 0 0 / 0.1);
-  background: oklch(1 0 0 / 0.04);
-  color: oklch(1 0 0 / 0.55);
+.following-empty > picture {
+  display: block;
+  width: 50%;
+  margin-inline: auto;
+  margin-bottom: var(--space-1-5);
+}
+
+.following-empty-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 354 / 461;
+  object-fit: contain;
 }
 
 .following-empty-title {
   margin: 0;
   color: oklch(1 0 0);
-  font-size: 20px;
+  font-size: var(--text-title);
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -468,20 +471,17 @@
   margin: 0;
   max-width: 28ch;
   color: oklch(1 0 0 / 0.55);
-  font-size: 14px;
+  font-size: var(--text-body);
   line-height: 1.45;
 }
 
 .following-empty-cta {
-  margin-top: 12px;
-  padding: 12px 20px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--color-accent, oklch(0.656 0.212 354.31));
-  color: oklch(1 0 0);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  width: min(100%, 240px);
+  height: 44px;
+  margin-top: var(--space-3);
+  overflow: visible;
 }
 
 /* —— Skeletons —— */
@@ -543,10 +543,10 @@
 }
 
 /* Clear floating nav like Favourites */
-@media (min-width: 769px) {
+@media (min-width: 821px) {
   body[data-theme="v8"] .app-layout--hud .app-page-shell.following-page {
     padding-top: var(--app-diamond-offset);
-    padding-bottom: 48px;
+    padding-bottom: var(--space-12);
   }
 
   body[data-theme="v8"] .following-page .subpage-header {
@@ -556,6 +556,6 @@
 
 @media (max-width: 1023px) {
   body[data-theme="v8"] .app-layout--hud .app-page-shell.following-page {
-    padding-top: calc(var(--app-diamond-offset) + 1rem);
+    padding-top: calc(var(--app-diamond-offset) + var(--space-4));
   }
 }

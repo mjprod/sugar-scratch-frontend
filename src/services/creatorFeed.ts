@@ -11,6 +11,7 @@ import {
   type BackendModel,
 } from "./models";
 import { isFeedFavourite } from "./feedFavourites";
+import { isDiscoverableInfluencer } from "./influencerStatus";
 import { loadPackCatalog, packUnitCost } from "./purchase";
 
 export type HomeFeedCreator = {
@@ -31,6 +32,7 @@ export type HomeFeedCreator = {
   videoUrl?: string;
   diamondCost: number;
   liked: boolean;
+  packPosters: Array<{ src: string; alt: string }>;
 };
 
 export type HomeFeedPage = {
@@ -80,12 +82,17 @@ function feedItemFromModel(model: BackendModel): Omit<HomeFeedCreator, "liked"> 
     swipePosterUrl: feedPosterUrl(model),
     videoUrl,
     diamondCost: packUnitCost(profile.id),
+    packPosters: profile.packs.flatMap((pack) =>
+      pack.posterUrl
+        ? [{ src: pack.posterUrl, alt: `${profile.name} ${pack.label}` }]
+        : [],
+    ),
   };
 }
 
 const PAGE_SIZE = 6;
 /** Bump when feed ordering semantics change (e.g. drop shuffle). */
-const FEED_CACHE_VERSION = 19;
+const FEED_CACHE_VERSION = 20;
 
 function uniqueFeedItems(items: Omit<HomeFeedCreator, "liked">[]) {
   const seen = new Set<string>();
@@ -106,6 +113,12 @@ let feedCatalog: Omit<HomeFeedCreator, "liked">[] | null = null;
 export const FEED_WARM_AHEAD = 1;
 /** Previous clip to keep mounted for a reverse swipe. */
 export const FEED_WARM_BEHIND = 1;
+/**
+ * Start the next page while this many slides remain after the active one.
+ * Keep ahead of FEED_WARM_AHEAD so pagination doesn't land mid-swipe
+ * (page size 6 → 4→5 was freezing when loadMore rewrote scrollTop).
+ */
+export const FEED_PREFETCH_REMAINING = FEED_WARM_AHEAD + 1;
 /**
  * Max concurrent `preload="auto"` videos (active + peeks).
  * Warm-mounted neighbors beyond this use `metadata` only.
@@ -182,7 +195,9 @@ export async function fetchHomeFeedPage(
       ([loaded]) => loaded,
     );
     // Keep source order — do not randomize; randomization made the reel feel jumpy.
-    feedCatalog = uniqueFeedItems(models.map(feedItemFromModel));
+    feedCatalog = uniqueFeedItems(
+      models.filter((model) => isDiscoverableInfluencer(model)).map(feedItemFromModel),
+    );
   }
   const catalog = feedCatalog;
   const start = cursor ? Number.parseInt(cursor, 10) : 0;
@@ -244,5 +259,6 @@ export function toPurchasePack(item: HomeFeedCreator) {
     packName: item.packName,
     price: `${item.diamondCost} Diamonds`,
     creator: item.creatorName,
+    creatorId: item.creatorId,
   };
 }

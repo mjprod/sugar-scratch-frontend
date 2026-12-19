@@ -17,6 +17,8 @@ import {
   BUY_PACK_MAX_QUANTITY,
   clampBuyPackQuantity,
 } from "@/services/purchase";
+/* Panel chrome + green confirm live here (not in packs.css). */
+import "@/features/packs/packs-entry.css";
 
 export type CoverflowBuyConfirmProps = {
   id: string;
@@ -386,7 +388,7 @@ export function CoverflowBuyConfirm({
               aria-disabled={pocketDisabled || undefined}
               aria-label={
                 pocketAriaLabel ||
-                (pocketDisabled ? "Already in Pack Pocket" : "Add to Pocket")
+                (pocketDisabled ? "Already in My Packs" : "Add to My Packs")
               }
               onClick={(event) => {
                 event.stopPropagation();

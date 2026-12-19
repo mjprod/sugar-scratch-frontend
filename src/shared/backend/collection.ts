@@ -1,7 +1,8 @@
 import { apiFetch } from '../../lib/api'
+import { CATALOG_TTL_MS, cachedRequest } from '../../lib/cachedRequest'
 import { normalizeMediaUrl } from '../../lib/mediaUrl'
 import {
-  fetchModels as fetchServiceModels,
+  loadModels,
   type BackendModel as ServiceBackendModel,
 } from '../../services/models'
 import {
@@ -69,10 +70,20 @@ export type BackendModel = {
   ultraCardTrailerPosterUrl?: string | null
   /** Landscape model cover (recommended 820×312), e.g. "/models/julianaval/cover.webp". */
   coverUrl?: string | null
+  /** Profile coverflow charcoal bust (1x). */
+  profileDressUrl?: string | null
+  /** Profile coverflow charcoal bust (2x). */
+  profileDress2xUrl?: string | null
   /** theme_id → public URL for model×theme collection avatar. */
   theme_avatars?: Record<string, string> | null
+  /** theme_id → this girl's movie sticker mp4. */
+  theme_movie_stickers?: Record<string, string> | null
+  /** theme_id → still from that girl's movie sticker. */
+  theme_movie_sticker_posters?: Record<string, string> | null
   /** Freeform labels for dashboard filtering. */
   tags?: string[]
+  /** published: for sale. unpublished: hidden. deprecated: buyers keep owned cards. */
+  status?: "published" | "unpublished" | "deprecated" | null
 }
 
 export type BackendCard = {
@@ -87,6 +98,8 @@ export type BackendCard = {
   trailer?: string | null
   trailerPoster?: string | null
   motionPoster?: string | null
+  /** published (default) or unpublished. API omits unpublished for players. */
+  status?: "published" | "unpublished" | null
 }
 
 /** One published motion card usable in the pack-open fan. */
@@ -511,14 +524,19 @@ function toCatalogModel(model: ServiceBackendModel): BackendModel | null {
     ultraCardTrailerUrl: model.ultraCardTrailerUrl ?? null,
     ultraCardTrailerPosterUrl: model.ultraCardTrailerPosterUrl ?? null,
     coverUrl: model.coverUrl ?? null,
+    profileDressUrl: model.profileDressUrl ?? null,
+    profileDress2xUrl: model.profileDress2xUrl ?? null,
     theme_avatars: model.theme_avatars,
+    theme_movie_stickers: model.theme_movie_stickers,
+    theme_movie_sticker_posters: model.theme_movie_sticker_posters,
     tags: model.tags,
+    status: model.status ?? null,
   }
 }
 
-/** Single network path: services/models → apiFetch('/api/models'). */
+/** Single network path: services/models.loadModels (shared, cached). */
 export async function fetchModels(): Promise<BackendModel[] | null> {
-  const models = await fetchServiceModels()
+  const models = await loadModels()
   if (!models.length) return null
   const catalog = models
     .map(toCatalogModel)
@@ -526,9 +544,15 @@ export async function fetchModels(): Promise<BackendModel[] | null> {
   return catalog.length ? catalog : null
 }
 
-export async function fetchCards(): Promise<BackendCard[] | null> {
-  const data = await apiFetch<{ cards?: BackendCard[] }>('/api/cards')
-  return data && Array.isArray(data.cards) ? data.cards : null
+/** Shared across callers on a screen; treat the returned array as read-only. */
+export function fetchCards(): Promise<BackendCard[] | null> {
+  return cachedRequest('/api/cards', CATALOG_TTL_MS, async () => {
+    const data = await apiFetch<{ cards?: BackendCard[] }>('/api/cards')
+    if (!data || !Array.isArray(data.cards)) return null
+    // Server already drops unpublished for players. Local guard for a stale
+    // 60s catalog cache that still carries a card after an operator unpublish.
+    return data.cards.filter((card) => card.status !== 'unpublished')
+  })
 }
 
 export async function fetchVideoFlowThemes(): Promise<Map<string, string>> {
@@ -557,13 +581,44 @@ export async function fetchPhotoScratchSlots(
   return data && Array.isArray(data.slots) ? data.slots : []
 }
 
+/**
+ * Grid index 0..9 from a photo-scratch slot id (`slot_01`, `{card}_slot_01`).
+ * Null when the id has no recognizable slot number.
+ */
+export function photoScratchSlotIndex(
+  slotId: string | null | undefined,
+): number | null {
+  const match = /(?:^|_)slot_0*([1-9]|10)$/i.exec((slotId ?? '').trim())
+  if (!match) return null
+  return Number(match[1]) - 1
+}
+
+/**
+ * Slot for grid index, matched by id (not array order).
+ * Falls back to positional index only when no slots carry parseable ids.
+ */
+export function photoScratchSlotAt(
+  slots: BackendPhotoScratchSlot[],
+  index: number,
+): BackendPhotoScratchSlot | null {
+  if (index < 0 || index > 9) return null
+  for (const slot of slots) {
+    if (photoScratchSlotIndex(slot.id) === index) return slot
+  }
+  const anyIndexed = slots.some(
+    (slot) => photoScratchSlotIndex(slot.id) != null,
+  )
+  if (anyIndexed) return null
+  return slots[index] ?? null
+}
+
 /** Per-slot diamond cost from `/api/cards/:id/photo-scratch`. Index 0 = slot_01. */
 export function photoScratchSlotPrices(
   slots: BackendPhotoScratchSlot[],
 ): Array<number | null> {
   return Array.from({ length: 10 }, (_, i) => {
-    const raw = slots[i]?.card_price
-    if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return null
+    const raw = photoScratchSlotAt(slots, i)?.card_price
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return null
     return Math.round(raw)
   })
 }
@@ -590,7 +645,7 @@ function emptyPhotoUrls(): string[] {
 function photoUrlsFromSlots(slots: BackendPhotoScratchSlot[]): string[] {
   const urls = emptyPhotoUrls()
   for (let i = 0; i < 10; i++) {
-    const slot = slots[i]
+    const slot = photoScratchSlotAt(slots, i)
     if (!slot) continue
     urls[i] = normalizeMediaUrl(slotThumbSrc(slot))
   }
@@ -637,23 +692,29 @@ function toBackendFanCard(card: BackendCard): BackendFanCard | null {
   }
 }
 
+export function sameModelId(
+  left?: string | null,
+  right?: string | null,
+): boolean {
+  const a = (left ?? '').trim().toLowerCase()
+  const b = (right ?? '').trim().toLowerCase()
+  return Boolean(a) && a === b
+}
+
 /**
  * Published motion cards for the pack-open fan (one random pick per role).
- * Returns null when the backend is unreachable.
+ * Pass a model id to keep the fan on that creator — never mix in another
+ * model's cards. Returns null when the backend is unreachable.
  */
-export async function fetchPackFanCatalog(
+export function packFanCatalogFromCards(
+  cards: readonly BackendCard[],
   modelId?: string | null,
-): Promise<BackendFanCatalog | null> {
-  const cards = await fetchCards()
-  if (!cards) return null
-
+): BackendFanCatalog {
+  const scope = (modelId ?? '').trim()
   const published = cards
     .map(toBackendFanCard)
     .filter((card): card is BackendFanCard => Boolean(card))
-    .filter((card) => {
-      if (!modelId) return true
-      return card.modelId.trim().toLowerCase() === modelId.trim().toLowerCase()
-    })
+    .filter((card) => (scope ? sameModelId(card.modelId, scope) : true))
     .sort(
       (a, b) =>
         a.sortOrder - b.sortOrder || a.label.localeCompare(b.label),
@@ -672,6 +733,14 @@ export async function fetchPackFanCatalog(
   }
 
   return { byRole, cards: published }
+}
+
+export async function fetchPackFanCatalog(
+  modelId?: string | null,
+): Promise<BackendFanCatalog | null> {
+  const cards = await fetchCards()
+  if (!cards) return null
+  return packFanCatalogFromCards(cards, modelId)
 }
 
 /** Prefer API influencerName, then model label, then model id. */

@@ -20,11 +20,27 @@ const RankPage = lazy(() =>
 const CreatorPage = lazy(() =>
   import("@/pages/CreatorPage").then((m) => ({ default: m.CreatorPage })),
 );
+const CreatorPacksPage = lazy(() =>
+  import("@/pages/CreatorPacksPage").then((m) => ({
+    default: m.CreatorPacksPage,
+  })),
+);
+const CreatorThemePage = lazy(() =>
+  import("@/pages/CreatorThemePage").then((m) => ({
+    default: m.CreatorThemePage,
+  })),
+);
 const MotionCardPage = lazy(() =>
   import("@/pages/MotionCardPage").then((m) => ({ default: m.MotionCardPage })),
 );
 const GamePage = lazy(() =>
   import("@/pages/GamePage").then((m) => ({ default: m.GamePage })),
+);
+const GameWinPage = lazy(() =>
+  import("@/pages/GameWinPage").then((m) => ({ default: m.GameWinPage })),
+);
+const GameNowinPage = lazy(() =>
+  import("@/pages/GameNowinPage").then((m) => ({ default: m.GameNowinPage })),
 );
 const PhotoScratchPage = lazy(() =>
   import("@/pages/PhotoScratchPage").then((m) => ({
@@ -45,10 +61,36 @@ const GameUiPage = LABS_ENABLED
       import("@/pages/GameUiPage").then((m) => ({ default: m.GameUiPage })),
     )
   : NoLabPage;
+const NowinPage = LABS_ENABLED
+  ? lazy(() =>
+      import("@/pages/NowinPage").then((m) => ({ default: m.NowinPage })),
+    )
+  : NoLabPage;
 const AudioTestPage = LABS_ENABLED
   ? lazy(() =>
       import("@/pages/AudioTestPage").then((m) => ({
         default: m.AudioTestPage,
+      })),
+    )
+  : NoLabPage;
+const PhotoCardLabPage = LABS_ENABLED
+  ? lazy(() =>
+      import("@/pages/PhotoCardLabPage").then((m) => ({
+        default: m.PhotoCardLabPage,
+      })),
+    )
+  : NoLabPage;
+const VideoCardLabPage = LABS_ENABLED
+  ? lazy(() =>
+      import("@/pages/VideoCardLabPage").then((m) => ({
+        default: m.VideoCardLabPage,
+      })),
+    )
+  : NoLabPage;
+const CardOpenTestPage = LABS_ENABLED
+  ? lazy(() =>
+      import("@/pages/CardOpenTestPage").then((m) => ({
+        default: m.CardOpenTestPage,
       })),
     )
   : NoLabPage;
@@ -91,6 +133,11 @@ const GameSettingsPage = lazy(() =>
     default: m.GameSettingsPage,
   })),
 );
+const ContentPreferencesPage = lazy(() =>
+  import("@/pages/ContentPreferencesPage").then((m) => ({
+    default: m.ContentPreferencesPage,
+  })),
+);
 const PurchaseFlowPage = lazy(() =>
   import("@/pages/PurchaseFlowPage").then((m) => ({
     default: m.PurchaseFlowPage,
@@ -123,9 +170,6 @@ const EditProfilePage = lazy(() =>
     default: m.EditProfilePage,
   })),
 );
-const SettingsPage = lazy(() =>
-  import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
-);
 const StorePage = lazy(() =>
   import("@/pages/StorePage").then((m) => ({ default: m.StorePage })),
 );
@@ -143,6 +187,26 @@ const TransactionHistoryPage = lazy(() =>
 const GameHistoryPage = lazy(() =>
   import("@/pages/GameHistoryPage").then((m) => ({
     default: m.GameHistoryPage,
+  })),
+);
+const HelpCentrePage = lazy(() =>
+  import("@/pages/HelpCentrePage").then((m) => ({
+    default: m.HelpCentrePage,
+  })),
+);
+const PackOddsPage = lazy(() =>
+  import("@/pages/PackOddsPage").then((m) => ({
+    default: m.PackOddsPage,
+  })),
+);
+const DeleteAccountPage = lazy(() =>
+  import("@/pages/DeleteAccountPage").then((m) => ({
+    default: m.DeleteAccountPage,
+  })),
+);
+const LpBuildExperience = lazy(() =>
+  import("@/pages/lp-build/LpBuildExperience").then((m) => ({
+    default: m.LpBuildExperience,
   })),
 );
 
@@ -231,6 +295,7 @@ export function AppRoutes() {
               </OnboardShell>
             }
           />
+          <Route path={Paths.lpBuild} element={<LpBuildExperience />} />
 
           <Route
             element={
@@ -273,6 +338,11 @@ export function AppRoutes() {
               }
             />
             <Route path="creator/:id" element={<CreatorPage />} />
+            <Route path="creator/:id/packs" element={<CreatorPacksPage />} />
+            <Route
+              path="creator/:id/theme/:themeId"
+              element={<CreatorThemePage />}
+            />
             <Route
               path="creator/:id/motion/:cardId"
               element={<MotionCardPage />}
@@ -295,11 +365,7 @@ export function AppRoutes() {
             />
             <Route
               path="profile"
-              element={
-                <SoftGate tab="profile">
-                  <ProfilePage />
-                </SoftGate>
-              }
+              element={<Navigate to={Paths.settings} replace />}
             />
             <Route
               path="profile/edit"
@@ -326,6 +392,14 @@ export function AppRoutes() {
               }
             />
             <Route
+              path="profile/content-preferences"
+              element={
+                <SoftGate tab="profile">
+                  <ContentPreferencesPage />
+                </SoftGate>
+              }
+            />
+            <Route
               path="profile/transactions"
               element={
                 <SoftGate tab="profile">
@@ -343,6 +417,16 @@ export function AppRoutes() {
             />
             <Route path="get-diamonds" element={<StorePage />} />
             <Route path="store" element={<Navigate to={Paths.store} replace />} />
+            <Route path="help" element={<HelpCentrePage />} />
+            <Route path="legal/odds" element={<PackOddsPage />} />
+            <Route
+              path="profile/delete-account"
+              element={
+                <SoftGate tab="profile">
+                  <DeleteAccountPage />
+                </SoftGate>
+              }
+            />
             <Route
               path="profile/change-password"
               element={
@@ -359,7 +443,7 @@ export function AppRoutes() {
               path="settings"
               element={
                 <SoftGate tab="profile">
-                  <SettingsPage />
+                  <ProfilePage />
                 </SoftGate>
               }
             />
@@ -401,6 +485,8 @@ export function AppRoutes() {
                 </CatalogProvider>
               }
             />
+            <Route path="game/win" element={<GameWinPage />} />
+            <Route path="game/nowin" element={<GameNowinPage />} />
             <Route
               path="game"
               element={
@@ -411,6 +497,7 @@ export function AppRoutes() {
             />
             {LABS_ENABLED && (
               <>
+                <Route path="nowin" element={<NowinPage />} />
                 <Route
                   path="coverflow-v2"
                   element={
@@ -441,6 +528,30 @@ export function AppRoutes() {
                     <GameCatalogRoute>
                       <AudioTestPage />
                     </GameCatalogRoute>
+                  }
+                />
+                <Route
+                  path="photo-card-lab"
+                  element={
+                    <GameCatalogRoute>
+                      <PhotoCardLabPage />
+                    </GameCatalogRoute>
+                  }
+                />
+                <Route
+                  path="video-card-lab"
+                  element={
+                    <GameCatalogRoute>
+                      <VideoCardLabPage />
+                    </GameCatalogRoute>
+                  }
+                />
+                <Route
+                  path="card-open-test"
+                  element={
+                    <CatalogProvider>
+                      <CardOpenTestPage />
+                    </CatalogProvider>
                   }
                 />
               </>

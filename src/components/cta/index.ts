@@ -1,4 +1,5 @@
 export type { AuroraColorStops, AuroraProps } from './Aurora'
+export { ROSE_BRIGHT, SQUIRCLE_AURORA_STOPS } from './auroraPalette'
 
 export { default as BorderGlow } from '@/components/ui/BorderGlow'
 export type { BorderGlowProps, BorderGlowShape } from '@/components/ui/BorderGlow'

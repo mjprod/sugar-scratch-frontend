@@ -1,4 +1,4 @@
-import { apiFetch, apiMutate } from "../lib/api";
+import { ApiError, apiFetch, apiMutate } from "../lib/api";
 import { isDemoMode } from "../lib/demo";
 
 export type StoreBadge =
@@ -9,7 +9,10 @@ export type StoreBadge =
   | "Bonus"
   | "New";
 
-export type StoreProductKind = "rewarded-ad" | "diamonds";
+export type StoreProductKind = "rewarded-ad" | "diamonds" | "coins";
+
+/** Flat Coin Swap rate for pack carousel CTAs (100 Coins → 1 Diamond). */
+export const COINS_PER_DIAMOND = 100;
 
 /** Soft-currency exchange — intentionally worse $/Diamond than cash at higher tiers (GD-AC22). */
 export const COIN_EXCHANGE_OPTIONS = [
@@ -21,6 +24,11 @@ export const COIN_EXCHANGE_OPTIONS = [
 ] as const;
 
 export type CoinExchangeOption = (typeof COIN_EXCHANGE_OPTIONS)[number];
+
+/** Cheapest exchange tier — used for denied preview when the player is short. */
+export function minimumCoinExchange(): CoinExchangeOption {
+  return COIN_EXCHANGE_OPTIONS[0];
+}
 
 /** Highest diamond tier the player can afford with current Coins. */
 export function bestAffordableCoinExchange(
@@ -35,22 +43,36 @@ export function bestAffordableCoinExchange(
   return best;
 }
 
-/** Compact amount only for hover UI, e.g. "+5K" / "+500" (icon shown separately). */
-export function formatExchangeDiamondAmount(diamonds: number): string {
-  if (!Number.isFinite(diamonds) || diamonds <= 0) return "+0";
+function exchangeDiamondBody(diamonds: number): string {
+  if (!Number.isFinite(diamonds) || diamonds <= 0) return "0";
   if (diamonds >= 1000 && diamonds % 1000 === 0) {
-    return `+${diamonds / 1000}K`;
+    return `${diamonds / 1000}K`;
   }
   if (diamonds >= 1000) {
     const compact = (diamonds / 1000).toFixed(diamonds % 100 === 0 ? 1 : 2);
-    return `+${compact.replace(/\.0$/, "")}K`;
+    return compact.replace(/\.0$/, "") + "K";
   }
-  return `+${diamonds.toLocaleString("en-US")}`;
+  return diamonds.toLocaleString("en-US");
+}
+
+/**
+ * Compact amount for exchange preview UI (icon shown separately).
+ * gain → "+500" / "+5K"; denied (can't afford) → "×500" / "×5K".
+ */
+export function formatExchangeDiamondAmount(
+  diamonds: number,
+  mode: "gain" | "denied" = "gain",
+): string {
+  const body = exchangeDiamondBody(diamonds);
+  return mode === "denied" ? `×${body}` : `+${body}`;
 }
 
 /** Screen-reader / aria form, e.g. "+5K Diamonds". */
-export function formatExchangeDiamondPreview(diamonds: number): string {
-  return `${formatExchangeDiamondAmount(diamonds)} Diamonds`;
+export function formatExchangeDiamondPreview(
+  diamonds: number,
+  mode: "gain" | "denied" = "gain",
+): string {
+  return `${formatExchangeDiamondAmount(diamonds, mode)} Diamonds`;
 }
 
 export type CoinExchangeResult =
@@ -100,6 +122,11 @@ export async function exchangeCoinsForDiamonds(
       wallet?: { diamonds?: number; coins?: number };
     }>("/api/store/exchange", {
       method: "POST",
+      headers: {
+        "Idempotency-Key":
+          globalThis.crypto?.randomUUID?.() ??
+          `exchange-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      },
       body: JSON.stringify({
         optionId: resolved.id,
         diamonds: resolved.diamonds,
@@ -120,8 +147,19 @@ export async function exchangeCoinsForDiamonds(
         coins: Math.max(0, Math.trunc(coins)),
       };
     }
-  } catch {
-    /* fall through to demo / fail-closed */
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const code = error.message.toLowerCase();
+      if (error.status === 400 && code.includes("insufficient")) {
+        return { status: "failed", message: "Not enough Coins." };
+      }
+      if (error.status === 409 && code.includes("exchange_rate_changed")) {
+        return {
+          status: "failed",
+          message: "Exchange rates changed. Refresh and try again.",
+        };
+      }
+    }
   }
 
   if (isDemoMode() && current) {
@@ -289,7 +327,65 @@ const CATALOG: StoreProduct[] = [
     order: 6,
     available: true,
   },
+  {
+    id: "c500",
+    kind: "coins",
+    title: "500 Coins",
+    priceLabel: "$2.99",
+    diamonds: 0,
+    coins: 500,
+    order: 7,
+    available: true,
+  },
+  {
+    id: "c2000",
+    kind: "coins",
+    title: "2000 Coins",
+    priceLabel: "$7.99",
+    diamonds: 0,
+    coins: 2000,
+    badge: "Popular",
+    order: 8,
+    available: true,
+  },
+  {
+    id: "c6000",
+    kind: "coins",
+    title: "6000 Coins",
+    priceLabel: "$19.99",
+    diamonds: 0,
+    coins: 6000,
+    badge: "Best Value",
+    order: 9,
+    available: true,
+  },
+  {
+    id: "c15000",
+    kind: "coins",
+    title: "15000 Coins",
+    priceLabel: "$39.99",
+    diamonds: 0,
+    coins: 15000,
+    badge: "Bonus",
+    order: 10,
+    available: true,
+  },
+  {
+    id: "c40000",
+    kind: "coins",
+    title: "40000 Coins",
+    priceLabel: "$69.99",
+    diamonds: 0,
+    coins: 40000,
+    order: 11,
+    available: true,
+  },
 ];
+
+/** Local coin SKUs when the live catalog has none yet. */
+export const COIN_PACK_FIXTURES: StoreProduct[] = CATALOG.filter(
+  (p) => p.kind === "coins",
+);
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -380,7 +476,7 @@ function newSessionId() {
 export async function createPurchaseSession(
   product: StoreProduct,
 ): Promise<PurchaseSession> {
-  if (product.kind !== "diamonds") {
+  if (product.kind !== "diamonds" && product.kind !== "coins") {
     throw new Error("Only paid products create a payment session.");
   }
   try {

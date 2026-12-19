@@ -22,6 +22,14 @@ export const Paths = {
   browse: "/",
   creator: (id: string) => `/creator/${id}`,
   creatorPattern: "/creator/:id",
+  /** Buy packs for one influencer (coverflow filtered to that creator). */
+  creatorPacks: (id: string) =>
+    `/creator/${encodeURIComponent(id)}/packs`,
+  creatorPacksPattern: "/creator/:id/packs",
+  /** Theme detail: motion coverflow + photo scratch grid. */
+  creatorTheme: (creatorId: string, themeId: string) =>
+    `/creator/${encodeURIComponent(creatorId)}/theme/${encodeURIComponent(themeId)}`,
+  creatorThemePattern: "/creator/:id/theme/:themeId",
   /** Unlocked motion card detail (Figma 93:590 Keep Playing). */
   motionCard: (creatorId: string, cardId: string) =>
     `/creator/${encodeURIComponent(creatorId)}/motion/${encodeURIComponent(cardId)}`,
@@ -30,7 +38,8 @@ export const Paths = {
   /** Collection hub opened on Unopened Packs. */
   collectionPacks: "/collection?reveal=packs",
   rewards: "/rewards",
-  profile: "/profile",
+  /** Settings hub (was /profile). Subpages stay under /profile/*. */
+  profile: "/settings",
   editProfile: "/profile/edit",
   /** Diamond shop (Get Diamonds). */
   store: "/get-diamonds",
@@ -38,6 +47,12 @@ export const Paths = {
   changePassword: "/profile/change-password",
   following: "/profile/following",
   gameSettings: "/profile/game-settings",
+  contentPreferences: "/profile/content-preferences",
+  /** Public support URL (App Store Connect). */
+  help: "/help",
+  /** Pack rarity disclosure. Linked before purchase and from Help. */
+  legalOdds: "/legal/odds",
+  deleteAccount: "/profile/delete-account",
   /** Wallet / purchase ledger (Profile → History). */
   transactions: "/profile/transactions",
   /** Completed scratch/reveal results (Profile → History). */
@@ -53,12 +68,24 @@ export const Paths = {
   purchaseTearOpen: "/purchase/tear-open",
   purchaseTearOpenSlug: "tear-open",
   game: "/game",
+  /** Currency-win result — scratch canvas is unmounted so iOS can drop decoders. */
+  gameWin: "/game/win",
+  /** Card no-match / lose result — same unmount + decoder drop as gameWin. */
+  gameNowin: "/game/nowin",
+  /** Design sandbox for the card no-win / lose result (reuses win chrome for now). */
+  nowin: "/nowin",
   /** Lab sandbox for iterative game UI work (Juliana motion scratch). */
   gameUi: "/game-ui",
   /** Isolated workshop for assembling Figma pieces one at a time. */
   componentLab: "/component-lab",
   /** Scratch card that replays from the intro, for mixing sound levels. */
   audioTest: "/audio-test",
+  /** Photo scratch that replays after each finish, for iterative UI work. */
+  photoCardLab: "/photo-card-lab",
+  /** Motion / video scratch lab — twin of photo-card-lab. */
+  videoCardLab: "/video-card-lab",
+  /** Isolated Three.js pack tear, for tuning the card-open animation. */
+  cardOpenTest: "/card-open-test",
   photoScratch: "/photo-scratch",
   /** Motion scratch — same query HoloCard uses by default. */
   gamePlay: (
@@ -77,7 +104,12 @@ export const Paths = {
   /** Static photo scratch from collection PHOTO CARDS (no game=1 → exit to collection / motion page). */
   photoScratchPlay: (
     photoCardId: string,
-    extra?: { modelId?: string; creatorId?: string; freePlay?: boolean },
+    extra?: {
+      modelId?: string;
+      creatorId?: string;
+      themeId?: string;
+      freePlay?: boolean;
+    },
   ) => {
     const params = new URLSearchParams();
     params.set("card", photoCardId);
@@ -85,6 +117,8 @@ export const Paths = {
     if (model) params.set("model", model);
     const creator = extra?.creatorId?.trim();
     if (creator) params.set("creator", creator);
+    const theme = extra?.themeId?.trim();
+    if (theme) params.set("theme", theme);
     if (extra?.freePlay) params.set("freeplay", "1");
     return `/photo-scratch?${params.toString()}`;
   },
@@ -92,6 +126,7 @@ export const Paths = {
   recommendSwipe: "/recommend/swipe",
   welcome: "/welcome",
   resetPassword: "/reset-password",
+  lpBuild: "/join",
   coverflowV2: "/coverflow-v2",
   mobileCarousel: "/mobile-carousel",
   /** @deprecated Design is now the logged-in home at Paths.home. */
@@ -138,13 +173,16 @@ export function tabFromPathname(
   pathname: string,
   authed = false,
 ): AppTab | null {
+  // Creator pages are a subpage of Collect, so the indicator stays there.
   if (pathname.startsWith("/creator")) {
-    return null;
+    return authed ? "hub" : "bag";
   }
   if (
     pathname.startsWith("/profile") ||
     pathname.startsWith("/settings") ||
-    pathname.startsWith("/inbox")
+    pathname.startsWith("/inbox") ||
+    pathname.startsWith("/help") ||
+    pathname.startsWith("/legal")
   ) {
     return "profile";
   }

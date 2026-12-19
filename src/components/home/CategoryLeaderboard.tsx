@@ -1,13 +1,17 @@
-import { Trophy } from "lucide-react";
+import { Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import {
+  formatPurchaseCount,
   LEADERBOARD_CATEGORIES,
   type LeaderboardCategory,
   type LeaderboardRow,
 } from "@/services/homepage";
 import { PackArt } from "./PackArt";
+import "@/components/creator/mcp-photo-play-cta-css.css";
+
+const MOBILE_CTA_QUERY = "(max-width: 980px)";
 
 /** Figma crowns: gold 9:265, silver 9:311, bronze 9:314. */
 const RANK_CROWN_SRC: Record<1 | 2 | 3, string> = {
@@ -15,6 +19,33 @@ const RANK_CROWN_SRC: Record<1 | 2 | 3, string> = {
   2: "/images/home-v2/rank-crown-silver.svg",
   3: "/images/home-v2/rank-crown-bronze.svg",
 };
+
+const EMPTY_PACK_ART = "/images/packs/imageEmptyPack";
+
+function RankEmptyPackArt() {
+  return (
+    <picture>
+      <source
+        type="image/jxl"
+        srcSet={`${EMPTY_PACK_ART}@1x.jxl 1x, ${EMPTY_PACK_ART}@2x.jxl 2x`}
+      />
+      <source
+        type="image/webp"
+        srcSet={`${EMPTY_PACK_ART}@1x.webp 1x, ${EMPTY_PACK_ART}@2x.webp 2x`}
+      />
+      <img
+        className="category-leaderboard-empty-art"
+        src={`${EMPTY_PACK_ART}@1x.png`}
+        srcSet={`${EMPTY_PACK_ART}@1x.png 1x, ${EMPTY_PACK_ART}@2x.png 2x`}
+        alt=""
+        width={355}
+        height={532}
+        decoding="async"
+        draggable={false}
+      />
+    </picture>
+  );
+}
 
 export function CategoryLeaderboard({
   category,
@@ -24,6 +55,7 @@ export function CategoryLeaderboard({
   onPlay,
   onOpen,
   title = "Top packs by purchase",
+  titleTag = "h2",
   className,
 }: {
   category: LeaderboardCategory;
@@ -33,11 +65,25 @@ export function CategoryLeaderboard({
   onPlay: (row: LeaderboardRow) => void;
   onOpen: (row: LeaderboardRow) => void;
   title?: string;
+  titleTag?: "h1" | "h2";
   className?: string;
 }) {
   const tabsRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [cssPlayCta, setCssPlayCta] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia(MOBILE_CTA_QUERY).matches
+      : false,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia(MOBILE_CTA_QUERY);
+    const sync = () => setCssPlayCta(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   const updateTabsScrollState = useCallback(() => {
     const el = tabsRef.current;
@@ -60,6 +106,8 @@ export function CategoryLeaderboard({
     };
   }, [category, updateTabsScrollState]);
 
+  const Title = titleTag;
+
   return (
     <section
       className={[
@@ -72,11 +120,7 @@ export function CategoryLeaderboard({
     >
       <div className="continue-collecting-header">
         <div className="continue-collecting-title-row">
-          <Trophy
-            className="continue-collecting-heart"
-            aria-hidden="true"
-          />
-          <h2 className="continue-collecting-title">{title}</h2>
+          <Title className="continue-collecting-title">{title}</Title>
         </div>
       </div>
 
@@ -126,7 +170,12 @@ export function CategoryLeaderboard({
         ].join(" ")}
       >
         {!rows.length ? (
-          <p className="category-leaderboard-empty">No featured packs available.</p>
+          <div className="category-leaderboard-empty">
+            <RankEmptyPackArt />
+            <p className="category-leaderboard-empty-copy">
+              No featured packs available.
+            </p>
+          </div>
         ) : (
           rows.slice(0, 6).map((row) => (
             <div
@@ -171,7 +220,7 @@ export function CategoryLeaderboard({
                 type="button"
                 onClick={() => onOpen(row)}
                 className="category-leaderboard-thumb"
-                aria-label={`Open ${row.packName}`}
+                aria-label={`Open ${row.creatorName}`}
               >
                 <PackArt
                   src={row.thumbnailUrl}
@@ -185,34 +234,78 @@ export function CategoryLeaderboard({
                 onClick={() => onOpen(row)}
                 className="category-leaderboard-info"
               >
-                {/* Figma 9:60 — 1 col / 3 rows: pack, author, buys */}
-                <p className="category-leaderboard-pack">
-                  Pack Nº {row.packName}
+                <p className="category-leaderboard-pack">{row.creatorName}</p>
+                <p className="category-leaderboard-author">
+                  {row.themeName || row.packName}
                 </p>
-                <p className="category-leaderboard-author">{row.creatorName}</p>
                 <p className="category-leaderboard-stats">
-                  🔥 {row.purchaseCount.toLocaleString()} Buys
+                  🔥 {formatPurchaseCount(row.purchaseCount)} Buys
                 </p>
               </button>
               <div className="category-leaderboard-actions">
-                <div className="category-leaderboard-play">
-                  <CtaButton
-                    {...ctaButtonPropsFromTemplate("squircleCTA")}
-                    fillParent
-                    label={`${row.diamondCost} Play`}
-                    leadingIcon={
-                      <DiamondLottie
-                        className="category-leaderboard-play-diamond"
-                        size={14}
-                        aria-hidden
-                      />
-                    }
-                    costAmount={null}
-                    fontSize={12}
-                    cornerRadius={999}
-                    aria-label={`Play ${row.packName} for ${row.diamondCost} diamonds`}
-                    onClick={() => onPlay(row)}
-                  />
+                <div
+                  className={[
+                    "category-leaderboard-play",
+                    cssPlayCta ? "is-css" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  {cssPlayCta ? (
+                    <div className="mcp-photo-play-cta-css-wrap">
+                      <button
+                        type="button"
+                        className="mcp-photo-play-cta-css mcp-photo-play-cta-css--leaderboard"
+                        aria-label={`Play ${row.creatorName} for ${row.diamondCost} diamonds`}
+                        onClick={() => onPlay(row)}
+                      >
+                        <DiamondLottie
+                          className="mcp-photo-play-cta-css__diamond"
+                          size={11}
+                          aria-hidden
+                        />
+                        <span className="mcp-photo-play-cta-css__price">
+                          {row.diamondCost}
+                        </span>
+                        <Play
+                          className="mcp-photo-play-cta-css__play"
+                          size={11}
+                          strokeWidth={2.4}
+                          fill="currentColor"
+                          aria-hidden
+                        />
+                      </button>
+                    </div>
+                  ) : (
+                    <CtaButton
+                      {...ctaButtonPropsFromTemplate("squircleCTA")}
+                      fillParent
+                      label="Play"
+                      leadingIcon={
+                        <>
+                          <DiamondLottie
+                            className="category-leaderboard-play-diamond"
+                            size={14}
+                            aria-hidden
+                          />
+                          <span className="category-leaderboard-play-cost">
+                            {row.diamondCost}
+                          </span>
+                          <Play
+                            className="category-leaderboard-play-triangle"
+                            size={11}
+                            strokeWidth={2.4}
+                            fill="currentColor"
+                            aria-hidden
+                          />
+                        </>
+                      }
+                      costAmount={null}
+                      cornerRadius={999}
+                      aria-label={`Play ${row.creatorName} for ${row.diamondCost} diamonds`}
+                      onClick={() => onPlay(row)}
+                    />
+                  )}
                 </div>
               </div>
             </div>

@@ -9,6 +9,8 @@ const PROXIED_MEDIA_PREFIXES = [
   "/models/",
   "/photo-scratch/",
   "/mesh/",
+  "/themes/",
+  "/seasons/",
 ] as const;
 
 function isProxiedMediaPath(pathname: string): boolean {

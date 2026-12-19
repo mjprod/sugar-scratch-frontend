@@ -3,20 +3,20 @@
 .game-settings-page .app-page-shell-inner {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-4-5);
 }
 
 .game-settings-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 8px;
+  gap: var(--space-2-5);
+  margin-top: var(--space-2);
 }
 
 .game-settings-section-label {
   margin: 0;
   color: oklch(1 0 0 / 0.45);
-  font-size: 12px;
+  font-size: var(--text-body);
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -32,9 +32,9 @@
 .game-settings-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 56px;
-  padding: 12px 14px;
+  padding: var(--space-3) var(--space-3-5);
   border-top: 1px solid oklch(1 0 0 / 0.06);
 }
 
@@ -58,20 +58,20 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   min-width: 0;
 }
 
 .game-settings-row-label {
   color: oklch(1 0 0);
-  font-size: 15px;
+  font-size: var(--text-title);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .game-settings-row-hint {
   color: oklch(1 0 0 / 0.5);
-  font-size: 12px;
+  font-size: var(--text-body);
   font-weight: 500;
   line-height: 1.35;
 }
@@ -90,7 +90,7 @@
 }
 
 .game-settings-switch.is-on {
-  background: oklch(0.72 0.19 145);
+  background: var(--color-rose-deep);
 }
 
 .game-settings-switch-knob {
@@ -113,16 +113,16 @@
   outline: 2px solid
     color-mix(
       in oklch,
-      var(--color-accent, oklch(0.656 0.212 354.31)) 70%,
+      var(--color-accent, oklch(0.639 0.256 9.89)) 70%,
       transparent
     );
   outline-offset: 2px;
 }
 
-@media (min-width: 769px) {
+@media (min-width: 821px) {
   body[data-theme="v8"] .app-layout--hud .app-page-shell.game-settings-page {
     padding-top: var(--app-diamond-offset);
-    padding-bottom: 48px;
+    padding-bottom: var(--space-12);
   }
 
   body[data-theme="v8"] .game-settings-page .subpage-header {
@@ -132,6 +132,6 @@
 
 @media (max-width: 1023px) {
   body[data-theme="v8"] .app-layout--hud .app-page-shell.game-settings-page {
-    padding-top: calc(var(--app-diamond-offset) + 1rem);
+    padding-top: calc(var(--app-diamond-offset) + var(--space-4));
   }
 }

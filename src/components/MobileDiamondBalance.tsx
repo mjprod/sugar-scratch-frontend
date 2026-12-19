@@ -83,7 +83,7 @@ export function MobileDiamondBalance({
   const inner = (
     <>
       <DiamondLottie className="shrink-0" size={14} aria-hidden />
-      <span className="min-w-[1.25ch] text-[13px] font-semibold tabular-nums text-white">
+      <span className="min-w-[1.25ch] text-title font-semibold tabular-nums text-white">
         {label}
       </span>
     </>
@@ -94,7 +94,7 @@ export function MobileDiamondBalance({
       <button
         type="button"
         onClick={onOpenStore}
-        aria-label={`Diamond balance: ${label}. Open Store.`}
+        aria-label={`Diamond balance: ${label}. Get Diamonds.`}
         className={classes}
       >
         {inner}
@@ -239,7 +239,7 @@ export function MobileDiamondUtility({
         return;
       }
       setLoginReveal(true);
-      const timer = window.setTimeout(() => setLoginReveal(false), 1550);
+      const timer = window.setTimeout(() => setLoginReveal(false), 400);
       return () => window.clearTimeout(timer);
     }
 
@@ -270,7 +270,7 @@ export function MobileDiamondUtility({
     startTimer = window.setTimeout(() => {
       pendingLogoutRef.current = false;
       setLogoutReveal(true);
-      endTimer = window.setTimeout(() => setLogoutReveal(false), 1100);
+      endTimer = window.setTimeout(() => setLogoutReveal(false), 400);
     }, 0);
 
     return () => {
@@ -452,8 +452,6 @@ export function MobileDiamondUtility({
     [findNearestTopTarget, onOpenPackPocket, onOpenSearch, updateTopBubble],
   );
 
-  if (!visible) return null;
-
   const cartBubbleStyle = {
     ["--top-bubble-x" as string]: `${cartBubble.x}px`,
     ["--top-bubble-y" as string]: `${cartBubble.y}px`,
@@ -477,10 +475,12 @@ export function MobileDiamondUtility({
         loginReveal ? "is-login-reveal" : "",
         logoutReveal ? "is-logout-reveal" : "",
         isDraggingTopBubble ? "is-dragging-top-bubble" : "",
+        visible ? "" : "is-chrome-hidden",
       ]
         .filter(Boolean)
         .join(" ")}
       aria-label="Utilities"
+      aria-hidden={visible ? undefined : true}
       style={cartBubbleStyle}
       data-top-drag-hover={dragHoverTarget ?? undefined}
     >

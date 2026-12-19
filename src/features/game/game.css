@@ -1,30 +1,15 @@
-/*
- * Scratch play always uses a phone-shaped stage.
- * Wide desktops: centered 390∶672 frame (max 430px). Real phones: full viewport.
- * Canvas always covers that frame so intro / countdown / scratch share one box.
- */
-.app-shell.app-shell--game,
-.app-shell.app-shell--game-hub {
-  background: oklch(0.131 0.01 285);
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
+
 
 @media (min-width: 701px) {
   .app-shell.app-shell--game {
     /* Fit inside the route outlet — avoid position:fixed inside Framer Motion
-       transform ancestors (clips / mis-centers the phone frame). */
-    --game-shell-w: min(430px, 100cqw, calc(100cqh * 390 / 672));
-    width: var(--game-shell-w);
-    height: min(100cqh, calc(var(--game-shell-w) * 672 / 390));
-    max-width: 430px;
-    max-height: 100%;
+       transform ancestors (clips / mis-centers the phone frame).
+       Height fills the dynamic viewport; width follows 390∶672. */
+    --game-shell-h: min(100dvh, 100cqh, calc(100dvw * 672 / 390));
+    height: var(--game-shell-h);
+    width: calc(var(--game-shell-h) * 390 / 672);
+    max-width: 100dvw;
+    max-height: 100dvh;
     aspect-ratio: 390 / 672;
     position: relative;
     left: auto;
@@ -68,25 +53,26 @@
   container-type: size;
   /* Pause + docked symbol bar share this top inset (safe-area + ~1.5dvh drop). */
   --game-top-hud: calc(max(12px, env(safe-area-inset-top, 0px)) + 1.5dvh);
-  /* Symbol-bar slot size for the top row, shared with .symbol-bar in
-     features/game/scratch/styles.css. Shrinks so 6 icons + tight gaps fit
-     inside the centered pill without clipping. Fixed cost ≈ pause clear
-     both sides (~56×2) + 5 gaps of 3px + bar padding 16px ≈ 143px.
-     Never read this on .stage-game itself — cqw would resolve against the
-     parent container, not the stage. */
-  --game-symbol-slot: min(40px, calc((100cqw - 143px) / 6));
+  --game-hud-btn: 48px;
+  /* Same gold-stroke inset as .scratch-frame-progress (desktop 4px / phone 6px). */
+  --frame-inset-x: max(
+    4px,
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px)
+  );
+  /* Pause / AutoScratch sit this far inside .stage — px only so slot calc can use it. */
+  --game-hud-edge: max(
+    calc(var(--frame-inset-x) + 18px),
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px)
+  );
+  /* Air between pause/diamond and the 6-icon dock. */
+  --game-dock-clear: 4px;
   /* Docked middle pill is always exactly 6 slots — reserve this width even
      before TopSymbolBar mounts so pause/mute don't jump when the bar appears. */
   --game-top-bar-gap: 3px;
   --game-top-bar-pad-x: 8px;
   --game-top-bar-pad-y: 7px;
-  --game-top-bar-width: calc(
-    (6 * var(--game-symbol-slot)) + (5 * var(--game-top-bar-gap)) +
-      (2 * var(--game-top-bar-pad-x))
-  );
-  --game-top-bar-height: calc(
-    var(--game-symbol-slot) + (2 * var(--game-top-bar-pad-y))
-  );
 }
 
 /* PaidCardPlayGate: play registration failed before the scratch surface mounted. */
@@ -97,8 +83,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 1.5rem;
+  gap: var(--space-2);
+  padding: var(--space-6);
   text-align: center;
   color: white;
 }
@@ -119,9 +105,9 @@
 .play-gate-error__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
   justify-content: center;
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }
 
 .play-gate-error__cta {
@@ -170,6 +156,11 @@
     /* Keep stage chrome clear of the home indicator / browser chrome. */
     padding-bottom: env(safe-area-inset-bottom, 0px);
     box-sizing: border-box;
+    --frame-inset-x: max(
+      6px,
+      env(safe-area-inset-left, 0px),
+      env(safe-area-inset-right, 0px)
+    );
   }
 
   /*
@@ -202,7 +193,6 @@
 .stage-game .mobile-controls-wrap,
 .stage-game .mobile-settings-sheet,
 .stage-game .mobile-sound-wrap,
-.stage-game .home-picker-links,
 .stage-game .mobile-game-badge,
 .stage-game .mobile-game-link {
   display: none !important;
@@ -254,6 +244,35 @@
   overflow: hidden;
   container-type: size;
   background: oklch(0.184 0.005 67.5);
+  /*
+   * Slot size must be set here: 100cqw on .stage-game itself is the parent
+   * (the window on iPad/laptop). Here cqw is .stage-game = the phone frame.
+   * Reserve both HUD edges, both HUD buttons, dock clear, 5 gaps, bar pad.
+   */
+  --game-symbol-slot: min(
+    40px,
+    calc(
+      (
+          100cqw - (2 * var(--game-hud-edge)) - (2 * var(--game-hud-btn)) -
+            (2 * var(--game-dock-clear)) - (5 * var(--game-top-bar-gap)) -
+            (2 * var(--game-top-bar-pad-x))
+        ) /
+        6
+    )
+  );
+  /* Mid-screen foil bar — a bit larger than the docked pill, same fraction of
+     the phone frame on every device. Docked --game-symbol-slot stays put. */
+  --game-center-slot: clamp(2.7rem, 12.6cqw, 3.3rem);
+  --game-center-gap: calc(var(--game-center-slot) * 0.18);
+  --game-center-pad-y: calc(var(--game-center-slot) * 0.24);
+  --game-center-pad-x: calc(var(--game-center-slot) * 0.32);
+  --game-top-bar-width: calc(
+    (6 * var(--game-symbol-slot)) + (5 * var(--game-top-bar-gap)) +
+      (2 * var(--game-top-bar-pad-x))
+  );
+  --game-top-bar-height: calc(
+    var(--game-symbol-slot) + (2 * var(--game-top-bar-pad-y))
+  );
 }
 
 /* Cover only the stage picture — never UI canvases (foil flakes, coating).
@@ -267,7 +286,7 @@
   transform: translate(-50%, -50%);
   width: max(100cqw, calc(100cqh * 390 / 672)) !important;
   height: max(100cqh, calc(100cqw * 672 / 390)) !important;
-  transition: transform var(--scratch-zoom-duration, 180ms)
+  transition: transform var(--scratch-zoom-duration, 1500ms)
     var(--scratch-zoom-easing, ease-out);
 }
 
@@ -311,11 +330,12 @@
   --game-top-status-height: 45px;
   position: absolute;
   top: var(--game-top-hud, calc(max(12px, env(safe-area-inset-top, 0px)) + 1.5dvh));
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  width: min(93dvw, calc(100% - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))));
-  max-width: 93dvw;
+  left: var(--game-hud-edge);
+  right: var(--game-hud-edge);
+  width: auto;
+  max-width: none;
+  margin: 0;
+  transform: none;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -333,11 +353,287 @@
 }
 
 .stage-game__top-chrome-row.is-controls {
+  /* Fixed gutters: pause / AutoScratch stay on the chrome edges. */
   grid-template-columns:
-    minmax(48px, 1fr)
-    var(--game-top-bar-width, 256px)
-    minmax(48px, 1fr);
+    var(--game-hud-btn) minmax(0, 1fr) var(--game-hud-btn);
   min-height: var(--game-top-bar-height, 54px);
+}
+
+/* Photo: pause | coin badge — drop empty AutoScratch gutter so the badge
+   can run to the chrome's right safe margin (--game-hud-edge).
+   Top-align so Fever under the bar doesn't shove the coin bar up. */
+.stage-game__top-chrome.is-photo-coin-badge .stage-game__top-chrome-row.is-controls {
+  grid-template-columns: var(--game-hud-btn) minmax(0, 1fr);
+  align-items: start;
+}
+
+.stage-game__top-chrome.is-photo-coin-badge .stage-game__top-chrome-center {
+  align-items: flex-start;
+}
+
+.stage-game__top-coin-badge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  margin-inline-start: var(--game-dock-clear);
+  pointer-events: none;
+}
+
+/* Motion: pause | coin bar | AutoScratch — center the bar in the gap
+   (photo keeps dock-clear offset in its 2-col chrome). */
+.stage-game__top-chrome:not(.is-photo-coin-badge) .stage-game__top-coin-badge {
+  margin-inline-start: 0;
+}
+
+.stage-game__top-coin-badge .stage-game__free-play-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--space-1));
+  z-index: 2;
+  margin: 0;
+  order: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count,
+.stage-game__top-coin-badge .stage-game__coin-bar-host {
+  width: 75%;
+  max-width: 75%;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.stage-game__top-coin-badge .game-coin-bar {
+  width: 100%;
+  max-width: none;
+  height: calc(var(--game-hud-btn) * 1.21);
+  margin-inline: auto;
+}
+
+/* Gold Coin Bar — from coin-bar-integration.html (no page layout chrome).
+   Authored at 74px; HUD is ~21% taller than pause circle (--game-hud-btn). */
+.stage-game__coin-bar-host {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.game-coin-bar {
+  /* Scale factor vs authored 74px height; bar is 1.21× pause btn. */
+  --coin-bar-h: calc(var(--game-hud-btn, 48px) * 1.21);
+  --coin-bar-scale: calc(var(--coin-bar-h) / 74px);
+  --coin-bar-font: calc(43px * var(--coin-bar-scale));
+  box-sizing: border-box;
+  position: relative;
+  width: 100%;
+  max-width: 620px;
+  height: var(--coin-bar-h);
+  isolation: isolate;
+  background: transparent;
+  overflow: visible;
+  transform-origin: center center;
+}
+
+.game-coin-bar.is-awarding {
+  animation: coin-bar-award-bounce 560ms cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+@keyframes coin-bar-award-bounce {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.09);
+  }
+  55% {
+    transform: scale(0.96);
+  }
+  78% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-coin-bar.is-awarding {
+    animation: none;
+  }
+}
+
+.game-coin-bar canvas {
+  position: absolute;
+  inset: calc(-13px * var(--coin-bar-scale));
+  width: calc(100% + 26px * var(--coin-bar-scale));
+  height: calc(100% + 26px * var(--coin-bar-scale));
+  pointer-events: none;
+  display: block;
+}
+
+.game-coin-bar__coin,
+.game-coin-bar__readout {
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.game-coin-bar__coin {
+  left: calc(18px * var(--coin-bar-scale));
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.game-coin-bar__coin img {
+  display: block;
+  width: calc(32px * var(--coin-bar-scale));
+  height: calc(32px * var(--coin-bar-scale));
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.game-coin-bar__readout {
+  left: 50%;
+  transform: translate(-50%, -50%);
+  /* Base size; JS fitAmount may shrink font-size on this node. */
+  font: bold italic var(--coin-bar-font) Arial, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.game-coin-bar__amount {
+  position: static;
+  transform: none;
+  font: inherit;
+  background: linear-gradient(#fff6c7 8%, #ffe280 44%, #e8a635 55%, #ffcf56 95%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 1px #804900);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Fever ×N — own element, pinned to the bar’s right (away from the value). */
+.game-coin-bar__mult {
+  position: absolute;
+  top: 50%;
+  right: calc(14px * var(--coin-bar-scale));
+  transform: translateY(-50%);
+  z-index: 2;
+  font: bold italic calc(var(--coin-bar-font, 43px) * 0.62) Arial, sans-serif;
+  line-height: 1;
+  padding: 0.12em 0.28em 0.12em 0.04em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-image: linear-gradient(
+    #fffbe4 8%,
+    #fff4aa 33%,
+    #ffca37 55%,
+    #f2840b 96%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 3px #ff6d2577) drop-shadow(0 1px 1px #804900);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.stage-game__bottom-chrome-status-cards .stage-game__coin-bar-host {
+  width: 75%;
+  max-width: min(210px, 54vw);
+  align-self: center;
+}
+
+.stage-game__bottom-chrome-status-cards .game-coin-bar {
+  width: 100%;
+  max-width: none;
+  height: var(--coin-bar-h);
+  margin-inline: auto;
+}
+
+/* Coin mark stays left; points center on the full badge width. */
+.stage-game__top-coin-badge .stage-game__coin-count-copy {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  align-items: center;
+  text-align: center;
+  z-index: 1;
+}
+
+/* Match board score pops (`.photo-pop-number__value`) — stroke + gold fill. */
+.stage-game__top-coin-badge .stage-game__coin-count-value {
+  position: relative;
+  font-size: 28px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: transparent;
+  transform-origin: center center;
+  padding-inline: var(--space-1);
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value::before,
+.stage-game__top-coin-badge .stage-game__coin-count-value::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  padding-inline: inherit;
+  pointer-events: none;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value::before {
+  z-index: 0;
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  -webkit-text-stroke: 1px #956602;
+  text-shadow: 1px 1px 1px #956602;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value::after {
+  z-index: 1;
+  background: linear-gradient(#f7cf5f, #f2a83f);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-value.is-popping {
+  animation: coin-count-value-pop-top 520ms ease-out;
+}
+
+@keyframes coin-count-value-pop-top {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.stage-game__top-coin-badge .stage-game__coin-count-label {
+  display: none;
 }
 
 .stage-game__top-chrome-row.is-status {
@@ -363,67 +659,159 @@
   min-height: inherit;
 }
 
-.stage-game__top-chrome-side.is-start,
-.stage-game__top-chrome-side.is-end {
-  justify-content: center;
+.stage-game__top-chrome-side.is-start {
+  justify-content: flex-start;
 }
 
 .stage-game__top-chrome-side.is-end {
+  position: relative;
   justify-content: flex-end;
   pointer-events: auto;
 }
 
-.stage-game__top-chrome-side.is-end .top-nav-resources {
-  pointer-events: auto;
+/* Ripple lives on the side slot so button transform/opacity don't squash it. */
+.stage-game__top-chrome-side.is-end:has(.stage-game__auto-scratch-a.is-active)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: var(--game-hud-btn);
+  height: var(--game-hud-btn);
+  margin-top: calc(var(--game-hud-btn) / -2);
+  border-radius: 50%;
+  border: none;
+  background: var(--color-accent, oklch(0.639 0.256 9.89));
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 1;
+  animation: auto-scratch-a-ripple 240ms cubic-bezier(0.22, 1, 0.36, 1) 190ms both;
 }
 
-.stage-game__top-chrome-side.is-end .top-nav-resource--diamond {
+/* Circular AutoScratch toggle (was diamond balance). */
+.stage-game__auto-scratch-a {
   position: relative;
   isolation: isolate;
-  overflow: visible;
-  width: 40px;
-  min-width: 40px;
-  min-height: 40px;
-  height: 40px;
-  gap: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--game-hud-btn);
+  min-width: var(--game-hud-btn);
+  max-width: var(--game-hud-btn);
+  min-height: var(--game-hud-btn);
+  height: var(--game-hud-btn);
   margin: 0;
   padding: 0;
-  justify-content: center;
-  color: oklch(1 0 0);
-  background: oklch(0.157 0.013 284.85 / 0.9);
   border: 1px solid oklch(1 0 0 / 0.14);
   border-radius: 50%;
-  box-shadow: none;
-  pointer-events: auto;
-  cursor: pointer;
   box-sizing: border-box;
+  color: oklch(1 0 0);
+  background: oklch(0.157 0.013 284.85 / 0.9);
+  box-shadow: none;
+  /* Visible — the mark is an edge ring; overflow:hidden clipped it away. */
+  overflow: visible;
+  cursor: pointer;
+  pointer-events: auto;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-.stage-game__top-chrome-side.is-end .top-nav-resource--diamond:hover,
-.stage-game__top-chrome-side.is-end .top-nav-resource--diamond:active,
-.stage-game__top-chrome-side.is-end .top-nav-resource--diamond.is-wallet-open {
+.stage-game__auto-scratch-a-lottie {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  max-width: 44px;
+  max-height: 44px;
+  line-height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Beat any leaked `.stage canvas` cover/contain transforms. */
+.stage-game__auto-scratch-a-lottie canvas {
+  display: block !important;
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 44px !important;
+  height: 44px !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: none !important;
+  pointer-events: none !important;
+}
+
+.stage-game__auto-scratch-a:hover:not(:disabled),
+.stage-game__auto-scratch-a:active:not(:disabled) {
   background: oklch(0.157 0.013 284.85 / 0.9);
 }
 
-.stage-game__top-chrome-side.is-end .top-nav-resource--diamond::before,
-.stage-game__top-chrome-side.is-end .top-nav-resource--diamond::after {
-  content: none;
+.stage-game__auto-scratch-a:active:not(:disabled):not(.is-active) {
+  transform: scale(0.96);
 }
 
-.stage-game__top-chrome-side.is-end .top-nav-resource--diamond > * {
-  position: relative;
-  z-index: 1;
+.stage-game__auto-scratch-a:focus-visible {
+  outline: 2px solid oklch(0.779 0.139 1.41 / 0.9);
+  outline-offset: 2px;
+}
+
+.stage-game__auto-scratch-a:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Visible like pause; touch blocked until the symbol dock lands at top. */
+.stage-game__auto-scratch-a.is-waiting:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+/* Pressed on → bounce scale-up, then shrink + fade out. */
+.stage-game__auto-scratch-a.is-active {
+  pointer-events: none;
+  animation: auto-scratch-a-exit 320ms both;
+}
+
+@keyframes auto-scratch-a-exit {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  62% {
+    transform: scale(1.22);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.55, 0.05, 0.9, 0.2);
+  }
+  100% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes auto-scratch-a-ripple {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+    filter: blur(0);
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+    filter: blur(12px);
+  }
 }
 
 .stage-game__top-chrome-center {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--game-top-bar-width, 256px);
-  min-width: var(--game-top-bar-width, 256px);
-  max-width: var(--game-top-bar-width, 256px);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   pointer-events: none;
 }
 
@@ -448,7 +836,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: var(--game-top-status-height, 45px);
   height: 100%;
@@ -471,15 +859,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   box-sizing: border-box;
   width: max-content;
   min-width: 0;
   max-width: 100%;
-  height: 40px;
+  height: 44px;
   flex: 0 0 auto;
   margin: 0;
-  padding: 0 1.25rem;
+  padding: 0 var(--space-5);
   border-radius: 999px;
   border: 0;
   outline: none;
@@ -533,7 +921,7 @@
   z-index: 2;
   border-radius: inherit;
   pointer-events: none;
-  padding: 1px;
+  padding: var(--space-px);
   background: linear-gradient(
     146deg,
     #a87a1c 0%,
@@ -584,19 +972,7 @@
 }
 
 .stage-game__auto-scratch.is-active {
-  border-color: oklch(0.898 0.124 88.45 / 0.85);
-  box-shadow: 0 0 0 2px oklch(0.898 0.124 88.45 / 0.35);
   color: oklch(0.898 0.124 88.45);
-}
-
-.stage-game__auto-scratch.is-symbols-complete:not(:disabled):not(.is-active) {
-  border-color: oklch(0.898 0.124 88.45 / 0.85);
-  box-shadow: 0 0 0 2px oklch(0.898 0.124 88.45 / 0.35);
-  animation: autoScratchReady 1.1s ease-in-out infinite;
-}
-
-.stage-game__auto-scratch.is-symbols-complete.is-active {
-  animation: autoScratchActive 0.85s ease-in-out infinite;
 }
 
 /* Find / progress notifications — horizontal center of the status row. */
@@ -612,7 +988,19 @@
   z-index: 1;
 }
 
-.stage-game__top-chrome-status-notes .scratch-frame-progress__feedback {
+/* Motion: find toast sits bottom-left, under any free-play / diamond cards. */
+.stage-game__bottom-chrome-status-notes {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex: 0 0 auto;
+  height: var(--bottom-chrome-h);
+  min-height: var(--bottom-chrome-h);
+  pointer-events: none;
+}
+
+.stage-game__top-chrome-status-notes .scratch-frame-progress__feedback,
+.stage-game__bottom-chrome-status-notes .scratch-frame-progress__feedback {
   flex: 0 0 auto;
   align-self: stretch;
   width: max-content;
@@ -675,7 +1063,7 @@
 .stage-game__bottom-chrome-row.is-status {
   /* Coin badge keeps intrinsic width; brand fills leftover and may shrink. */
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   width: 100%;
   max-width: 100%;
@@ -689,8 +1077,10 @@
 
 .stage-game__bottom-chrome-status-cards {
   display: flex;
-  align-items: center;
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--space-1);
   /* Never collapse under the brand logo — that was clipping the coin digits. */
   flex: 0 0 auto;
   min-width: max-content;
@@ -706,10 +1096,15 @@
   -webkit-user-select: none;
 }
 
+.stage-game__bottom-chrome-status-cards .stage-game__cards-left {
+  align-self: flex-start;
+}
+
 /* Replay of an already-played card: the hand earns no coins or diamonds. */
 .stage-game__free-play-pill {
-  margin-right: 8px;
-  padding: 4px 10px;
+  order: 1;
+  margin-right: 0;
+  padding: var(--space-1) var(--space-2-5);
   border-radius: 999px;
   background: oklch(0 0 0 / 0.45);
   border: 1px solid oklch(1 0 0 / 0.18);
@@ -860,14 +1255,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   width: max-content;
   max-width: 100%;
   height: var(--bottom-chrome-h) !important;
   max-height: var(--bottom-chrome-h) !important;
   min-height: 0 !important;
   margin: 0;
-  padding: 0 16px 0 12px;
+  padding: 0 var(--space-4) 0 var(--space-3);
   border-radius: var(--pp-radius);
   /* Visible so the 2× coin can overhang without clipping soft edges. */
   overflow: visible;
@@ -1005,7 +1400,7 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 1px;
+  gap: var(--space-px);
   min-width: 0;
   text-align: left;
   user-select: none;
@@ -1062,17 +1457,35 @@
 }
 
 /* Floating +N on each 10% sparkle award.
-   Absolutely positioned, so width must come from content — not the pill.
-   iOS Safari otherwise shrink-wraps the chip to the badge and stacks
-   "+ / coin / amount" on top of the count. */
+   Portaled to body and fixed: the badge shell animates transform for 980ms,
+   which cancels a child's float for longer than the chip lasts. Width must
+   come from content — iOS Safari otherwise stacks "+ / coin / amount". */
 .stage-game__coin-count-award {
-  position: absolute;
-  left: 50%;
-  top: -2px;
-  z-index: 3;
+  /* Portaled to body — redeclare badge tint vars (no inherit from .stage-game__coin-count). */
+  --coin-overlay-hue: 46;
+  --coin-overlay-sat: 88%;
+  --coin-overlay-light: 28%;
+  --coin-overlay-alpha: 0.62;
+  --pp-tint: hsl(
+    var(--coin-overlay-hue) var(--coin-overlay-sat) var(--coin-overlay-light) /
+      var(--coin-overlay-alpha)
+  );
+  --pp-image-opacity: 0.99;
+  --pp-mix-blend: normal;
+  --pp-bg-blend: multiply;
+  --pp-bg-mask: linear-gradient(
+    95deg,
+    rgb(255 255 255 / 1) 0%,
+    rgb(255 255 255 / 0.65) 100%
+  );
+  position: fixed;
+  z-index: 40;
+  margin: 0;
   transform: translate(-50%, -100%);
   padding: calc(2px + 0.25rem) 7px;
   border-radius: 999px;
+  isolation: isolate;
+  overflow: hidden;
   background: transparent;
   border: 0;
   color: #f0c14a;
@@ -1100,14 +1513,35 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   border-radius: inherit;
+  pointer-events: none;
   border: 1px solid rgb(240 193 74 / 0.55);
-  background: hsl(
-    var(--coin-overlay-hue) var(--coin-overlay-sat)
-      calc(var(--coin-overlay-light) - 14%) / 0.96
-  );
+  background-color: var(--pp-tint);
+  background-image: url("/images/frostedglassgold.webp");
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-blend-mode: var(--pp-bg-blend);
+  opacity: var(--pp-image-opacity);
+  mix-blend-mode: var(--pp-mix-blend);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 18%),
+    inset 0 -1px 0 hsl(var(--coin-overlay-hue) 70% 40% / 0.18);
+  -webkit-mask-image: var(--pp-bg-mask);
+  mask-image: var(--pp-bg-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
   animation: coin-count-award-bg 1.35s ease-out forwards;
+}
+
+.stage-game__coin-count-award > * {
+  position: relative;
+  z-index: 1;
 }
 
 .stage-game__coin-count-award,
@@ -1146,6 +1580,28 @@
   }
   100% {
     transform: translate(-50%, -190%) scale(0.96);
+  }
+}
+
+/* Top-bar photo counter: float the +N chip under the badge. */
+.stage-game__coin-count-award.is-below {
+  transform: translate(-50%, 0);
+  animation-name: coin-count-award-float-below;
+}
+
+/* Start at the old end (further under the badge), settle at the old start. */
+@keyframes coin-count-award-float-below {
+  0% {
+    transform: translate(-50%, 120%) scale(0.85);
+  }
+  18% {
+    transform: translate(-50%, 72%) scale(1.08);
+  }
+  70% {
+    transform: translate(-50%, 28%) scale(1);
+  }
+  100% {
+    transform: translate(-50%, 8%) scale(0.96);
   }
 }
 
@@ -1206,9 +1662,9 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: var(--game-hud-btn);
+  height: var(--game-hud-btn);
+  flex: 0 0 var(--game-hud-btn);
   border-radius: 50%;
   border: 1px solid oklch(1 0 0 / 0.14);
   background: oklch(0.157 0.013 284.85 / 0.9);
@@ -1259,7 +1715,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: var(--space-0-5);
   min-width: 40px;
   min-height: 44px;
   padding: 5px 8px 6px;
@@ -1323,7 +1779,7 @@
   z-index: 5300;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--space-6);
 }
 
 .game-pause__scrim {
@@ -1341,7 +1797,7 @@
   position: relative;
   z-index: 1;
   width: min(100%, 320px);
-  padding: 20px 18px 16px;
+  padding: var(--space-5) var(--space-4-5) var(--space-4);
   border: 1px solid oklch(1 0 0 / 0.1);
   border-radius: 1.15rem;
   overflow: visible;
@@ -1541,7 +1997,7 @@
 }
 
 .game-pause__close:focus-visible {
-  outline: 2px solid color-mix(in oklab, oklch(0.711 0.203 357.66) 70%, white);
+  outline: 2px solid color-mix(in oklab, oklch(0.639 0.256 9.89) 70%, white);
   outline-offset: 2px;
 }
 
@@ -1550,7 +2006,7 @@
   width: auto;
   height: 2.8125rem; /* 2.25rem * 1.25 */
   max-width: min(78%, 13.75rem);
-  margin: 0 auto 12px;
+  margin: 0 auto var(--space-3);
   object-fit: contain;
   opacity: 0.95;
   filter: drop-shadow(0 1px 2px oklch(0 0 0 / 0.35));
@@ -1561,7 +2017,7 @@
 }
 
 .game-pause__title {
-  margin: 0 0 14px;
+  margin: 0 0 var(--space-3-5);
   font-size: 15px;
   font-weight: 650;
   letter-spacing: 0.01em;
@@ -1569,14 +2025,32 @@
   color: oklch(1 0 0 / 0.92);
 }
 
-.game-pause__mute {
+.game-pause__toggles {
+  display: grid;
+  grid-template-columns: 1.5fr 2fr;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0 0 var(--space-6);
+}
+
+.game-pause__toggles--solo {
+  grid-template-columns: 1fr;
+}
+
+.game-pause__toggles .game-pause__mute,
+.game-pause__toggles .game-pause__zoom {
+  margin: 0;
+}
+
+.game-pause__mute,
+.game-pause__zoom {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   height: 44px;
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   border: 1px solid oklch(1 0 0 / 0.16);
   border-radius: 12px;
   background: oklch(1 0 0 / 0.08);
@@ -1591,22 +2065,26 @@
     transform 120ms ease;
 }
 
-.game-pause__mute.is-muted {
+.game-pause__mute.is-muted,
+.game-pause__zoom.is-off {
   color: oklch(1 0 0 / 0.55);
 }
 
-.game-pause__mute:hover {
+.game-pause__mute:hover,
+.game-pause__zoom:hover {
   border-color: oklch(1 0 0 / 0.24);
   background: oklch(1 0 0 / 0.14);
   color: oklch(1 0 0 / 0.95);
 }
 
-.game-pause__mute:active {
+.game-pause__mute:active,
+.game-pause__zoom:active {
   transform: scale(0.98);
 }
 
-.game-pause__mute:focus-visible {
-  outline: 2px solid color-mix(in oklab, oklch(0.711 0.203 357.66) 70%, white);
+.game-pause__mute:focus-visible,
+.game-pause__zoom:focus-visible {
+  outline: 2px solid color-mix(in oklab, oklch(0.639 0.256 9.89) 70%, white);
   outline-offset: 2px;
 }
 
@@ -1616,7 +2094,7 @@
   justify-content: center;
   width: 100%;
   height: 44px;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   border: 1px solid oklch(1 0 0 / 0.16);
   border-radius: 12px;
   background: oklch(1 0 0 / 0.08);
@@ -1647,7 +2125,7 @@
   justify-content: center;
   width: 100%;
   height: 40px;
-  margin-top: 6px;
+  margin-top: var(--space-1-5);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1669,120 +2147,8 @@
 
 .game-pause__resume:focus-visible,
 .game-pause__leave:focus-visible {
-  outline: 2px solid color-mix(in oklab, oklch(0.711 0.203 357.66) 70%, white);
+  outline: 2px solid color-mix(in oklab, oklch(0.639 0.256 9.89) 70%, white);
   outline-offset: 2px;
-}
-
-/* /game-ui lab — floating tappable bonus diamond */
-.bonus-diamond {
-  position: absolute;
-  z-index: 40;
-  /* Position is left/top %; center with translate on the outer node only. */
-  transform: translate(-50%, -50%);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  pointer-events: auto;
-  will-change: left, top;
-}
-
-.bonus-diamond:disabled {
-  pointer-events: none;
-  cursor: default;
-}
-
-.bonus-diamond:focus-visible {
-  outline: 2px solid oklch(0.779 0.139 1.41 / 0.9);
-  outline-offset: 4px;
-  border-radius: 50%;
-}
-
-/* Scale lives on the inner wrapper so wander left/top stays independent. */
-.bonus-diamond__motion {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 8px 18px oklch(0.45 0.18 300 / 0.55));
-  transform-origin: center center;
-  will-change: transform, opacity;
-}
-
-.bonus-diamond.is-in .bonus-diamond__motion {
-  animation: bonus-diamond-anticipate-in 320ms cubic-bezier(0.22, 1.4, 0.36, 1)
-    both;
-}
-
-.bonus-diamond.is-live .bonus-diamond__motion {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.bonus-diamond.is-out .bonus-diamond__motion {
-  animation: bonus-diamond-scale-out 220ms cubic-bezier(0.4, 0, 0.7, 0.2) both;
-  pointer-events: none;
-}
-
-.bonus-diamond:not(:disabled):active .bonus-diamond__motion {
-  transform: scale(0.9);
-}
-
-/* Wind-up small → overshoot → settle (anticipation). */
-@keyframes bonus-diamond-anticipate-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.2);
-  }
-  35% {
-    opacity: 1;
-    transform: scale(0.55);
-  }
-  62% {
-    transform: scale(1.22);
-  }
-  82% {
-    transform: scale(0.94);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes bonus-diamond-scale-out {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  35% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.15);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bonus-diamond.is-in .bonus-diamond__motion,
-  .bonus-diamond.is-out .bonus-diamond__motion {
-    animation: none;
-  }
-
-  .bonus-diamond.is-in .bonus-diamond__motion,
-  .bonus-diamond.is-live .bonus-diamond__motion {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  .bonus-diamond.is-out .bonus-diamond__motion {
-    opacity: 0;
-  }
 }
 
 .motion-win-reveal {
@@ -1875,7 +2241,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(8px, 2cqh, 14px);
+  gap: clamp(var(--space-2), 2cqh, var(--space-3-5));
   padding:
     max(48px, calc(12px + env(safe-area-inset-top, 0px)))
     16px
@@ -1899,7 +2265,7 @@
 }
 
 .motion-win-reveal__count {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: oklch(1 0 0 / 0.92);
   font-size: 20px;
   font-weight: 700;
@@ -1910,7 +2276,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 168px;
   perspective: 900px;
   transition:
@@ -2031,7 +2397,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
   opacity: 0;
   transform: translateY(6px) scale(0.9);
   transition:
@@ -2148,7 +2514,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: var(--space-3-5);
   padding: 64px 16px 88px;
   box-sizing: border-box;
 }
@@ -2168,7 +2534,7 @@
 }
 
 .photo-diamond-reveal__count {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: oklch(1 0 0 / 0.92);
   font-size: 20px;
   font-weight: 700;
@@ -2178,7 +2544,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   opacity: 0;
   transform: scale(0.88);
   transition:
@@ -2229,8 +2595,8 @@
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2-5);
   border-radius: 999px;
   border: 1px solid oklch(1 0 0 / 0.14);
   background: oklch(0.157 0.013 284.85 / 0.92);
@@ -2272,7 +2638,6 @@
 }
 
 .photo-diamond-reveal__skip,
-.motion-currency-reveal__skip,
 .no-match__skip {
   margin: 0;
   padding: 10px 22px;
@@ -2289,17 +2654,27 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.no-match__restart {
+  min-width: min(220px, 100%);
+  padding: var(--space-3-5) var(--space-7);
+  font-size: 14px;
+}
+
 .photo-diamond-reveal__skip:active,
-.motion-currency-reveal__skip:active,
 .no-match__skip:active {
   transform: scale(0.97);
   background: oklch(0.2 0.016 284 / 0.88);
 }
 
-.photo-diamond-reveal__cta-primary {
+.photo-diamond-reveal__cta-primary,
+.motion-currency-reveal__cta {
   width: 100%;
   height: 56px;
   touch-action: manipulation;
+}
+
+.motion-currency-reveal .cta-button {
+  --cta-font-size: var(--text-headline);
 }
 
 .motion-currency-reveal {
@@ -2309,6 +2684,7 @@
   pointer-events: auto;
   overflow: hidden;
   touch-action: none;
+  background: #000;
 }
 
 .motion-currency-reveal.is-fading {
@@ -2319,11 +2695,35 @@
 .motion-currency-reveal__backdrop {
   position: absolute;
   inset: 0;
-  /* Fully opaque — hide the scratched theme video (wrong look + decode cost). */
-  background: oklch(0.1 0.012 284);
+  background: #000;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  animation: motion-win-dim 320ms ease-out both;
+  animation: none;
+}
+
+.motion-currency-reveal__art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.6;
+  -webkit-mask-image: radial-gradient(
+    ellipse 72% 68% at 50% 48%,
+    #000 28%,
+    transparent 74%
+  );
+  mask-image: radial-gradient(
+    ellipse 72% 68% at 50% 48%,
+    #000 28%,
+    transparent 74%
+  );
+}
+
+.motion-currency-reveal__art picture,
+.motion-currency-reveal__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* Pause the stage picture while the currency result owns the screen. */
@@ -2333,21 +2733,102 @@
   pointer-events: none !important;
 }
 
-.motion-currency-reveal__glow {
+/* Same mesh orbs as lp-build landing — corner blooms on the solid fill. */
+.motion-currency-reveal__mesh {
   position: absolute;
-  left: 50%;
-  top: 42%;
-  width: min(88%, 320px);
-  height: 240px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    oklch(0.78 0.14 330 / 0.28) 0%,
-    oklch(0.82 0.14 90 / 0.14) 40%,
-    transparent 72%
-  );
+  inset: 0;
+  overflow: hidden;
   pointer-events: none;
+}
+
+.motion-currency-reveal__mesh-pair {
+  position: absolute;
+}
+
+.motion-currency-reveal__mesh-pair.is-top-right {
+  top: 0;
+  right: 0;
+  width: min(72cqw, 640px);
+  height: min(72cqw, 640px);
+  transform: translate(78%, -82%);
+}
+
+.motion-currency-reveal__mesh-pair.is-bottom-left {
+  bottom: 0;
+  left: 0;
+  width: min(78cqw, 700px);
+  height: min(78cqw, 700px);
+  transform: translate(-70%, 98%);
+}
+
+.motion-currency-reveal__mesh-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(72px);
+}
+
+.motion-currency-reveal__mesh-orb.is-a {
+  width: 375px;
+  height: 353px;
+  background: #fff2c49e;
+  z-index: 2;
+}
+
+.motion-currency-reveal__mesh-orb.is-b {
+  width: 524px;
+  height: 493px;
+  background: #7d1010b3;
+  z-index: 1;
+  mix-blend-mode: soft-light;
+}
+
+.motion-currency-reveal__mesh-pair.is-top-right .motion-currency-reveal__mesh-orb.is-a,
+.motion-currency-reveal__mesh-pair.is-top-right .motion-currency-reveal__mesh-orb.is-b {
+  width: 375px;
+  height: 353px;
+}
+
+.motion-currency-reveal__mesh-pair.is-top-right .motion-currency-reveal__mesh-orb.is-a {
+  top: -12%;
+  right: 10%;
+  background: rgb(35 0 132 / 70%);
+}
+
+.motion-currency-reveal__mesh-pair.is-top-right .motion-currency-reveal__mesh-orb.is-b {
+  top: 14%;
+  right: 10%;
+  background: rgb(247 0 255 / 47%);
+}
+
+.motion-currency-reveal__mesh-pair.is-bottom-left .motion-currency-reveal__mesh-orb.is-a {
+  bottom: 10%;
+  left: 8%;
+}
+
+.motion-currency-reveal__mesh-pair.is-bottom-left .motion-currency-reveal__mesh-orb.is-b {
+  bottom: 0;
+  left: 0;
+}
+
+/* Lose: dark-blue mesh glow (win keeps gold / magenta). */
+.motion-currency-reveal.is-nowin .motion-currency-reveal__mesh-orb.is-a {
+  background: rgb(12 28 72 / 78%);
+}
+
+.motion-currency-reveal.is-nowin .motion-currency-reveal__mesh-orb.is-b {
+  background: rgb(18 42 96 / 70%);
+}
+
+.motion-currency-reveal.is-nowin
+  .motion-currency-reveal__mesh-pair.is-top-right
+  .motion-currency-reveal__mesh-orb.is-a {
+  background: rgb(10 24 64 / 75%);
+}
+
+.motion-currency-reveal.is-nowin
+  .motion-currency-reveal__mesh-pair.is-top-right
+  .motion-currency-reveal__mesh-orb.is-b {
+  background: rgb(22 48 110 / 55%);
 }
 
 .motion-currency-reveal__particles {
@@ -2381,29 +2862,85 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: var(--space-4-5);
   padding: 64px 16px 88px;
   box-sizing: border-box;
 }
 
 .motion-currency-reveal__header {
+  position: absolute;
+  top: calc(6dvh + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  z-index: 1;
+  padding-inline: var(--space-4);
   text-align: center;
   animation: motion-win-header-in 420ms ease-out both;
 }
 
+.motion-currency-reveal.is-nowin .motion-currency-reveal__header {
+  animation: none;
+}
+
+.motion-currency-reveal.is-nowin .motion-currency-reveal__won:not(.is-text) {
+  opacity: 1;
+  transform: none;
+}
+
+.motion-currency-reveal.is-nowin
+  .motion-currency-reveal__hero.is-diamonds
+  .motion-currency-reveal__icon {
+  animation: none;
+  transform: none;
+}
+
 .motion-currency-reveal__won {
-  margin: 0;
+  display: block;
+  width: min(94%, 520px);
+  aspect-ratio: 540 / 292;
+  margin: 0 auto;
+  overflow: visible;
+  pointer-events: none;
+  line-height: 0;
+  opacity: 0;
+  transform-origin: center;
+}
+
+.motion-currency-reveal__won.is-text {
+  width: auto;
+  aspect-ratio: auto;
+  opacity: 1;
   color: oklch(0.937 0.086 91.56);
   font-size: 15px;
   font-weight: 800;
   letter-spacing: 0.18em;
+  line-height: 1;
   text-shadow: 0 0 18px oklch(0.937 0.086 91.56 / 0.35);
 }
 
+.motion-currency-reveal__won-player,
+.motion-currency-reveal__won-player canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  transform: none !important;
+  pointer-events: none;
+}
+
 .motion-currency-reveal__count {
-  margin: 8px 0 0;
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  flex-shrink: 0;
   color: oklch(1 0 0 / 0.92);
-  font-size: 18px;
+  font-size: var(--text-headline);
+  font-weight: 500;
+  line-height: var(--text-headline--line-height);
+  letter-spacing: var(--text-headline--letter-spacing);
+  text-align: center;
+}
+
+.motion-currency-reveal__count-prize {
   font-weight: 700;
 }
 
@@ -2412,7 +2949,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-2-5);
+  margin-top: 10dvh;
   opacity: 0;
   transform: scale(0.88);
   transition:
@@ -2421,7 +2959,7 @@
 }
 
 .motion-currency-reveal__stack.has-both {
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .motion-currency-reveal__stack.is-visible {
@@ -2443,7 +2981,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -2452,12 +2990,28 @@
   width: 100%;
 }
 
+.motion-currency-reveal__hero.is-diamonds .motion-currency-reveal__amount {
+  font-size: var(--text-hero);
+  line-height: var(--text-hero--line-height);
+  background: linear-gradient(180deg, #fef2ff, #ea8ffb);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0px 2px 0px #9e00bb);
+}
+
+.motion-currency-reveal__hero.is-diamonds .motion-currency-reveal__label {
+  color: #d19bfc;
+}
+
 .motion-currency-reveal__stack-col {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-1);
   width: 100%;
 }
 
@@ -2471,16 +3025,43 @@
 }
 
 .motion-currency-reveal__pair .motion-currency-reveal__icon {
-  margin-right: -10px;
+  width: 92px;
+  height: 92px;
+  overflow: hidden;
+  contain: size;
+  margin-right: calc(var(--space-2-5) * -1);
 }
 
 .motion-currency-reveal__pair .motion-currency-reveal__amount {
   flex: 0 0 auto;
   white-space: nowrap;
+  color: #ffe280;
+  text-shadow: 0 0 24px #ffe28059;
+}
+
+.motion-currency-reveal__pair .motion-currency-reveal__stack-col {
+  align-items: center;
+  width: max-content;
+  font-size: 40px;
+}
+
+.motion-currency-reveal__pair .motion-currency-reveal__label {
+  color: #ffe280;
+  font-size: 0.45em;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .motion-currency-reveal__hero.is-coins {
   flex-wrap: nowrap;
+  transform: translateX(-5dvw);
+}
+
+/* Lose: fail hero is truly centered — don't nudge coins left under it. */
+.motion-currency-reveal.is-nowin .motion-currency-reveal__hero.is-coins {
+  transform: none;
 }
 
 .motion-currency-reveal__stack.has-both .motion-currency-reveal__hero.is-coins {
@@ -2491,6 +3072,42 @@
   display: grid;
   place-items: center;
   filter: drop-shadow(0 0 22px oklch(0.78 0.16 330 / 0.45));
+}
+
+.motion-currency-reveal.is-nowin .motion-currency-reveal__icon {
+  filter: none;
+}
+
+.motion-currency-reveal__hero.is-diamonds .motion-currency-reveal__icon {
+  width: 190px;
+  height: 190px;
+  transform-origin: center;
+  overflow: hidden;
+}
+
+/*
+ * Comp is 1080². Lock CSS + canvas to 190² before the pop-in scale.
+ * autoResize on a scale(0) host made the bitmap tall and squashed X.
+ */
+.motion-currency-reveal__hero.is-diamonds .diamond-lottie,
+.motion-currency-reveal__hero.is-diamonds .diamond-lottie canvas,
+.motion-currency-reveal__hero.is-diamonds .nowin-fail-lottie,
+.motion-currency-reveal__hero.is-diamonds .nowin-fail-lottie canvas {
+  display: block;
+  width: 190px !important;
+  height: 190px !important;
+  aspect-ratio: 1 !important;
+  object-fit: contain;
+}
+
+.motion-currency-reveal__hero.is-diamonds .nowin-fail-lottie {
+  line-height: 0;
+  overflow: hidden;
+}
+
+.motion-currency-reveal__hero.is-diamonds
+  .motion-currency-reveal__icon.is-diamond-in {
+  animation: motion-currency-diamond-in 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .motion-currency-reveal__amount {
@@ -2505,8 +3122,9 @@
 .motion-currency-reveal__label {
   margin: 0;
   color: oklch(1 0 0 / 0.7);
-  font-size: 12px;
+  font-size: var(--text-title);
   font-weight: 700;
+  line-height: var(--text-title--line-height);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -2514,7 +3132,7 @@
 .motion-currency-reveal__actions {
   position: absolute;
   left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(8dvh + env(safe-area-inset-bottom, 0px));
   z-index: 5;
   width: min(280px, calc(100% - 48px));
   transform: translateX(-50%);
@@ -2529,8 +3147,8 @@
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2-5);
   border-radius: 999px;
   border: 1px solid oklch(1 0 0 / 0.14);
   background: oklch(0.157 0.013 284.85 / 0.92);
@@ -2621,7 +3239,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 0 24px;
+  padding: 0 var(--space-6);
 }
 
 /* Readability halo — no card/modal chrome, the result floats on the card. */
@@ -2650,7 +3268,7 @@
 
 .no-match__title {
   position: relative;
-  margin: 14px 0 0;
+  margin: var(--space-3-5) 0 0;
   color: oklch(0.84 0.11 340);
   font-size: 28px;
   font-weight: 600;
@@ -2661,7 +3279,7 @@
 
 .no-match__subtitle {
   position: relative;
-  margin: 10px 0 0;
+  margin: var(--space-2-5) 0 0;
   color: oklch(1 0 0 / 0.68);
   font-size: 14px;
   font-weight: 400;
@@ -2705,6 +3323,15 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes motion-currency-diamond-in {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
   }
 }
 
@@ -2761,9 +3388,9 @@
   align-items: center;
   justify-content: space-between;
   padding:
-    calc(48px + env(safe-area-inset-top, 0px))
-    20px
-    calc(24px + env(safe-area-inset-bottom, 0px));
+    calc(var(--space-12) + env(safe-area-inset-top, 0px))
+    var(--space-5)
+    calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   pointer-events: auto;
   animation: photo-hand-summary-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -2791,7 +3418,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-5);
 }
 
 .photo-hand-summary__title {
@@ -2806,7 +3433,7 @@
 }
 
 .photo-hand-summary__subtitle {
-  margin: -8px 0 0;
+  margin: calc(var(--space-2) * -1) 0 0;
   color: oklch(1 0 0 / 0.88);
   font-size: 18px;
   font-weight: 600;
@@ -2877,8 +3504,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  animation: game-hub-tally-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+  gap: var(--space-1-5);
+  animation: photo-hand-summary-tally-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
 }
 
 .photo-hand-summary__icon {
@@ -2912,7 +3539,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: min(100%, 280px);
 }
 
@@ -2979,17 +3606,6 @@
   }
 }
 
-@keyframes game-hub-tally-in {
-  from {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .photo-hand-summary__ring-progress.is-animating {
     animation: none;
@@ -3015,11 +3631,31 @@
   .photo-diamond-reveal__mini,
   .motion-currency-reveal__backdrop,
   .motion-currency-reveal__header,
+  .motion-currency-reveal__won,
   .motion-currency-reveal__stack,
+  .motion-currency-reveal__hero.is-diamonds .motion-currency-reveal__icon,
   .motion-currency-reveal__mini {
     animation: none !important;
     transition: none !important;
   }
+
+  .motion-currency-reveal__won,
+  .motion-currency-reveal__hero.is-diamonds .motion-currency-reveal__icon {
+    transform: none;
+  }
+
+  .motion-currency-reveal__won:not(.is-text) {
+    opacity: 1;
+  }
 }
 
-
+@keyframes photo-hand-summary-tally-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

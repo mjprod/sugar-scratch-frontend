@@ -6,6 +6,7 @@ import {
   type CoverFlowCameraSettings,
 } from "@/features/packs/CoverFlowCarousel";
 import type { Iteration } from "@/features/packs/types";
+import "@/components/home/home-hero-debug.css";
 
 /** Desktop homepage hero — locked from center debug. */
 export const HOME_COVERFLOW_CAMERA: CoverFlowCameraSettings = {
@@ -43,6 +44,21 @@ export type HomeCoverFlowViewProps = {
     quantity?: number,
     options?: { allowDuplicates?: boolean },
   ) => void;
+  /** Profile / theme: View Now or Play on the slide instead of Buy Pack. */
+  slideCta?: "buy" | "view" | "play";
+  /** Flat View Theme / Play plate tone. Default black (profile). */
+  viewCssTone?: "default" | "black" | "red" | "gold" | "purple";
+  onView?: (item: Iteration) => void;
+  /** Profile: flat slide carousel (no coverflow 3D) so glass blur can see the page. */
+  flat?: boolean;
+  /** Profile: charcoal / stage art base path (no extension) rendered once inside the slider. */
+  stageBackdropBase?: string;
+  /** Profile: API charcoal bust URL (1x). Prefer over stageBackdropBase when set. */
+  stageBackdropSrc?: string;
+  /** Profile: API charcoal bust URL (2x). */
+  stageBackdropSrc2x?: string;
+  /** Label under the charcoal bust (influencer display name). */
+  stageBackdropLabel?: string;
 };
 
 function backdropUrlForItem(item: Iteration | null | undefined) {

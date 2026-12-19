@@ -2,16 +2,23 @@ import { COIN_LOTTIE_SRC } from "@/components/ui/CoinLottie";
 import { useAuth } from "@/contexts/useAuth";
 import { useWallet } from "@/contexts/WalletContext";
 import { consumeLoseGlContextOnUnmount } from "@/lib/memory/glContextLeave";
+import { memoryNavigate } from "@/lib/memory/memoryNavigate";
 import {
   effectiveSoundEffect,
   setGameSoundOn,
   subscribeGameAudioPrefs,
 } from "@/services/gameAudioPrefs";
+import { getScratchZoomEnabled } from "@/services/scratchZoomPref";
 import { noteCoinsReceived } from "@/services/coinReceipt";
 import { settlePackMotionCard } from "@/services/packMotionSettle";
 import {
-  isScratchHandQuotaExhausted,
-  persistScratchCoins,
+  coinsForMotionPrize,
+  diamondsForMotionPrize,
+} from "@/services/gameSessionStore";
+import {
+  claimScratchCoins,
+  scratchCoinAwardAction,
+  scratchHandAlreadyIssued,
   startScratchHand,
 } from "@/services/scratchCoinReward";
 import { gameReturnHrefFromSearch } from "@/shared/navigation/collectionReturn";
@@ -20,6 +27,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +43,7 @@ import {
   type ParticleType,
 } from "../cursorFx/FairyDustCursor";
 import { loadLottieUrlSource } from "../cursorFx/loadLottieSource";
+import { AutoScratchHudIcon } from "../AutoScratchHudIcon";
 import { GamePauseButton } from "../GamePauseButton";
 import {
   shouldUpdateBodyMarkers,
@@ -47,13 +56,16 @@ import {
 } from "../modules/currencyResultMedia";
 import {
   celebrateBurstCount,
+  STACKED_COIN_BURST_STAGGER_MS,
+  stackedCelebrateBurstCounts,
   celebrateDurationMs,
   celebrateParticleBoost,
   crossedProgressMilestones,
   CURSOR_FX_EMIT_MODE,
   CURSOR_FX_MOBILE_BURST_SIZE_MUL,
-  CURSOR_FX_FALL_GRAVITY,
-  CURSOR_FX_FALL_VELOCITY,
+  CURSOR_FX_RISE_GRAVITY,
+  CURSOR_FX_RISE_VELOCITY,
+  CURSOR_FX_VIDEO_RISE_SPEED_MUL,
   resolveCursorFxDeviceProfile,
 } from "../modules/cursorFxCelebrate";
 import {
@@ -90,6 +102,7 @@ import {
   themeForMotionCard,
   type GameSession,
 } from "../modules/gameSession";
+import { hrefAfterFinishedMotionHand } from "../modules/motionWinPage";
 import { GameSymbolIcon } from "../modules/GameSymbolIcon";
 import { shouldHalfRateBottomUploads } from "../modules/halfRateBottom";
 import {
@@ -102,6 +115,10 @@ import {
   unlockCountdownSound,
 } from "../modules/InitialCountdown";
 import { MatchFlight } from "../modules/MatchFlight";
+import {
+  MATCH_REVEAL_DOT_MS,
+  MATCH_SEQUENCE_MS,
+} from "../modules/matchFlightPath";
 import {
   advanceHuntHintCycle,
   applyBodyFindHits,
@@ -119,8 +136,19 @@ import {
   type HuntHintCycle,
   type MatchGameOutcome,
 } from "../modules/matchGame";
-import { MotionCurrencyReveal } from "../modules/MotionCurrencyReveal";
-import { NoMatchOutcome } from "../modules/NoMatchOutcome";
+import {
+  motionNowinHref,
+  motionNowinPayloadFromPending,
+  motionWinHref,
+  motionWinPayloadFromPending,
+  type MotionNowinPayload,
+  type MotionWinPayload,
+} from "../modules/motionWinPage";
+import {
+  adoptWarmedMotionVideo,
+  releaseWarmedMotionVideos,
+  takeWarmedMotionVideos,
+} from "../modules/nextMotionWarm";
 import { PackProgress } from "../modules/PackProgress";
 import {
   ScratchFrameProgress,
@@ -130,7 +158,7 @@ import {
   syncMotionScratchBgm,
   unlockMotionScratchBgm,
 } from "../modules/motionScratchBgm";
-import { useMotionScratchBgm } from "../modules/useMotionScratchBgm";
+import { useMotionScratchBgm, useScratchBgmSrc } from "../modules/useMotionScratchBgm";
 import {
   gameAudioStartTime,
   getGameAudioContext,
@@ -170,6 +198,11 @@ import {
   writeCachedFabricAlpha,
   writeCachedSymbolScratchAmount,
 } from "../modules/scratchProbeCache";
+import {
+  AUTO_SCRATCH_COIN_REVEAL_MS,
+  queueDeferredMatchIndices,
+  shouldDeferAutoScratchCoins,
+} from "../modules/autoScratchPresent";
 import {
   resolveAutoScratchBudget,
   resolveManualScratchBudget,
@@ -221,9 +254,10 @@ import {
   setThemeIntroSound,
   unbindThemeIntroVideo,
 } from "../shared/media";
-import { fetchThemes } from "../shared/themes";
+import { THEME_INTROS_ENABLED, fetchThemes } from "../shared/themes";
 import { StageCoinCount } from "../StageCoinCount";
-import { CurrencyBalances } from "@/components/CurrencyBalances";
+import { DiamondLottie } from "@/components/ui/DiamondLottie";
+import { formatBalance } from "@/lib/formatBalance";
 import {
   MirrorSlideTransition,
   nextTemplateId,
@@ -316,8 +350,10 @@ function VideoTimelineSlider({
 // can't be driven from the dev tooling here.
 function DebugHud() {
   const [lines, setLines] = useState<string[]>(["debug: starting…"]);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
+    if (dismissed) return;
     let frames = 0;
     let rafId = 0;
     // Per-video: how many distinct currentTime values we saw (= delivered video
@@ -481,10 +517,16 @@ function DebugHud() {
       window.clearInterval(intervalId);
       delete (window as Window & { __scratchPerf?: unknown }).__scratchPerf;
     };
-  }, []);
+  }, [dismissed]);
+
+  if (dismissed) return null;
 
   return (
-    <div
+    <button
+      type="button"
+      aria-label="Hide performance debug"
+      title="Click to hide"
+      onClick={() => setDismissed(true)}
       style={{
         position: "absolute",
         top: 6,
@@ -496,12 +538,14 @@ function DebugHud() {
         font: "11px/1.35 ui-monospace, Menlo, monospace",
         whiteSpace: "pre",
         borderRadius: 6,
-        pointerEvents: "none",
+        border: 0,
+        textAlign: "left",
+        cursor: "pointer",
         maxWidth: "92%",
       }}
     >
       {lines.join("\n")}
-    </div>
+    </button>
   );
 }
 
@@ -624,7 +668,15 @@ function playlistCardsForGameSession(
 
 async function loadCards(): Promise<Card[]> {
   try {
-    const cards = await fetchCatalogMotionCards();
+    const wanted =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("card")?.trim() || ""
+        : "";
+    let cards = await fetchCatalogMotionCards();
+    // Stale memo / static-only mirror can omit the live model card in ?card=.
+    if (wanted && !cards.some((entry) => entry.id === wanted)) {
+      cards = await fetchCatalogMotionCards({ refresh: true });
+    }
     return cards.length > 0
       ? cards.map((card) => withPreferredVideoQuality(card))
       : DEFAULT_CARDS;
@@ -659,14 +711,16 @@ const BODY_SYMBOL_ICON_PX = 44;
 type ScratchZoomSettings = {
   enabled: boolean;
   scale: number;
-  durationMs: number;
+  zoomInMs: number;
+  zoomOutMs: number;
   bounce: boolean;
 };
 
 const SCRATCH_ZOOM_DEFAULTS: ScratchZoomSettings = {
-  enabled: false,
-  scale: 1.35,
-  durationMs: 180,
+  enabled: true,
+  scale: 1.5,
+  zoomInMs: 1500,
+  zoomOutMs: 400,
   bounce: false,
 };
 
@@ -956,7 +1010,10 @@ function loadScratchZoomSettings(): ScratchZoomSettings {
   try {
     const raw = localStorage.getItem(SCRATCH_ZOOM_STORAGE_KEY);
     if (!raw) return SCRATCH_ZOOM_DEFAULTS;
-    const parsed = JSON.parse(raw) as Partial<ScratchZoomSettings>;
+    const parsed = JSON.parse(raw) as Partial<ScratchZoomSettings> & {
+      durationMs?: number;
+    };
+    const legacyDuration = Number(parsed.durationMs);
     return {
       enabled: parsed.enabled ?? SCRATCH_ZOOM_DEFAULTS.enabled,
       scale: clampValue(
@@ -964,10 +1021,19 @@ function loadScratchZoomSettings(): ScratchZoomSettings {
         1,
         2,
       ),
-      durationMs: clampValue(
-        Number(parsed.durationMs) || SCRATCH_ZOOM_DEFAULTS.durationMs,
+      zoomInMs: clampValue(
+        Number(parsed.zoomInMs) ||
+          legacyDuration ||
+          SCRATCH_ZOOM_DEFAULTS.zoomInMs,
         50,
-        800,
+        2000,
+      ),
+      zoomOutMs: clampValue(
+        Number(parsed.zoomOutMs) ||
+          legacyDuration ||
+          SCRATCH_ZOOM_DEFAULTS.zoomOutMs,
+        50,
+        2000,
       ),
       bounce: parsed.bounce ?? SCRATCH_ZOOM_DEFAULTS.bounce,
     };
@@ -1060,13 +1126,13 @@ const CURSOR_FX_DEFAULTS: CursorFxSettings = {
   fairyDust: CURSOR_FX_DEVICE.fairyDust,
   particleSize: CURSOR_FX_DEVICE.particleSize,
   particleCount: CURSOR_FX_DEVICE.particleCount,
-  // Fall like symbols-foil flakes (not a fireworks fountain).
-  gravity: CURSOR_FX_FALL_GRAVITY,
+  // Float up toward the top coin dock (negative gravity).
+  gravity: CURSOR_FX_RISE_GRAVITY,
   // Kept for the settings slider; coins no longer fade with this value.
   fadeSpeed: 0.96,
 };
 
-const CURSOR_FX_INITIAL_VELOCITY = CURSOR_FX_FALL_VELOCITY;
+const CURSOR_FX_INITIAL_VELOCITY = CURSOR_FX_RISE_VELOCITY;
 /** Skip diamond-coin spawn on keyed-out / empty pixels. */
 const CURSOR_FX_MESH_ALPHA_MIN = 0.12;
 
@@ -1095,11 +1161,17 @@ function loadCursorFxSettings(): CursorFxSettings {
         1,
         12,
       ),
-      gravity: clampValue(
-        Number(parsed.gravity) || CURSOR_FX_DEFAULTS.gravity,
-        0,
-        0.4,
-      ),
+      gravity: (() => {
+        const rawG = Number(parsed.gravity);
+        // Old builds stored positive fall gravity. Any downward setting
+        // becomes rise so coins float to the top dock.
+        const g = !Number.isFinite(rawG)
+          ? CURSOR_FX_DEFAULTS.gravity
+          : rawG > 0
+            ? CURSOR_FX_RISE_GRAVITY
+            : rawG;
+        return clampValue(g, -0.4, 0.4);
+      })(),
       fadeSpeed: clampValue(
         Number(parsed.fadeSpeed) || CURSOR_FX_DEFAULTS.fadeSpeed,
         0.9,
@@ -1378,32 +1450,44 @@ function buildAutoScratchPath(mesh: TrackedMesh | null): Vec2[] {
   return sparse;
 }
 
+/** `?debug=1` / video-card-lab: jump the top-bar beat sequence. */
+const MOTION_STAGE_DEBUG: { phase: TopBarPhase; label: string }[] = [
+  { phase: "center", label: "1 · Reveal symbols" },
+  { phase: "docked", label: "2 · Dock left" },
+  { phase: "showcase", label: "3 · Showcase" },
+];
+
 export function ScratchPrototype({
   skipToPlay = false,
   loopFromIntro = false,
+  requireEntryTap = false,
+  stageDebug = false,
   onLeave,
-  onFirstProgressMilestone,
-  onRevealedSymbolsChange,
+  onFinish,
 }: {
   /**
    * Lab/sandbox: skip intro video + foil bar scratch + countdown.
-   * Open already in hunt play with the symbol bar docked at the top.
+   * Open already in hunt play with the symbol bar docked on the left rail.
    */
   skipToPlay?: boolean;
   /** Audio lab: after a card finishes, replay it from the theme intro. */
   loopFromIntro?: boolean;
+  /**
+   * Always show Tap to play before starting clips. iOS Safari often will not
+   * decode muted autoplay until a user gesture, which leaves the WebGL stage
+   * black until the first scratch.
+   */
+  requireEntryTap?: boolean;
+  /** Show Prev/Next-style stage buttons (video-card-lab / `?debug=1`). */
+  stageDebug?: boolean;
   /** When set, pause control is rendered in the top chrome left gutter. */
   onLeave?: () => void;
-  /**
-   * Fires once the first time crossedProgressMilestone returns a band
-   * (10% scratch progress). Used by /game-ui lab bonus diamond.
-   */
-  onFirstProgressMilestone?: () => void;
-  /** Body/foil icons found so far (0…SYMBOL_SLOT_COUNT). Lab bonus diamond lock. */
-  onRevealedSymbolsChange?: (count: number) => void;
+  /** Single-card play: called instead of returning to collection. */
+  onFinish?: () => void;
 } = {}) {
   const { authed } = useAuth();
-  const { addCoins, coins, diamonds } = useWallet();
+  const { addCoins, addDiamonds, spendCoins, spendDiamonds, diamonds } =
+    useWallet();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   /** Server-issued hand id for scratch sparkle awards (empty until start succeeds). */
@@ -1411,9 +1495,27 @@ export function ScratchPrototype({
   const handStartGenRef = useRef(0);
   /** Card id the current handId was issued for — skip remount/mesh restarts. */
   const handCardIdRef = useRef<string | null>(null);
+  /** Bumps when this card is opened again, so a replay gets its own hand. */
+  const [playVisit, setPlayVisit] = useState(() =>
+    scratchHandAlreadyIssued(
+      typeof window === "undefined"
+        ? ""
+        : new URLSearchParams(window.location.search).get("card")?.trim() || "",
+    )
+      ? 1
+      : 0,
+  );
   /** Theme toggle only. A paid launch always awards, even on an owned card. */
   const freePlayLaunch = isFreePlayUrl();
-  const practiceRef = useRef(freePlayLaunch);
+  /** Practice zeroes a prize. Free play still shows it, then gives it back. */
+  const practiceRef = useRef(false);
+  /** Free-play juice shown this visit — taken back when the card ends. */
+  const freePlayCreditRef = useRef({ coins: 0, diamonds: 0 });
+  /** Quota spent / hand start failed — skip sparkle coins only, not card prizes. */
+  const coinAwardsDisabledRef = useRef(false);
+  const [handCurrency, setHandCurrency] = useState<"coins" | "diamonds">("coins");
+  /** 10% bands crossed while the paid hand POST is still in flight. */
+  const pendingMilestonesRef = useRef<number[]>([]);
   /** Lab restart token the current hand was started for — a bump needs a fresh hand. */
   const handLabRestartTokenRef = useRef(0);
   // FairyDust must paint in stage space: the product embed wraps play in a
@@ -1432,6 +1534,18 @@ export function ScratchPrototype({
   const [, setSymbolCatalogTick] = useState(0);
 
   useEffect(() => {
+    return () => {
+      if (!freePlayLaunch) return;
+      const credited = freePlayCreditRef.current;
+      if (credited.coins > 0) spendCoins(credited.coins);
+      if (credited.diamonds > 0) spendDiamonds(credited.diamonds);
+    };
+    // Free-play juice is given back when the card ends. The ref is left set
+    // so a Strict Mode setup pass cannot wipe a credit the cleanup just undid.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     loadSymbolTypes()
       .then((ok) => {
         if (ok) setSymbolCatalogTick((n) => n + 1);
@@ -1440,6 +1554,30 @@ export function ScratchPrototype({
   }, []);
   const bottomVideoRef = useRef<HTMLVideoElement | null>(null);
   const foregroundVideoRef = useRef<HTMLVideoElement | null>(null);
+  /** Parked win-page videos adopted into the stage — restore after React ref attach. */
+  const adoptedWarmRef = useRef<{
+    bottom: HTMLVideoElement;
+    foreground: HTMLVideoElement;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const pair = adoptedWarmRef.current;
+    if (!pair) return;
+    bottomVideoRef.current = pair.bottom;
+    foregroundVideoRef.current = pair.foreground;
+  });
+  useEffect(
+    () => () => {
+      adoptedWarmRef.current = null;
+      const path =
+        typeof window === "undefined"
+          ? ""
+          : window.location.pathname.split("?")[0]?.split("#")[0] || "/";
+      // Strict remount stays on /game — keep the parked pair for the next commit.
+      if (path === "/game") return;
+      releaseWarmedMotionVideos();
+    },
+    [],
+  );
   /** After claim, FG is paused + rVFC-unhooked so it stops decoding. */
   const fgParkedRef = useRef(false);
   const glRendererRef = useRef<GarmentGLRenderer | null>(null);
@@ -1500,13 +1638,22 @@ export function ScratchPrototype({
       (skipToPlay ? "julianaval" : "")
     );
   });
-  const [selectedCardId, setSelectedCardId] = useState(() => {
+  const [selectedCardId, setSelectedCardIdState] = useState(() => {
     if (typeof window === "undefined") return skipToPlay ? "juliana_1" : "";
     return (
       new URLSearchParams(window.location.search).get("card")?.trim() ||
       (skipToPlay ? "juliana_1" : "")
     );
   });
+  /** Choosing the card that is already open is a replay — it needs a new hand. */
+  const selectCard = useCallback((id: string) => {
+    setSelectedCardIdState((current) => {
+      if (current && current === id) setPlayVisit((visit) => visit + 1);
+      else setPlayVisit(0);
+      return id;
+    });
+  }, []);
+  const setSelectedCardId = selectCard;
   /** StageNav / bare /game → full model hand. Collection Play Game omits playlist=1. */
   const [playlistMode, setPlaylistMode] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -1566,6 +1713,9 @@ export function ScratchPrototype({
     total: number;
     resultId: string;
   } | null>(null);
+  // Last card of a game hand is done and we're settling before leaving for
+  // /game. With no card left, render the empty stage, not the picker fallback.
+  const [handFinishing, setHandFinishing] = useState(false);
   const [packRevealFailed, setPackRevealFailed] = useState(false);
   const [packRevealRetrying, setPackRevealRetrying] = useState(false);
   const packRevealBlockedRef = useRef(false);
@@ -1605,6 +1755,8 @@ export function ScratchPrototype({
     remainingCards.length === 0;
   const chromaKeyRef = useRef(card?.chromaKey ?? false);
   chromaKeyRef.current = card?.chromaKey ?? false;
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
   const advanceAfterScratchRef = useRef<() => void>(() => undefined);
   const transitionTemplateIndexRef = useRef(0);
   const cardTransitionActiveRef = useRef(false);
@@ -1680,11 +1832,23 @@ export function ScratchPrototype({
   );
   const matchOutcomeRef = useRef<MatchGameOutcome | null>(null);
   const [topSymbols, setTopSymbols] = useState(buildTopSymbols);
-  const [dockHidden, setDockHidden] = useState(false);
+  // Kept for TopSymbolBar onDockHiddenChange; dock no longer drives chrome.
+  const [, setDockHidden] = useState(false);
   const [topBarPhase, setTopBarPhase] = useState<TopBarPhase>(() =>
     skipToPlay ? "docked" : "center",
   );
   const [topBarRound, setTopBarRound] = useState(0);
+  const motionStageDebug =
+    stageDebug ||
+    ((import.meta.env.DEV || import.meta.env.VITE_ENABLE_LABS === "1") &&
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("debug"));
+  /** Stage debug: force foil cleared so dock/showcase can be jumped to. */
+  const [debugForceRevealed, setDebugForceRevealed] = useState(
+    () => skipToPlay,
+  );
+  /** Stage debug: pad stays mounted after the first stage jump. */
+  const [debugStageArmed, setDebugStageArmed] = useState(false);
   /** Locks body scratch / video from dock through countdown end. */
   const [introGateActive, setIntroGateActive] = useState(false);
   const [showIntroCountdown, setShowIntroCountdown] = useState(false);
@@ -1734,6 +1898,12 @@ export function ScratchPrototype({
     () => skipToPlay,
   );
   /**
+   * Bumped whenever hand-start state is reset for a new model so the arming
+   * effects re-run even if `themeIntrosReady` was already true (intros
+   * disabled, or a cached themes response batched with the reset).
+   */
+  const [handStartResetEpoch, setHandStartResetEpoch] = useState(0);
+  /**
    * Don't unlock the scratch bar until the card clips have a frame.
    * Avoids the black stage that shows if the bar appears while Safari is still
    * attaching decoders after the theme intro.
@@ -1747,6 +1917,8 @@ export function ScratchPrototype({
    */
   const [entryReady, setEntryReady] = useState(() => {
     if (typeof window === "undefined") return false;
+    // Landing / cold iOS: force a gesture so muted clips can decode.
+    if (requireEntryTap) return false;
     // Lab opens straight into play — no Tap-to-play gate.
     if (skipToPlay) return true;
     if (!loadSoundEnabled()) return true;
@@ -1756,12 +1928,6 @@ export function ScratchPrototype({
   entryReadyRef.current = entryReady;
   const [sessionSymbols, setSessionSymbols] = useState(buildSessionSymbols);
   const [revealedSymbols, setRevealedSymbols] = useState(0);
-  const onRevealedSymbolsChangeRef = useRef(onRevealedSymbolsChange);
-  onRevealedSymbolsChangeRef.current = onRevealedSymbolsChange;
-  const publishRevealedSymbols = useCallback((count: number) => {
-    setRevealedSymbols(count);
-    onRevealedSymbolsChangeRef.current?.(count);
-  }, []);
   const [frameDiscoveryBatches, setFrameDiscoveryBatches] = useState<
     SymbolDiscoveryBatch[]
   >([]);
@@ -1774,6 +1940,22 @@ export function ScratchPrototype({
   );
   const bodyFindHitsRef = useRef(bodyFindHits);
   bodyFindHitsRef.current = bodyFindHits;
+  /** Match flights queued while AutoScratch is still finding symbols. */
+  const deferredMatchIndicesRef = useRef<number[]>([]);
+  /** Hit flags for those queued finds. Unpublished so icons stay on the body. */
+  const pendingBodyFindHitsRef = useRef<boolean[] | null>(null);
+  /** Legacy (no body anchors) coin range, flown after the hunt. */
+  const deferredSymbolCoinsRef = useRef<{
+    from: number;
+    to: number;
+    world: Vec2 | null;
+  } | null>(null);
+  const autoCoinRevealTimerRef = useRef<number | null>(null);
+  /** Blocks sparkle coins and game resolve until the delayed coin reveal. */
+  const autoCoinsHeldRef = useRef(false);
+  const autoCoinEpochRef = useRef(0);
+  /** waiting = hunt done, coins not shown yet. flying = coins on screen. */
+  const autoCoinPhaseRef = useRef<"idle" | "waiting" | "flying">("idle");
   const [litTopSlots, setLitTopSlots] = useState<boolean[]>(() =>
     Array.from({ length: TOP_SYMBOL_COUNT }, () => false),
   );
@@ -1783,7 +1965,7 @@ export function ScratchPrototype({
   const [shakeDelayMs, setShakeDelayMs] = useState<number[]>(() =>
     Array.from({ length: TOP_SYMBOL_COUNT }, () => 0),
   );
-  const [litSymbolSlots, setLitSymbolSlots] = useState<boolean[]>(() =>
+  const [, setLitSymbolSlots] = useState<boolean[]>(() =>
     Array.from({ length: SYMBOL_SLOT_COUNT }, () => false),
   );
   const claimedTopSlotsRef = useRef<boolean[]>(
@@ -1831,6 +2013,8 @@ export function ScratchPrototype({
   );
   const autoScratchRef = useRef(autoScratch);
   autoScratchRef.current = autoScratch;
+  /** True while AutoScratch is the stroke keeping the scratch clips alive. */
+  const autoScratchSoundingRef = useRef(false);
   /** Auto-clear garment after all body symbols found — not the settings toggle. */
   const finishAutoActiveRef = useRef(false);
   /** Hunt-complete finale (charge → shatter → hold); driven from the rAF loop. */
@@ -1855,10 +2039,9 @@ export function ScratchPrototype({
   cursorFxRef.current = cursorFx;
   /** Live progress for celebrate milestones (independent of throttled React progress). */
   const celebrateProgressRef = useRef(0);
-  /** Ensures onFirstProgressMilestone runs only once per mount. */
-  const firstProgressMilestoneFiredRef = useRef(false);
   const celebrateUntilRef = useRef(0);
   const celebrateTimerRef = useRef<number | null>(null);
+  const coinBurstTimersRef = useRef<number[]>([]);
   const [cursorFxCelebrate, setCursorFxCelebrate] = useState(false);
   const [cursorFxBurstNonce, setCursorFxBurstNonce] = useState(0);
   const [cursorFxBurstCount, setCursorFxBurstCount] = useState(() =>
@@ -1868,8 +2051,8 @@ export function ScratchPrototype({
   const [coinPopNonce, setCoinPopNonce] = useState(0);
   /** Last 10% award amount — floating +N chip on StageCoinCount. */
   const [coinAwardFlash, setCoinAwardFlash] = useState(0);
-  /** Bottom coin badge — visible on paid play; free play hides it until an award (there is none). */
-  const [coinBadgeShown, setCoinBadgeShown] = useState(!freePlayLaunch);
+  /** Bottom coin badge — hidden until a coin lands, then hides after the finger lifts. */
+  const [coinBadgeShown, setCoinBadgeShown] = useState(false);
   const [coinBadgeLeaving, setCoinBadgeLeaving] = useState(false);
   /** Remount shell so enter-bl replays when re-showing from hidden. */
   const [coinBadgeEnterKey, setCoinBadgeEnterKey] = useState(0);
@@ -1903,8 +2086,8 @@ export function ScratchPrototype({
       worldPoint?: Vec2 | null,
       finalize?: boolean,
       strokeUvs?: ReadonlyArray<{ u: number; v: number }>,
-    ) => void
-  >(() => undefined);
+    ) => number
+  >(() => 0);
   const addScratchRef = useRef<(clientX: number, clientY: number) => void>(
     () => undefined,
   );
@@ -1937,11 +2120,22 @@ export function ScratchPrototype({
     scheduleCoinBadgeIdleHide();
   }
 
+  function clearCoinBurstTimers() {
+    for (const id of coinBurstTimersRef.current) window.clearTimeout(id);
+    coinBurstTimersRef.current = [];
+  }
+
+  /** Clears the "celebrate off" timer only. Stacked coin pops stay scheduled. */
   function clearCelebrateTimer() {
     if (celebrateTimerRef.current !== null) {
       window.clearTimeout(celebrateTimerRef.current);
       celebrateTimerRef.current = null;
     }
+  }
+
+  function clearCelebrateFx() {
+    clearCelebrateTimer();
+    clearCoinBurstTimers();
   }
 
   function clearCoinBadgeIdleTimer() {
@@ -1966,8 +2160,6 @@ export function ScratchPrototype({
   }
 
   function beginCoinBadgeIdleLeave() {
-    // Paid play keeps the coin count up. Free play never awards, so it stays hidden.
-    if (!freePlayLaunch) return;
     if (!coinBadgeShownRef.current || coinBadgeLeavingRef.current) return;
     if (isScratchingRef.current) return;
 
@@ -2012,40 +2204,211 @@ export function ScratchPrototype({
   ) {
     // Session may still be resolving on first paint — leave hand empty; the
     // card+auth effect re-runs once `authed` becomes true.
-    if (!authed || freePlayLaunch) {
+    if (!authed) {
       handStartGenRef.current += 1;
       handIdRef.current = "";
       handCardIdRef.current = null;
-      practiceRef.current = freePlayLaunch;
+      practiceRef.current = false;
+      coinAwardsDisabledRef.current = false;
+      pendingMilestonesRef.current = [];
       return;
     }
-    if (isScratchHandQuotaExhausted()) return;
     const key = cardId?.trim() || "";
-    // Mesh reload / Strict Mode remount for the same card must not burn quota.
+    // Mesh reload / Strict Mode remount for the same visit must not start a duplicate hand.
+    // `force` is a replay of this card — its old hand is already claimed.
     if (!opts?.force && handIdRef.current && handCardIdRef.current === key) {
       return;
     }
     handIdRef.current = "";
     handCardIdRef.current = key;
     practiceRef.current = false;
+    coinAwardsDisabledRef.current = false;
+    pendingMilestonesRef.current = [];
     const gen = ++handStartGenRef.current;
-    void startScratchHand(cardId || undefined).then((result) => {
+    void startScratchHand(cardId || undefined, {
+      visit: playVisit,
+    }).then((result) => {
       if (gen !== handStartGenRef.current) return;
       if (result?.handId) {
         handIdRef.current = result.handId;
         handCardIdRef.current = key;
-        // Owned-card replays still award. Only the theme toggle skips minting.
-        practiceRef.current = freePlayLaunch;
+        setHandCurrency(result.currency === "diamonds" ? "diamonds" : "coins");
+        // Owned-card replays still award. Free play shows the win, then
+        // gives it back — it must not skip minting.
+        practiceRef.current = false;
+        flushHeldScratchMilestones(result.handId);
         return;
       }
-      // Failed / quota — allow a later force retry if needed.
-      practiceRef.current = false;
+      // Failed / quota — skip awards so the HUD cannot show coins refreshWallet
+      // will later wipe. A later force retry can start a new hand.
+      coinAwardsDisabledRef.current = true;
+      pendingMilestonesRef.current = [];
       if (handCardIdRef.current === key) handCardIdRef.current = null;
     });
   }
 
+  function showFreePlayPrize(coins: number, diamonds: number) {
+    const coinAward = Math.max(0, Math.trunc(coins));
+    const diamondAward = Math.max(0, Math.trunc(diamonds));
+    if (coinAward > 0) {
+      addCoins(coinAward);
+      freePlayCreditRef.current.coins += coinAward;
+    }
+    if (diamondAward > 0) {
+      addDiamonds(diamondAward);
+      freePlayCreditRef.current.diamonds += diamondAward;
+    }
+  }
+
+  function creditScratchMilestone(milestone: number, handId: string) {
+    const award = rollSparkleCoinAward();
+    const cardId = selectedCardId || undefined;
+    const paysDiamonds = handCurrency === "diamonds";
+    queueMicrotask(() => {
+      showCoinBadge();
+      if (!paysDiamonds) {
+        addCoins(award.amount);
+        if (freePlayLaunch) freePlayCreditRef.current.coins += award.amount;
+        else noteCoinsReceived(award.amount);
+      }
+      setCoinAwardFlash(award.amount);
+      setCoinPopNonce((n) => n + 1);
+      playSparkleCoinSound(award.soundSrc);
+      // Persist only with a server-issued hand — forged client ids are rejected.
+      // Free play is juice only: the wallet is put back when the card ends.
+      // Do not merge the persist wallet snapshot (see scratchCoinReward).
+      if (handId && authed && !freePlayLaunch) {
+        void claimScratchCoins({
+          handId,
+          milestone,
+          cardId,
+          amount: award.amount,
+        }).then((claimed) => {
+          if (!claimed || claimed.currency !== "diamonds") return;
+          const paid = Math.max(0, Math.trunc(claimed.diamonds ?? 0));
+          if (paid <= 0) return;
+          addDiamonds(paid);
+          if (freePlayLaunch) freePlayCreditRef.current.diamonds += paid;
+        });
+      }
+      // Milestone counts as activity — hold longer so +N / count-up can read.
+      huntHintActivityAtRef.current = performance.now();
+      scheduleCoinBadgeIdleHide(COIN_BADGE_AWARD_HOLD_MS);
+    });
+  }
+
+  function flushHeldScratchMilestones(handId: string) {
+    const held = pendingMilestonesRef.current;
+    pendingMilestonesRef.current = [];
+    for (const milestone of held) {
+      creditScratchMilestone(milestone, handId);
+    }
+  }
+
+  function discardDeferredAutoCoins() {
+    autoCoinEpochRef.current += 1;
+    if (autoCoinRevealTimerRef.current !== null) {
+      window.clearTimeout(autoCoinRevealTimerRef.current);
+      autoCoinRevealTimerRef.current = null;
+    }
+    deferredMatchIndicesRef.current = [];
+    pendingBodyFindHitsRef.current = null;
+    deferredSymbolCoinsRef.current = null;
+    autoCoinsHeldRef.current = false;
+    autoCoinPhaseRef.current = "idle";
+  }
+
+  /** Last coin landed (or the safety timer): the result may proceed. */
+  function releaseAutoCoinFlightHold() {
+    if (autoCoinPhaseRef.current !== "flying") return;
+    if (autoCoinRevealTimerRef.current !== null) {
+      window.clearTimeout(autoCoinRevealTimerRef.current);
+      autoCoinRevealTimerRef.current = null;
+    }
+    autoCoinPhaseRef.current = "idle";
+    autoCoinsHeldRef.current = false;
+    tryResolveGame();
+  }
+
+  function armAutoCoinFlightHold(flown: number) {
+    autoCoinPhaseRef.current = "flying";
+    autoCoinsHeldRef.current = true;
+    const epoch = autoCoinEpochRef.current;
+    const staggerMs = Math.max(COIN_FLIGHT_STAGGER_MS, MATCH_FLIGHT_STAGGER_MS);
+    const safetyMs =
+      MATCH_REVEAL_DOT_MS +
+      MATCH_SEQUENCE_MS +
+      staggerMs * Math.max(0, flown - 1) +
+      500;
+    if (autoCoinRevealTimerRef.current !== null) {
+      window.clearTimeout(autoCoinRevealTimerRef.current);
+    }
+    autoCoinRevealTimerRef.current = window.setTimeout(() => {
+      autoCoinRevealTimerRef.current = null;
+      if (epoch !== autoCoinEpochRef.current) return;
+      releaseAutoCoinFlightHold();
+    }, safetyMs);
+  }
+
+  /** Fly queued matches and credit sparkle coins now that the hunt is done. */
+  function flushDeferredAutoCoins() {
+    if (autoCoinPhaseRef.current === "flying") return;
+    if (autoCoinRevealTimerRef.current !== null) {
+      window.clearTimeout(autoCoinRevealTimerRef.current);
+      autoCoinRevealTimerRef.current = null;
+    }
+    const indices = deferredMatchIndicesRef.current;
+    deferredMatchIndicesRef.current = [];
+    const hits = pendingBodyFindHitsRef.current;
+    pendingBodyFindHitsRef.current = null;
+    const symbolCoins = deferredSymbolCoinsRef.current;
+    deferredSymbolCoinsRef.current = null;
+
+    if (hits) {
+      bodyFindHitsRef.current = hits;
+      setBodyFindHits(hits);
+    }
+    const flown = indices.length > 0 ? spawnBodyMatchFlights(indices) : 0;
+    const legacyFlown =
+      symbolCoins && symbolCoins.to > symbolCoins.from
+        ? spawnSymbolCoins(symbolCoins.from, symbolCoins.to, symbolCoins.world)
+        : 0;
+    const showing = flown + legacyFlown;
+    // Drop the hold for this call so the banked sparkle bands can credit.
+    autoCoinsHeldRef.current = false;
+    autoCoinPhaseRef.current = "idle";
+    maybeCelebrateScratchProgress(progressRef.current);
+    if (showing > 0) {
+      armAutoCoinFlightHold(showing);
+    } else {
+      tryResolveGame();
+    }
+  }
+
+  function scheduleAutoCoinReveal() {
+    autoCoinsHeldRef.current = true;
+    autoCoinPhaseRef.current = "waiting";
+    if (autoCoinRevealTimerRef.current !== null) return;
+    const epoch = autoCoinEpochRef.current;
+    autoCoinRevealTimerRef.current = window.setTimeout(() => {
+      autoCoinRevealTimerRef.current = null;
+      if (epoch !== autoCoinEpochRef.current) return;
+      flushDeferredAutoCoins();
+    }, AUTO_SCRATCH_COIN_REVEAL_MS);
+  }
+
   /** 10% progress beat: credit wallet coins; arm fairy-dust when FX allows. */
   function maybeCelebrateScratchProgress(nextProgress: number) {
+    if (
+      shouldDeferAutoScratchCoins({
+        autoEnabled: autoScratchRef.current.enabled,
+        symbolsFound: revealedSymbolsRef.current,
+        symbolTotal: SYMBOL_SLOT_COUNT,
+        revealPending: autoCoinPhaseRef.current === "waiting",
+      })
+    ) {
+      return;
+    }
     const milestones = crossedProgressMilestones(
       celebrateProgressRef.current,
       nextProgress,
@@ -2054,38 +2417,27 @@ export function ScratchPrototype({
     if (milestones.length === 0) return;
     const crossed = milestones[milestones.length - 1];
 
-    if (onFirstProgressMilestone && !firstProgressMilestoneFiredRef.current) {
-      firstProgressMilestoneFiredRef.current = true;
-      onFirstProgressMilestone();
-    }
-    // Award local sparkle coins on paid hands. Free play (theme toggle) skips awards.
+    // Award sparkle coins on every hand, including a replay. Free play shows
+    // them too, then gives the wallet back when the card ends.
     // Batched frames can cross several bands; each band is its own award.
-    for (const milestone of milestones) {
-      if (freePlayLaunch || practiceRef.current) break;
-      const award = rollSparkleCoinAward();
-      const handId = handIdRef.current;
-      const cardId = selectedCardId || undefined;
-      queueMicrotask(() => {
-        showCoinBadge();
-        addCoins(award.amount);
-        noteCoinsReceived(award.amount);
-        setCoinAwardFlash(award.amount);
-        setCoinPopNonce((n) => n + 1);
-        playSparkleCoinSound(award.soundSrc);
-        // Persist only with a server-issued hand — forged client ids are rejected.
-        // Do not merge the persist wallet snapshot (see scratchCoinReward).
-        if (authed && handId) {
-          persistScratchCoins({
-            handId,
-            milestone,
-            cardId,
-            amount: award.amount,
-          });
-        }
-        // Milestone counts as activity — hold longer so +N / count-up can read.
-        huntHintActivityAtRef.current = performance.now();
-        scheduleCoinBadgeIdleHide(COIN_BADGE_AWARD_HOLD_MS);
-      });
+    // Signed-in awards wait for a server hand — see scratchCoinAwardAction.
+    const awardAction = scratchCoinAwardAction({
+      freePlay: false,
+      practice: practiceRef.current,
+      coinsDisabled: coinAwardsDisabledRef.current,
+      authed,
+      handId: handIdRef.current,
+    });
+    if (awardAction === "hold") {
+      pendingMilestonesRef.current.push(...milestones);
+    } else if (awardAction === "persist") {
+      for (const milestone of milestones) {
+        creditScratchMilestone(milestone, handIdRef.current);
+      }
+    } else if (awardAction === "local") {
+      for (const milestone of milestones) {
+        creditScratchMilestone(milestone, "");
+      }
     }
 
     let reducedMotion = false;
@@ -2098,20 +2450,36 @@ export function ScratchPrototype({
     }
     if (!cursorFxRef.current.fairyDust || reducedMotion) return;
 
-    const celebrateMs = celebrateDurationMs(CURSOR_FX_DEVICE.coarsePointer);
-    celebrateUntilRef.current = performance.now() + celebrateMs;
+    const coarse = CURSOR_FX_DEVICE.coarsePointer;
+    const bursts = stackedCelebrateBurstCounts(milestones, coarse);
+    const celebrateMs = celebrateDurationMs(coarse);
+    const showerMs = Math.max(0, bursts.length - 1) * STACKED_COIN_BURST_STAGGER_MS;
+    celebrateUntilRef.current = performance.now() + celebrateMs + showerMs;
     setCursorFxCelebrate(true);
-    setCursorFxBurstCount(
-      celebrateBurstCount(crossed, CURSOR_FX_DEVICE.coarsePointer),
-    );
+    setCursorFxBurstCount(bursts[0] ?? celebrateBurstCount(crossed, coarse));
     setCursorFxBurstNonce((n) => n + 1);
-    clearCelebrateTimer();
+    clearCelebrateFx();
+    for (let i = 1; i < bursts.length; i += 1) {
+      const count = bursts[i];
+      const id = window.setTimeout(() => {
+        coinBurstTimersRef.current = coinBurstTimersRef.current.filter(
+          (timerId) => timerId !== id,
+        );
+        setCursorFxBurstCount(count);
+        setCursorFxBurstNonce((n) => n + 1);
+        celebrateUntilRef.current = Math.max(
+          celebrateUntilRef.current,
+          performance.now() + 700,
+        );
+      }, i * STACKED_COIN_BURST_STAGGER_MS);
+      coinBurstTimersRef.current.push(id);
+    }
     celebrateTimerRef.current = window.setTimeout(() => {
       celebrateTimerRef.current = null;
       if (performance.now() >= celebrateUntilRef.current) {
         setCursorFxCelebrate(false);
       }
-    }, celebrateMs + 40);
+    }, celebrateMs + showerMs + 40);
   }
   // Phones hide the side panel, so the scratch-zoom config lives behind a gear
   // button that opens this sheet.
@@ -2212,6 +2580,11 @@ export function ScratchPrototype({
         armStartIntro(themeKeyForCard(card));
       }
     });
+    // Theme intros are off in product builds — the game pair must start inside
+    // this gesture or iOS leaves the WebGL stage black until the first scratch.
+    if (!introActiveRef.current) {
+      kickGameVideos();
+    }
     const video = introVideoElRef.current;
     if (video && introActiveRef.current) {
       void playThemeIntro(video, () => effectiveSoundEffect()).then(
@@ -2348,9 +2721,10 @@ export function ScratchPrototype({
       return;
     }
 
-    const url = themeKey
-      ? (themeIntroByKeyRef.current.get(themeKey.toLowerCase()) ?? "")
-      : "";
+    const url =
+      THEME_INTROS_ENABLED && themeKey
+        ? (themeIntroByKeyRef.current.get(themeKey.toLowerCase()) ?? "")
+        : "";
     // Always park game clips until intro/countdown finish — playlist used to
     // start with gameVideosReady=true and immediately dissolve the cover.
     setGameVideosReady(false);
@@ -2414,6 +2788,7 @@ export function ScratchPrototype({
       // Lab stays in docked hunt UI across card resets.
       setTopBarPhase("docked");
       topBarPhaseRef.current = "docked";
+      setDebugForceRevealed(true);
       setIntroGateActive(false);
       introGateActiveRef.current = false;
       setShowIntroCountdown(false);
@@ -2423,6 +2798,7 @@ export function ScratchPrototype({
     } else {
       setTopBarPhase("center");
       topBarPhaseRef.current = "center";
+      setDebugForceRevealed(false);
       // Card-load effect runs after armHandStartIntro in the same commit. Don't
       // wipe a hand-start 3-2-1 that was just armed (or the over-intro flag stays
       // set and the post-dock countdown is skipped forever).
@@ -2452,9 +2828,70 @@ export function ScratchPrototype({
     }, dockMs);
   }
 
+  /** Lab/`?debug=1`: snap (or replay) center → docked → showcase without hunting. */
+  function goMotionDebugStage(target: TopBarPhase) {
+    clearIntroDockTimer();
+    clearGameResultTimer();
+    if (gameResultLeaveTimerRef.current !== null) {
+      window.clearTimeout(gameResultLeaveTimerRef.current);
+      gameResultLeaveTimerRef.current = null;
+    }
+    resetGameOutcome();
+    setMotionResult(null);
+    clearPendingMotionResult();
+    setPackRevealFailed(false);
+    packRevealBlockedRef.current = false;
+
+    // Unlock the pad the way a finished intro would — bar won't mount otherwise.
+    setDebugStageArmed(true);
+    setEntryReady(true);
+    entryReadyRef.current = true;
+    handStartIntroDoneRef.current = true;
+    handCountdownDoneRef.current = true;
+    handStartCountdownOverIntroRef.current = false;
+    setHandStartIntroResolved(true);
+    setHandStartCountdownPending(false);
+    setIntroGateActive(false);
+    introGateActiveRef.current = false;
+    setShowIntroCountdown(false);
+    showIntroCountdownRef.current = false;
+    setGameVideosReady(true);
+    dismissThemeIntro({ immediate: true });
+    requestAnimationFrame(() => kickGameVideos());
+
+    if (target === "center") {
+      setDebugForceRevealed(false);
+      setTopBarPhase("center");
+      topBarPhaseRef.current = "center";
+      setTopBarRound((n) => n + 1);
+      return;
+    }
+
+    setDebugForceRevealed(true);
+    if (target === "docked") {
+      // Replay the climb: land on center for a frame, then dock.
+      if (topBarPhaseRef.current !== "center") {
+        setTopBarPhase("center");
+        topBarPhaseRef.current = "center";
+        requestAnimationFrame(() => {
+          setTopBarPhase("docked");
+          topBarPhaseRef.current = "docked";
+        });
+        return;
+      }
+      setTopBarPhase("docked");
+      topBarPhaseRef.current = "docked";
+      return;
+    }
+
+    setTopBarPhase("showcase");
+    topBarPhaseRef.current = "showcase";
+  }
+
   function onTopBarAllRevealed() {
     setTopBarPhase("docked");
     topBarPhaseRef.current = "docked";
+    setDebugForceRevealed(true);
     // Lab: land docked with icons locked in; no countdown gate.
     if (skipToPlay) {
       setIntroGateActive(false);
@@ -2549,6 +2986,12 @@ export function ScratchPrototype({
     handStartIntroDoneRef.current = false;
     handCountdownDoneRef.current = false;
     setHandStartIntroResolved(false);
+    setHandStartResetEpoch((n) => n + 1);
+    if (!THEME_INTROS_ENABLED) {
+      themeIntroByKeyRef.current = new Map();
+      setThemeIntrosReady(true);
+      return;
+    }
     setThemeIntrosReady(false);
     let cancelled = false;
     void fetchThemes()
@@ -2556,7 +2999,7 @@ export function ScratchPrototype({
         if (cancelled) return;
         const map = new Map<string, string>();
         for (const theme of themes) {
-          const url = theme.intro?.trim();
+          const url = theme.intro?.trim() || "";
           if (!url) continue;
           map.set(theme.id.toLowerCase(), url);
           map.set(theme.label.toLowerCase(), url);
@@ -2604,7 +3047,14 @@ export function ScratchPrototype({
       setHandStartIntroResolved(false);
     }
     armHandStartIntro(selectedCardId, gameSession);
-  }, [gameMode, gameSession, selectedCardId, themeIntrosReady, entryReady]);
+  }, [
+    gameMode,
+    gameSession,
+    selectedCardId,
+    themeIntrosReady,
+    entryReady,
+    handStartResetEpoch,
+  ]);
 
   // Collection / StageNav playlist entry (no deal hub session).
   // Armed from the card-switch effect below so resetMatchRound can't wipe it.
@@ -2765,8 +3215,8 @@ export function ScratchPrototype({
     const render = () => {
       try {
         if (cancelled) return;
-        // Showcase / result owns the screen — skip GL + video sync.
-        if (motionResultRef.current || topBarPhaseRef.current === "showcase") {
+        // No-match overlay owns the screen — skip GL + video sync.
+        if (motionResultRef.current) {
           return;
         }
         const active = ensureRenderer();
@@ -2858,6 +3308,7 @@ export function ScratchPrototype({
         const autoBudget = resolveAutoScratchBudget({
           coarsePointer: CURSOR_FX_DEVICE.coarsePointer,
         });
+        let autoNotedSound = false;
         if (
           autoActive &&
           (autoSettings.enabled || huntComplete) &&
@@ -2865,61 +3316,142 @@ export function ScratchPrototype({
           trackedSample &&
           gameResultPendingRef.current === null
         ) {
-          // Paint every stamp, but finalize (symbol GPU probes, progress,
-          // milestones, resolve) once per frame — same as manual strokes.
-          const autoStamps: { u: number; v: number }[] = [];
+          // Paint path stamps before the fill pass so reveal flags are current.
+          // Finalize (symbol probes, progress, resolve) once, on the last stamp.
           const path = autoPathRef.current;
+          const pathPoints: { u: number; v: number }[] = [];
           if (path.length > 0 && autoPathIndexRef.current < path.length) {
             autoPathProgressRef.current += autoSettings.speed * dt;
             while (
               autoPathProgressRef.current >= 1 &&
               autoPathIndexRef.current < path.length &&
-              autoStamps.length < autoBudget.maxPerFrame
+              pathPoints.length < autoBudget.maxPerFrame
             ) {
               autoPathProgressRef.current -= 1;
               const pt = path[autoPathIndexRef.current];
-              autoStamps.push({ u: pt.x, v: pt.y });
+              pathPoints.push({ u: pt.x, v: pt.y });
               autoPathIndexRef.current += 1;
             }
           }
 
+          let fresh = false;
+          let stamped = 0;
+          const paintAutoStamp = (
+            u: number,
+            v: number,
+            finalize: boolean,
+            strokeUvs?: ReadonlyArray<{ u: number; v: number }>,
+          ) => {
+            const newCells = applyScratchAtUvRef.current(
+              u,
+              v,
+              AUTO_SCRATCH_RADIUS,
+              sampleMeshUvToWorld(trackedSample, u, v),
+              finalize,
+              strokeUvs,
+            );
+            const prev = lastStampUvRef.current;
+            fresh = noteStrokeStamp(
+              strokeFreshnessRef.current,
+              newCells,
+              prev ? Math.hypot(u - prev.u, v - prev.v) : 0,
+              AUTO_SCRATCH_RADIUS,
+              scratchCoverageRef.current.size,
+            );
+            lastStampUvRef.current = { u, v };
+            stamped += 1;
+          };
+
           const pathDone =
             path.length === 0 || autoPathIndexRef.current >= path.length;
-          const sampleCount = revealSamplesRef.current.length;
-          const garmentComplete = isGarmentFullyRevealed(
-            progressRef.current,
-            revealedCountRef.current,
-            sampleCount,
-            true,
-          );
-          if (!garmentComplete && sampleCount > 0 && pathDone) {
-            const samples = revealSamplesRef.current;
-            const revealed = revealedRef.current;
-            let filled = 0;
-            for (
-              let i = 0;
-              i < samples.length && filled < autoBudget.fillBatch;
-              i += 1
-            ) {
-              if (revealed[i]) continue;
-              const pt = samples[i];
-              autoStamps.push({ u: pt.x, v: pt.y });
-              filled += 1;
+          if (!pathDone) {
+            for (let i = 0; i < pathPoints.length; i += 1) {
+              const stamp = pathPoints[i];
+              const isLast = i === pathPoints.length - 1;
+              paintAutoStamp(
+                stamp.u,
+                stamp.v,
+                isLast,
+                isLast ? pathPoints : undefined,
+              );
+            }
+          } else {
+            for (const stamp of pathPoints) {
+              paintAutoStamp(stamp.u, stamp.v, false);
+            }
+            const sampleCount = revealSamplesRef.current.length;
+            const garmentComplete = isGarmentFullyRevealed(
+              progressRef.current,
+              revealedCountRef.current,
+              sampleCount,
+              true,
+            );
+            const fillPoints: { u: number; v: number }[] = [];
+            if (!garmentComplete && sampleCount > 0) {
+              const samples = revealSamplesRef.current;
+              const revealed = revealedRef.current;
+              for (
+                let i = 0;
+                i < samples.length && fillPoints.length < autoBudget.fillBatch;
+                i += 1
+              ) {
+                if (revealed[i]) continue;
+                fillPoints.push({ u: samples[i].x, v: samples[i].y });
+              }
+            }
+            const frameStamps = pathPoints.concat(fillPoints);
+            if (fillPoints.length > 0) {
+              for (let i = 0; i < fillPoints.length; i += 1) {
+                const stamp = fillPoints[i];
+                const isLast = i === fillPoints.length - 1;
+                paintAutoStamp(
+                  stamp.u,
+                  stamp.v,
+                  isLast,
+                  isLast ? frameStamps : undefined,
+                );
+              }
+            } else if (pathPoints.length > 0) {
+              const last = pathPoints[pathPoints.length - 1];
+              applyScratchAtUvRef.current(
+                last.u,
+                last.v,
+                AUTO_SCRATCH_RADIUS,
+                sampleMeshUvToWorld(trackedSample, last.u, last.v),
+                true,
+                pathPoints,
+              );
             }
           }
-
-          for (let i = 0; i < autoStamps.length; i += 1) {
-            const stamp = autoStamps[i];
-            const isLast = i === autoStamps.length - 1;
-            applyScratchAtUvRef.current(
-              stamp.u,
-              stamp.v,
-              AUTO_SCRATCH_RADIUS,
-              sampleMeshUvToWorld(trackedSample, stamp.u, stamp.v),
-              isLast,
-              isLast ? autoStamps : undefined,
-            );
+          if (stamped > 0) {
+            noteScratchStamp(fresh);
+            autoScratchSoundingRef.current = true;
+            autoNotedSound = true;
           }
+        }
+        const autoStillScratching =
+          autoActive &&
+          (autoSettings.enabled || huntComplete) &&
+          !isBodyScratchLocked() &&
+          trackedSample != null &&
+          gameResultPendingRef.current === null &&
+          !isGarmentFullyRevealed(
+            progressRef.current,
+            revealedCountRef.current,
+            revealSamplesRef.current.length,
+            true,
+          );
+        if (
+          autoScratchSoundingRef.current &&
+          !autoNotedSound &&
+          !drawingRef.current &&
+          !autoStillScratching
+        ) {
+          // Stroke finished — let the clip ring out, same as lifting a finger.
+          endScratchSoundStroke();
+          resetStrokeFreshness(strokeFreshnessRef.current);
+          lastStampUvRef.current = null;
+          autoScratchSoundingRef.current = false;
         }
 
         if (
@@ -3258,25 +3790,28 @@ export function ScratchPrototype({
                 ? fromUrl
                 : (remaining[0]?.id ?? ordered[0]!.id);
             if (pending) {
-              // Win/no-win overlay first — arm 3-2-1 only for the next card.
+              // Result first — arm 3-2-1 only for the next card.
               deferIntroForPendingResultRef.current = true;
               pendingResultCardIdRef.current = pending.cardId;
             }
             setSelectedCardId(startId);
             if (pending) {
-              const coins = Math.max(0, pending.coins ?? 0);
-              const diamonds = Math.max(
-                0,
-                pending.diamonds ?? (pending.prize > 0 ? pending.prize : 0),
-              );
-              setMotionResult({
-                win: pending.prize > 0 && (coins > 0 || diamonds > 0),
-                coins,
-                diamonds,
-                current: pending.current,
-                total: pending.total,
-                resultId: `${pending.cardId}:${coins}:${diamonds}:${pending.current}`,
-              });
+              const pendingWin = motionWinPayloadFromPending(pending);
+              if (pendingWin) {
+                memoryNavigate(motionWinHref(window.location.search), {
+                  replace: true,
+                  state: pendingWin,
+                });
+                return;
+              }
+              const pendingNowin = motionNowinPayloadFromPending(pending);
+              if (pendingNowin) {
+                memoryNavigate(motionNowinHref(window.location.search), {
+                  replace: true,
+                  state: pendingNowin,
+                });
+                return;
+              }
             }
             return;
           }
@@ -3447,14 +3982,14 @@ export function ScratchPrototype({
     revealedCountRef.current = 0;
     progressRef.current = 0;
     celebrateProgressRef.current = 0;
-    clearCelebrateTimer();
+    clearCelebrateFx();
     setCursorFxCelebrate(false);
     setCoinPopNonce(0);
     setCoinAwardFlash(0);
     clearCoinBadgeIdleTimer();
     setCoinBadgeLeaving(false);
-    coinBadgeShownRef.current = !freePlayLaunch;
-    setCoinBadgeShown(!freePlayLaunch);
+    coinBadgeShownRef.current = false;
+    setCoinBadgeShown(false);
     claimedRef.current = false;
     fgParkedRef.current = false;
     huntHintActivityAtRef.current = performance.now();
@@ -3469,7 +4004,7 @@ export function ScratchPrototype({
     autoPathProgressRef.current = 0;
     resetMatchRound();
     setClaimed(false);
-    publishRevealedSymbols(0);
+    setRevealedSymbols(0);
     setLitSymbolSlots(Array.from({ length: SYMBOL_SLOT_COUNT }, () => false));
     setFrameDiscoveryBatches([]);
     frameDiscoveryKeyRef.current = 0;
@@ -3479,6 +4014,7 @@ export function ScratchPrototype({
       { length: SYMBOL_SLOT_COUNT },
       () => false,
     );
+    discardDeferredAutoCoins();
     setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
     setShakingTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
     setShakeDelayMs(Array.from({ length: TOP_SYMBOL_COUNT }, () => 0));
@@ -3495,17 +4031,20 @@ export function ScratchPrototype({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCardId, card?.id, card?.mesh, labRestartToken]);
 
-  // One server hand per card identity (not per mesh reload). Re-runs when auth
+  // One server hand per card visit (not per mesh reload). Re-runs when auth
   // lands so a cold first paint that skipped while `!authed` still gets a hand.
-  // A lab replay of the same card must start a new hand: the old one's
-  // milestones are already claimed server-side.
+  // A later visit of this card needs a new hand: the old one's milestones
+  // are already claimed server-side.
   useEffect(() => {
     if (!card?.id) return;
     const labRestarted = handLabRestartTokenRef.current !== labRestartToken;
     if (authed) handLabRestartTokenRef.current = labRestartToken;
-    beginScratchHand(card.id, labRestarted ? { force: true } : undefined);
+    beginScratchHand(
+      card.id,
+      labRestarted || playVisit > 0 ? { force: true } : undefined,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- beginScratchHand closes over authed
-  }, [selectedCardId, card?.id, labRestartToken, authed]);
+  }, [selectedCardId, card?.id, labRestartToken, authed, playVisit]);
 
   // Product play: arm theme intro + 3-2-1 after Tap to play, in an effect that
   // does NOT share a resetMatchRound with the card-switch path (that race was
@@ -3516,7 +4055,15 @@ export function ScratchPrototype({
     if (!entryReady || !card) return;
     if (!skipToPlay && !themeIntrosReady) return;
     armStartIntro(themeKeyForCard(card));
-  }, [gameMode, entryReady, themeIntrosReady, card?.id, skipToPlay, labRestartToken]);
+  }, [
+    gameMode,
+    entryReady,
+    themeIntrosReady,
+    card?.id,
+    skipToPlay,
+    labRestartToken,
+    handStartResetEpoch,
+  ]);
 
   // Rebuild the reveal sample grid whenever the mesh changes, recomputing which
   // samples are already revealed from the current marks (usually empty after a
@@ -3554,7 +4101,7 @@ export function ScratchPrototype({
       ? revealedPointsRef.current.filter(Boolean).length
       : revealedSymbolCount(next, autoScratchRef.current.enabled);
     revealedSymbolsRef.current = nextSymbolCount;
-    publishRevealedSymbols(nextSymbolCount);
+    setRevealedSymbols(nextSymbolCount);
     if (!hasBodySymbols && nextSymbolCount > 0) {
       setLitSymbolSlots(
         Array.from(
@@ -3599,16 +4146,25 @@ export function ScratchPrototype({
     const foregroundVideo = foregroundVideoRef.current;
     if (!bottomVideo || !foregroundVideo) return;
 
+    const prepareMutedInline = (video: HTMLVideoElement) => {
+      video.muted = true;
+      video.defaultMuted = true;
+      video.setAttribute("muted", "");
+      video.playsInline = true;
+      video.setAttribute("playsinline", "");
+      video.setAttribute("webkit-playsinline", "");
+    };
+    prepareMutedInline(bottomVideo);
+    prepareMutedInline(foregroundVideo);
+
     // Theme intro + two game clips = three decoders. Safari/iOS often starves
     // the game pair and leaves a black WebGL stage after 3-2-1. While the
     // intro is up, fully unload the card clips so only the intro decodes.
-    // Currency result also owns media (static backdrop + next-card warm load).
+    // No-match overlay owns media (static backdrop + next-card warm load).
     if (
       shouldDeferCardVideoAttach({
         introActive: introActiveRef.current,
-        resultOverlayActive:
-          motionResultRef.current != null ||
-          topBarPhaseRef.current === "showcase",
+        resultOverlayActive: motionResultRef.current != null,
       })
     ) {
       if (introActiveRef.current) {
@@ -3620,6 +4176,27 @@ export function ScratchPrototype({
       return;
     }
 
+    let liveBottom = bottomVideo;
+    let liveForeground = foregroundVideo;
+    const warmed = takeWarmedMotionVideos(
+      card.id,
+      card.bottom,
+      card.foreground,
+    );
+    if (warmed) {
+      liveBottom = adoptWarmedMotionVideo(bottomVideo, warmed.bottom);
+      liveForeground = adoptWarmedMotionVideo(
+        foregroundVideo,
+        warmed.foreground,
+      );
+      adoptedWarmRef.current = {
+        bottom: liveBottom,
+        foreground: liveForeground,
+      };
+      bottomVideoRef.current = liveBottom;
+      foregroundVideoRef.current = liveForeground;
+    }
+
     let cancelled = false;
     fgParkedRef.current = false;
     uiStateRef.current = { ...uiStateRef.current, isPaused: false };
@@ -3627,51 +4204,54 @@ export function ScratchPrototype({
     setGameVideosReady(false);
 
     let kicked = false;
-    const kickPlayback = () => {
+    const markReady = () => {
       if (cancelled || kicked) return;
-      // Wait until BOTH videos have at least HAVE_CURRENT_DATA so their first
-      // decoded frame is ready. Firing play() on one while the other is still
-      // buffering creates a startup offset that the soft-seek must then chase.
-      if (bottomVideo.readyState < 2 || foregroundVideo.readyState < 2) return;
-      if (bottomVideo.videoWidth < 2 || foregroundVideo.videoWidth < 2) return;
+      if (liveBottom.readyState < 2 || liveForeground.readyState < 2) return;
+      if (liveBottom.videoWidth < 2 || liveForeground.videoWidth < 2) return;
       kicked = true;
-      const nextDuration = bottomVideo.duration || uiStateRef.current.duration;
+      const nextDuration = liveBottom.duration || uiStateRef.current.duration;
       uiStateRef.current = {
         ...uiStateRef.current,
         duration: nextDuration,
         isPaused: false,
       };
       setDuration(nextDuration);
-
-      const startPair = () => {
-        if (cancelled) return;
-        void Promise.all([bottomVideo.play(), foregroundVideo.play()])
-          .then(() => {
-            if (!cancelled) setGameVideosReady(true);
-          })
-          .catch(() => undefined);
-      };
-
-      // Play from the already-decoded first frame. Seeking to 0 after a src
-      // attach fires waiting and flashes a black decoder frame.
-      startPair();
+      setGameVideosReady(true);
+    };
+    const kickPlayback = () => {
+      if (cancelled) return;
+      // iOS often will not decode a first frame until play() — don't wait for
+      // HAVE_CURRENT_DATA before calling it or the stage stays black.
+      void Promise.all([liveBottom.play(), liveForeground.play()])
+        .then(() => {
+          markReady();
+        })
+        .catch(() => undefined);
+      markReady();
     };
 
     // Reuse the same two <video> elements and swap src (no React key remount).
     // Safari releases the previous decoder only when we unload before load.
+    // Win-page warmup already decoded into parked nodes — skip a second load.
     void (async () => {
+      const loading = warmed
+        ? Promise.resolve()
+        : Promise.all([
+            loadVideoSrc(liveBottom, card.bottom),
+            loadVideoSrc(liveForeground, card.foreground),
+          ]);
+      // Kick decode immediately; loadVideoSrc waits on a frame that iOS will
+      // not produce until play() has been attempted.
+      kickPlayback();
       try {
-        await Promise.all([
-          loadVideoSrc(bottomVideo, card.bottom),
-          loadVideoSrc(foregroundVideo, card.foreground),
-        ]);
+        await loading;
       } catch {
         if (!cancelled) setGameVideosReady(true);
         return;
       }
       if (cancelled) return;
-      bottomVideo.addEventListener("canplay", kickPlayback);
-      foregroundVideo.addEventListener("canplay", kickPlayback);
+      liveBottom.addEventListener("canplay", kickPlayback);
+      liveForeground.addEventListener("canplay", kickPlayback);
       kickPlayback();
     })();
 
@@ -3683,11 +4263,11 @@ export function ScratchPrototype({
     return () => {
       cancelled = true;
       window.clearTimeout(readySafetyId);
-      bottomVideo.removeEventListener("canplay", kickPlayback);
-      foregroundVideo.removeEventListener("canplay", kickPlayback);
+      liveBottom.removeEventListener("canplay", kickPlayback);
+      liveForeground.removeEventListener("canplay", kickPlayback);
       try {
-        bottomVideo.pause();
-        foregroundVideo.pause();
+        liveBottom.pause();
+        liveForeground.pause();
       } catch {
         // ignore
       }
@@ -3713,9 +4293,7 @@ export function ScratchPrototype({
           userPaused: uiStateRef.current.isPaused,
           introActive: introActiveRef.current,
           cardTransitionActive: cardTransitionActiveRef.current,
-          resultOverlayActive:
-            motionResultRef.current != null ||
-            topBarPhaseRef.current === "showcase",
+          resultOverlayActive: motionResultRef.current != null,
         })
       ) {
         return;
@@ -3810,12 +4388,10 @@ export function ScratchPrototype({
 
   function syncScratchZoomTransition(
     canvas: HTMLCanvasElement,
+    durationMs: number,
     settings = scratchZoomRef.current,
   ) {
-    canvas.style.setProperty(
-      "--scratch-zoom-duration",
-      `${settings.durationMs}ms`,
-    );
+    canvas.style.setProperty("--scratch-zoom-duration", `${durationMs}ms`);
     canvas.style.setProperty(
       "--scratch-zoom-easing",
       scratchZoomEasing(settings.bounce),
@@ -3824,7 +4400,7 @@ export function ScratchPrototype({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (canvas) syncScratchZoomTransition(canvas);
+    if (canvas) syncScratchZoomTransition(canvas, scratchZoom.zoomInMs);
   }, [scratchZoom]);
 
   function updateScratchZoom(patch: Partial<ScratchZoomSettings>) {
@@ -3837,8 +4413,21 @@ export function ScratchPrototype({
     if (patch.enabled && isBodyScratchLocked()) {
       return;
     }
-    if (patch.enabled && soundEnabledRef.current)
+    if (patch.enabled && soundEnabledRef.current) {
       ensureSymbolAudio(symbolAudioRef.current);
+      preloadScratchSounds();
+    }
+    if (patch.enabled === false && autoScratchRef.current.enabled) {
+      autoScratchRef.current = { ...autoScratchRef.current, enabled: false };
+      if (autoCoinPhaseRef.current !== "flying") {
+        const queued =
+          deferredMatchIndicesRef.current.length > 0 ||
+          deferredSymbolCoinsRef.current !== null ||
+          autoCoinPhaseRef.current === "waiting" ||
+          celebrateProgressRef.current + 1e-6 < progressRef.current;
+        if (queued) flushDeferredAutoCoins();
+      }
+    }
     setAutoScratch((current) => ({ ...current, ...patch }));
   }
 
@@ -3949,19 +4538,26 @@ export function ScratchPrototype({
     });
     if (cursorFxRef.current.fairyDust) {
       const celebrateMs = celebrateDurationMs(CURSOR_FX_DEVICE.coarsePointer);
-      celebrateUntilRef.current = performance.now() + celebrateMs;
+      const now = performance.now();
+      // Keep a banked AutoScratch shower that still has pops left. This burst
+      // used to clear those timers, so the finale ate the coin shower.
+      celebrateUntilRef.current = Math.max(
+        celebrateUntilRef.current,
+        now + celebrateMs,
+      );
       setCursorFxCelebrate(true);
       setCursorFxBurstCount(
         celebrateBurstCount(10, CURSOR_FX_DEVICE.coarsePointer),
       );
       setCursorFxBurstNonce((n) => n + 1);
       clearCelebrateTimer();
+      const waitMs = Math.max(0, celebrateUntilRef.current - now) + 40;
       celebrateTimerRef.current = window.setTimeout(() => {
         celebrateTimerRef.current = null;
         if (performance.now() >= celebrateUntilRef.current) {
           setCursorFxCelebrate(false);
         }
-      }, celebrateMs + 40);
+      }, waitMs);
     }
   }
 
@@ -3984,6 +4580,7 @@ export function ScratchPrototype({
     (!introCover || introLeaving) &&
     !handStartCountdownPending &&
     (!gameMode || gameVideosReady);
+  const bgmSrc = useScratchBgmSrc(card ? themeKeyForCard(card) : "");
   useMotionScratchBgm({
     warm:
       useBodySymbols &&
@@ -3993,6 +4590,7 @@ export function ScratchPrototype({
       !gameResult,
     topBarPhase,
     skipToPlay,
+    src: bgmSrc,
   });
   // Docked 6-slot chrome can paint before play unlock (lab first paint / mesh
   // load). Keep this separate from matchStartUnlocked so scratch stays gated.
@@ -4000,11 +4598,15 @@ export function ScratchPrototype({
     topBarPhase === "docked" && (skipToPlay || matchStartUnlocked);
   // Center foil / docked icon revealer — same window as TopSymbolBar. Cards-left
   // must not paint over theme intro video; it enters with this pad.
+  // Stage debug mounts the pad even when the card mesh has no body symbol
+  // points (juliana_1 currently has none → useBodySymbols stays false).
   const iconRevealerShown =
-    (useBodySymbols || skipToPlay) &&
-    (topChromeBarReady ||
-      (matchStartUnlocked && topBarPhase !== "docked") ||
-      (skipToPlay && topBarPhase === "center"));
+    motionStageDebug && debugStageArmed
+      ? true
+      : (useBodySymbols || skipToPlay) &&
+        (topChromeBarReady ||
+          (matchStartUnlocked && topBarPhase !== "docked") ||
+          (skipToPlay && topBarPhase === "center"));
   const symbolsHuntComplete =
     useBodySymbols && revealedSymbols >= SYMBOL_SLOT_COUNT;
   const huntPhase = resolveHuntPhase({
@@ -4027,92 +4629,17 @@ export function ScratchPrototype({
       ((motionResult.coins ?? 0) > 0 || (motionResult.diamonds ?? 0) > 0),
     ),
   });
-  /** Showcase + win/no-match — clear theme video for look + perf. */
+  /** No-match overlay — hide the theme picture. Showcase keeps it. */
   const clearStageForResult = shouldClearStagePicture({
     topBarPhase,
     motionOutcome,
   });
 
-  // Pause theme decoders as soon as the symbol bar showcase takes the screen
-  // (before YOU WON / NO MATCH mounts). Full unload stays on the result effect.
-  useEffect(() => {
-    if (topBarPhase !== "showcase") return;
-    const bottom = bottomVideoRef.current;
-    const foreground = foregroundVideoRef.current;
-    try {
-      bottom?.pause();
-    } catch {
-      // ignore
-    }
-    try {
-      foreground?.pause();
-    } catch {
-      // ignore
-    }
-    parkForegroundDecoder();
-    if (bottom) glRendererRef.current?.detachVideoFrames(bottom);
-  }, [topBarPhase]);
+  // No-match / win leave /game for /game/nowin or /game/win (scratch unmounts
+  // → iOS drops decoders; result pages warm the next card off-DOM).
 
-  // Tear down finished-card decoders while the static result is up, then
-  // warm the next motion card so Skip / auto-advance is not a cold dual-attach.
-  useEffect(() => {
-    if (motionOutcome !== "diamond" && motionOutcome !== "no-match") return;
-    const bottom = bottomVideoRef.current;
-    const foreground = foregroundVideoRef.current;
-    if (bottom) {
-      try {
-        bottom.pause();
-      } catch {
-        // ignore
-      }
-      glRendererRef.current?.detachVideoFrames(bottom);
-      releaseMediaElement(bottom);
-    }
-    if (foreground) {
-      try {
-        foreground.pause();
-      } catch {
-        // ignore
-      }
-      glRendererRef.current?.detachVideoFrames(foreground);
-      releaseMediaElement(foreground);
-    }
-    fgParkedRef.current = true;
-    glRendererRef.current?.resetForeground();
-    setGameVideosReady(false);
-
-    const finishedId = selectedCardId;
-    const nextCard =
-      finishedId == null
-        ? null
-        : modelCards.find(
-            (entry) =>
-              entry.id !== finishedId &&
-              !completedCardIdsRef.current.includes(entry.id),
-          );
-    if (!nextCard || !bottom || !foreground) return;
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        await Promise.all([
-          loadVideoSrc(bottom, nextCard.bottom),
-          loadVideoSrc(foreground, nextCard.foreground),
-        ]);
-      } catch {
-        return;
-      }
-      if (cancelled) return;
-      // Stay paused — static result owns the screen until handoff.
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [motionOutcome, motionResult?.resultId, selectedCardId, modelCards]);
-
-  // Keep the frame mounted through the no-match beat so its energy can drain
-  // instead of vanishing with the rest of the gameplay HUD.
+  // Keep the frame mounted through a leftover no-match beat so its energy can
+  // drain instead of vanishing with the rest of the gameplay HUD.
   const frameSettling = useBodySymbols && motionOutcome === "no-match";
   const frameProgressActive =
     (useBodySymbols &&
@@ -4157,8 +4684,11 @@ export function ScratchPrototype({
 
   useEffect(() => {
     return () => {
-      clearCelebrateTimer();
+      clearCelebrateFx();
       clearCoinBadgeIdleTimer();
+      // Bumps the coin epoch so a waiting or flight-safety timeout that
+      // already left the timer queue cannot award or resolve after leave.
+      discardDeferredAutoCoins();
     };
   }, []);
 
@@ -4218,15 +4748,15 @@ export function ScratchPrototype({
     revealedCountRef.current = 0;
     progressRef.current = 0;
     celebrateProgressRef.current = 0;
-    clearCelebrateTimer();
+    clearCelebrateFx();
     setCursorFxCelebrate(false);
     beginScratchHand(selectedCardId, { force: true });
     setCoinPopNonce(0);
     setCoinAwardFlash(0);
     clearCoinBadgeIdleTimer();
     setCoinBadgeLeaving(false);
-    coinBadgeShownRef.current = !freePlayLaunch;
-    setCoinBadgeShown(!freePlayLaunch);
+    coinBadgeShownRef.current = false;
+    setCoinBadgeShown(false);
     claimedRef.current = false;
     fgParkedRef.current = false;
     huntHintActivityAtRef.current = performance.now();
@@ -4241,7 +4771,7 @@ export function ScratchPrototype({
     autoPathProgressRef.current = 0;
     resetMatchRound();
     setClaimed(false);
-    publishRevealedSymbols(0);
+    setRevealedSymbols(0);
     setLitSymbolSlots(Array.from({ length: SYMBOL_SLOT_COUNT }, () => false));
     setFrameDiscoveryBatches([]);
     frameDiscoveryKeyRef.current = 0;
@@ -4251,6 +4781,7 @@ export function ScratchPrototype({
       { length: SYMBOL_SLOT_COUNT },
       () => false,
     );
+    discardDeferredAutoCoins();
     setLitTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
     setShakingTopSlots(Array.from({ length: TOP_SYMBOL_COUNT }, () => false));
     setShakeDelayMs(Array.from({ length: TOP_SYMBOL_COUNT }, () => 0));
@@ -4352,18 +4883,39 @@ export function ScratchPrototype({
     } else if (result === "win") {
       prize = 1;
     }
+    // Free play shows the win in the wallet, then the card-end rollback
+    // takes it back. Banking it would pay it again at hub settle.
+    const bankedPrize = freePlayLaunch ? 0 : prize;
 
     if (gameMode) {
-      const committed = await commitMotionCardResult(finishedId, prize);
+      const committed = await commitMotionCardResult(finishedId, bankedPrize);
       if (!committed) {
         abortPackRevealAttempt();
         return;
       }
-      const awarded = awardMotionCardCurrency(finishedId, prize);
+      const awarded = awardMotionCardCurrency(finishedId, bankedPrize);
       if (awarded) setGameSession(awarded);
       const pending = awarded?.pendingMotionResult;
-      const coins = Math.max(0, pending?.coins ?? 0);
-      const diamonds = Math.max(0, pending?.diamonds ?? 0);
+      const session = awarded ?? loadGameSession();
+      const packLinked = Boolean(session?.packScratch);
+      const packIndex = session?.motionCardIds.indexOf(finishedId) ?? -1;
+      const openingId =
+        packIndex >= 0 ? session?.packScratch?.openingCardIds[packIndex] : "";
+      const packCoins = openingId
+        ? Math.max(
+            0,
+            session?.packScratch?.openingSession.cards.find(
+              (entry) => entry.id === openingId,
+            )?.reward ?? 0,
+          )
+        : 0;
+      const coins = freePlayLaunch
+        ? coinsForMotionPrize(prize, packCoins, { packLinked })
+        : Math.max(0, pending?.coins ?? 0);
+      const diamonds = freePlayLaunch
+        ? diamondsForMotionPrize(prize)
+        : Math.max(0, pending?.diamonds ?? 0);
+      if (freePlayLaunch) showFreePlayPrize(coins, diamonds);
       // Hub coins bank into session.coinTotal and settle once at done
       // (same path as diamonds). Pack coins credit via PACK_OPENING_REWARD_EVENT.
       const current =
@@ -4374,99 +4926,43 @@ export function ScratchPrototype({
         completedCardIdsRef.current = nextCompleted;
         setCompletedCardIds(nextCompleted);
       }
-      setMotionResult({
+      const result = {
         win: prize > 0 && (coins > 0 || diamonds > 0),
         coins,
         diamonds,
         current,
         total,
         resultId: `${finishedId}:${coins}:${diamonds}:${current}`,
+      };
+      if (result.win) {
+        const payload: MotionWinPayload = {
+          coins,
+          diamonds,
+          current,
+          total,
+          resultId: result.resultId,
+        };
+        memoryNavigate(motionWinHref(window.location.search), {
+          replace: true,
+          state: payload,
+        });
+        return;
+      }
+      const nowinPayload: MotionNowinPayload = {
+        coins,
+        diamonds: 0,
+        current,
+        total,
+        resultId: result.resultId,
+      };
+      memoryNavigate(motionNowinHref(window.location.search), {
+        replace: true,
+        state: nowinPayload,
       });
       return;
     }
 
     advanceAfterScratchRef.current();
-  }
-
-  function afterMotionResultPresentation() {
-    const result = motionResultRef.current;
-    setMotionResult(null);
-    clearPendingMotionResult();
-    if (!result) return;
-    if (result.current >= result.total) {
-      deferIntroForPendingResultRef.current = false;
-      pendingResultCardIdRef.current = null;
-      void goToPhotoSummary();
-      return;
-    }
-    goToNextMotionCard();
-  }
-
-  async function goToPhotoSummary() {
-    clearPendingMotionResult();
-    setMotionResult(null);
-    const finished = await finishMotionHand();
-    if (!finished) {
-      navigateTo("/game");
-      return;
-    }
-    setGameSession(finished);
-    navigateTo("/game");
-  }
-
-  function goToNextMotionCard() {
-    const finishedId = selectedCardId;
-    if (!finishedId) return;
-    finishAutoActiveRef.current = false;
-    resetGarmentFinale();
-    revealedSymbolsRef.current = 0;
-    autoPathIndexRef.current = 0;
-    autoPathProgressRef.current = 0;
-    clearPendingMotionResult();
-    setMotionResult(null);
-    const nextCompleted = completedCardIdsRef.current.includes(finishedId)
-      ? completedCardIdsRef.current
-      : [...completedCardIdsRef.current, finishedId];
-    completedCardIdsRef.current = nextCompleted;
-    setCompletedCardIds(nextCompleted);
-    const nextCard = modelCards.find(
-      (entry) => entry.id !== finishedId && !nextCompleted.includes(entry.id),
-    );
-    const finishedCard =
-      modelCards.find((entry) => entry.id === finishedId) ?? card;
-    resetGameOutcome();
-    setClaimed(false);
-    claimedRef.current = false;
-    fgParkedRef.current = false;
-    // Pack / game hand: hard-cut to the next card. The mirror-slide transition
-    // re-decodes both videos and then waits for stage ready (~1–3s of dead air).
-    if (nextCard && gameMode) {
-      setSelectedCardId(nextCard.id);
-      return;
-    }
-    if (nextCard && finishedCard?.bottom && nextCard.foreground) {
-      const { id: templateId, nextIndex } = nextTemplateId(
-        transitionTemplateIndexRef.current,
-      );
-      transitionTemplateIndexRef.current = nextIndex;
-      cardTransitionActiveRef.current = true;
-      cardTransitionHandoffRef.current = false;
-      setCardTransitionReady(false);
-      setCardTransition({
-        fromBottom: finishedCard.bottom,
-        toForeground: nextCard.foreground,
-        templateId,
-        nextCardId: nextCard.id,
-        finishedId,
-        prize: 0,
-      });
-      return;
-    }
-    if (nextCard) {
-      setSelectedCardId(nextCard.id);
-      return;
-    }
-    void goToPhotoSummary();
   }
 
   async function beginCardTransitionHandoff(transition: CardTransitionState) {
@@ -4557,7 +5053,11 @@ export function ScratchPrototype({
     }
 
     if (gameMode) {
-      const committed = await commitMotionCardResult(finishedId, prize);
+      // Same rule as the overlay path: free play completes the card at prize 0.
+      const committed = await commitMotionCardResult(
+        finishedId,
+        freePlayLaunch ? 0 : prize,
+      );
       if (!committed) {
         abortPackRevealAttempt();
         return;
@@ -4574,27 +5074,34 @@ export function ScratchPrototype({
       setSelectedCardId(nextCard.id);
       return;
     }
+    if (gameMode) setHandFinishing(true);
     setSelectedCardId("");
     if (gameMode) {
       void finishMotionHand().then((finished) => {
-        if (!finished) {
-          navigateTo("/game");
-          return;
-        }
-        setGameSession(finished);
-        // Return to pack-fan hub for photo reveal / New Game.
-        navigateTo("/game");
+        if (finished) setGameSession(finished);
+        navigateTo(
+          hrefAfterFinishedMotionHand(
+            finished,
+            { addDiamonds, addCoins },
+            typeof window !== "undefined" ? window.location.search : "",
+          ),
+        );
       });
       return;
     }
     // Single-card play — return to parent motion card (or collection fallback).
     if (!playlistMode) {
+      if (onFinishRef.current) {
+        onFinishRef.current();
+        return;
+      }
       navigateTo(gameReturnHrefFromSearch());
     }
   }
   advanceAfterScratchRef.current = advanceAfterScratch;
 
   function tryResolveGame() {
+    if (autoCoinsHeldRef.current) return;
     if (gameResultPendingRef.current !== null) return;
     if (packRevealBlockedRef.current) return;
     // The finale resolves the game itself once its hold ends.
@@ -4692,11 +5199,11 @@ export function ScratchPrototype({
 
   function applyScratchZoom(point: Vec2) {
     const settings = scratchZoomRef.current;
-    if (!settings.enabled) return;
+    if (!settings.enabled || !getScratchZoomEnabled("motion")) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
-    syncScratchZoomTransition(canvas, settings);
+    syncScratchZoomTransition(canvas, settings.zoomInMs, settings);
     canvas.style.transformOrigin = `${(point.x / CANVAS_WIDTH) * 100}% ${(point.y / CANVAS_HEIGHT) * 100}%`;
     canvas.style.transform = `${canvasBaseTransform()}scale(${settings.scale})`;
   }
@@ -4707,7 +5214,7 @@ export function ScratchPrototype({
 
     const canvas = canvasRef.current;
     if (!canvas) return;
-    syncScratchZoomTransition(canvas, settings);
+    syncScratchZoomTransition(canvas, settings.zoomOutMs, settings);
     canvas.style.transform = `${canvasBaseTransform()}scale(1)`;
   }
 
@@ -4750,9 +5257,9 @@ export function ScratchPrototype({
     prevCount: number,
     nextCount: number,
     worldPoint?: Vec2 | null,
-  ) {
+  ): number {
     const stage = stageRef.current;
-    if (!stage || nextCount <= prevCount) return;
+    if (!stage || nextCount <= prevCount) return 0;
 
     const reduceMotion =
       typeof window !== "undefined" &&
@@ -4769,7 +5276,7 @@ export function ScratchPrototype({
         }
         return changed ? next : prev;
       });
-      return;
+      return 0;
     }
 
     const stageRect = stage.getBoundingClientRect();
@@ -4825,6 +5332,7 @@ export function ScratchPrototype({
     if (coins.length > 0) {
       setFlyingCoins((current) => [...current, ...coins]);
     }
+    return coins.length;
   }
 
   function removeFlyingCoin(id: number) {
@@ -4856,6 +5364,9 @@ export function ScratchPrototype({
             return next;
           });
         });
+      }
+      if (autoCoinPhaseRef.current === "flying" && rest.length === 0) {
+        queueMicrotask(() => releaseAutoCoinFlightHold());
       }
       return rest;
     });
@@ -4903,11 +5414,11 @@ export function ScratchPrototype({
     ]);
   }
 
-  function spawnBodyMatchFlights(newlyRevealed: readonly number[]) {
+  function spawnBodyMatchFlights(newlyRevealed: readonly number[]): number {
     const stage = stageRef.current;
     const sample = trackedSampleRef.current;
     const bodyPoints = trackedMeshRef.current?.symbolPoints;
-    if (!stage || !sample || !bodyPoints || newlyRevealed.length === 0) return;
+    if (!stage || !sample || !bodyPoints || newlyRevealed.length === 0) return 0;
 
     const reduceMotion =
       typeof window !== "undefined" &&
@@ -4989,6 +5500,7 @@ export function ScratchPrototype({
       });
       setFlyingCoins((current) => [...current, ...coins]);
     }
+    return coins.length;
   }
 
   function applyScratchAtUv(
@@ -5093,19 +5605,29 @@ export function ScratchPrototype({
         const nextSymbolCount =
           revealedPointsRef.current.filter(Boolean).length;
         revealedSymbolsRef.current = nextSymbolCount;
-        publishRevealedSymbols(nextSymbolCount);
+        setRevealedSymbols(nextSymbolCount);
         setBodyRevealed(revealedPointsRef.current.slice());
-        setBodyFindHits((prev) => {
-          const next = applyBodyFindHits(
-            topSymbolsRef.current,
-            sessionSymbolsRef.current,
-            revealedBefore,
+        const nextHits = applyBodyFindHits(
+          topSymbolsRef.current,
+          sessionSymbolsRef.current,
+          revealedBefore,
+          newlyRevealed,
+          pendingBodyFindHitsRef.current ?? bodyFindHitsRef.current,
+        );
+        const deferCoins = autoScratchRef.current.enabled;
+        if (deferCoins) {
+          // Keep match icons on the body until every symbol is found.
+          pendingBodyFindHitsRef.current = nextHits;
+          deferredMatchIndicesRef.current = queueDeferredMatchIndices(
+            deferredMatchIndicesRef.current,
             newlyRevealed,
-            prev,
           );
-          bodyFindHitsRef.current = next;
-          return next;
-        });
+        } else {
+          pendingBodyFindHitsRef.current = null;
+          bodyFindHitsRef.current = nextHits;
+          setBodyFindHits(nextHits);
+          spawnBodyMatchFlights(newlyRevealed);
+        }
         playBodyFindSounds(
           symbolAudioRef.current,
           topSymbolsRef.current,
@@ -5115,12 +5637,14 @@ export function ScratchPrototype({
           soundEnabledRef.current,
         );
         pushFrameDiscoveryBatch(newlyRevealed, nextSymbolCount);
-        spawnBodyMatchFlights(newlyRevealed);
         if (
           nextSymbolCount >= SYMBOL_SLOT_COUNT &&
           !startGarmentFinale(newlyRevealed)
         ) {
           beginFinishAutoScratch();
+        }
+        if (deferCoins && nextSymbolCount >= SYMBOL_SLOT_COUNT) {
+          scheduleAutoCoinReveal();
         }
       }
     } else {
@@ -5128,14 +5652,24 @@ export function ScratchPrototype({
       if (nextSymbolCount !== revealedSymbolsRef.current) {
         const prevCount = revealedSymbolsRef.current;
         revealedSymbolsRef.current = nextSymbolCount;
-        publishRevealedSymbols(nextSymbolCount);
+        setRevealedSymbols(nextSymbolCount);
         playNewSymbolNotes(
           symbolAudioRef.current,
           prevCount,
           nextSymbolCount,
           soundEnabledRef.current,
         );
-        spawnSymbolCoins(prevCount, nextSymbolCount, worldPoint);
+        if (autoMode) {
+          const queued = deferredSymbolCoinsRef.current;
+          deferredSymbolCoinsRef.current = {
+            from: queued?.from ?? prevCount,
+            to: nextSymbolCount,
+            world: worldPoint ?? queued?.world ?? null,
+          };
+          if (nextSymbolCount >= SYMBOL_SLOT_COUNT) scheduleAutoCoinReveal();
+        } else {
+          spawnSymbolCoins(prevCount, nextSymbolCount, worldPoint);
+        }
       }
     }
     const canClaimGarment =
@@ -5327,17 +5861,31 @@ export function ScratchPrototype({
         />
       </label>
       <label>
-        Animation ({scratchZoom.durationMs} ms)
+        Zoom in ({scratchZoom.zoomInMs} ms)
         <input
           disabled={!scratchZoom.enabled}
-          max={800}
+          max={2000}
           min={50}
           onChange={(event) =>
-            updateScratchZoom({ durationMs: Number(event.currentTarget.value) })
+            updateScratchZoom({ zoomInMs: Number(event.currentTarget.value) })
           }
           step={10}
           type="range"
-          value={scratchZoom.durationMs}
+          value={scratchZoom.zoomInMs}
+        />
+      </label>
+      <label>
+        Zoom out ({scratchZoom.zoomOutMs} ms)
+        <input
+          disabled={!scratchZoom.enabled}
+          max={2000}
+          min={50}
+          onChange={(event) =>
+            updateScratchZoom({ zoomOutMs: Number(event.currentTarget.value) })
+          }
+          step={10}
+          type="range"
+          value={scratchZoom.zoomOutMs}
         />
       </label>
       <label className="checkbox-label">
@@ -5467,7 +6015,7 @@ export function ScratchPrototype({
         <input
           disabled={!cursorFx.fairyDust}
           max={0.4}
-          min={0}
+          min={-0.4}
           onChange={(event) =>
             updateCursorFx({ gravity: Number(event.currentTarget.value) })
           }
@@ -5555,73 +6103,37 @@ export function ScratchPrototype({
     </div>
   );
 
-  function openModel(modelId: string) {
-    const ordered = playlistCardsForModel(cards, modelId);
-    setPlaylistMode(true);
-    singleCardIdRef.current = "";
-    setCompletedCardIds([]);
-    completedCardIdsRef.current = [];
-    setSelectedCardId("");
-    setActiveModelId(modelId);
-    setSelectedCardId(ordered[0]?.id ?? "");
-  }
-
-  if (showModelPicker) {
-    const playableModels = models.filter(
-      (model) => playlistCardsForModel(cards, model.id).length > 0,
-    );
+  function renderCardUnavailable() {
+    const copy = playlistFinished
+      ? "All motion cards in this hand are scratched."
+      : gameMode
+        ? "Couldn't load this game hand. Try leaving and starting again from your pack."
+        : "This motion card isn't available right now. It may have been removed or belongs to another model.";
     return (
       <main className="app-shell home-picker">
         <section className="home-picker-panel">
           <p className="eyebrow">Sugar Scratchie</p>
-          <h1>Choose a girl</h1>
-          <p className="home-picker-copy">
-            Play only her motion cards, in the order you set on Models.
-          </p>
-          <div className="home-picker-grid">
-            {playableModels.map((model) => {
-              const count = playlistCardsForModel(cards, model.id).length;
-              return (
-                <button
-                  key={model.id}
-                  type="button"
-                  className="home-picker-card"
-                  onClick={() => openModel(model.id)}
-                >
-                  <span className="home-picker-avatar">
-                    {model.avatar ? (
-                      <img alt="" src={model.avatar} />
-                    ) : (
-                      model.label.slice(0, 1)
-                    )}
-                  </span>
-                  <span className="home-picker-meta">
-                    <strong>{model.label}</strong>
-                    <span>
-                      {count} motion card{count === 1 ? "" : "s"}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {playableModels.length === 0 ? (
-            <p className="home-picker-empty">
-              No models with motion cards yet.{" "}
-              <a href="/collection">Back to My Collection</a>
-            </p>
-          ) : null}
-          <div className="home-picker-links">
-            <a href="/collection">My Collection</a>
+          <h1>Can&apos;t play this card</h1>
+          <p className="home-picker-copy">{copy}</p>
+          <div className="home-picker-actions">
+            {onLeave ? (
+              <button type="button" className="linkish" onClick={onLeave}>
+                Back
+              </button>
+            ) : (
+              <a href="/collection">My Collection</a>
+            )}
           </div>
         </section>
       </main>
     );
   }
 
+  if (showModelPicker) return renderCardUnavailable();
+
   // Keep the playable stage mounted while the catalog loads so the dual-video
   // elements aren't torn down/recreated (cold decoder attach = lag + desync).
-  if (!cardsReady) {
+  if (!cardsReady || (!card && handFinishing)) {
     return (
       <main className="app-shell">
         <div className="prototype">
@@ -5631,42 +6143,7 @@ export function ScratchPrototype({
     );
   }
 
-  if (!card) {
-    const missingCardCopy = playlistFinished
-      ? "All her motion cards are scratched — none left to repeat."
-      : gameMode
-        ? "Couldn't load this game hand. Try leaving and starting again from your pack."
-        : selectedCardId || singleCardIdRef.current
-          ? "This motion card isn't available right now. It may have been removed or belongs to another model."
-          : "This girl has no motion cards yet.";
-    return (
-      <main className="app-shell home-picker">
-        <section className="home-picker-panel">
-          <p className="eyebrow">Sugar Scratchie</p>
-          <h1>{activeModel?.label ?? "Can't play this card"}</h1>
-          <p className="home-picker-copy">{missingCardCopy}</p>
-          <div className="home-picker-links">
-            {!gameMode ? (
-              <button
-                type="button"
-                className="linkish"
-                onClick={() => {
-                  setActiveModelId("");
-                  setSelectedCardId("");
-                  singleCardIdRef.current = "";
-                  setCompletedCardIds([]);
-                  completedCardIdsRef.current = [];
-                }}
-              >
-                Choose another girl
-              </button>
-            ) : null}
-            <a href="/collection">My Collection</a>
-          </div>
-        </section>
-      </main>
-    );
-  }
+  if (!card) return renderCardUnavailable();
 
   return (
     <main className="app-shell">
@@ -5676,13 +6153,18 @@ export function ScratchPrototype({
           className={`stage${gameResult ? " is-game-over" : ""}${
             clearStageForResult ? " is-result-clear" : ""
           }${topBarPhase === "showcase" ? " is-showcase-phase" : ""}${
-            useBodySymbols &&
+            (useBodySymbols || (motionStageDebug && debugStageArmed)) &&
             matchStartUnlocked &&
             topBarPhase === "center" &&
             !introGateActive
               ? " is-bar-phase"
               : ""
-          }${useBodySymbols && introGateActive ? " is-countdown-phase" : ""}${
+          }${
+            (useBodySymbols || (motionStageDebug && debugStageArmed)) &&
+            introGateActive
+              ? " is-countdown-phase"
+              : ""
+          }${
             introCover ? " is-intro-video-phase" : ""
           }${introLeaving ? " is-intro-revealing" : ""}${
             finalePhase === "charge" ? " is-finale-charge" : ""
@@ -5705,7 +6187,8 @@ export function ScratchPrototype({
                   : undefined
               }
               particleCount={cursorFxSpawnCount}
-              gravity={cursorFx.gravity}
+              gravity={CURSOR_FX_RISE_GRAVITY}
+              riseSpeedMul={CURSOR_FX_VIDEO_RISE_SPEED_MUL}
               fadeSpeed={cursorFx.fadeSpeed}
               initialVelocity={CURSOR_FX_INITIAL_VELOCITY}
               emitMode={CURSOR_FX_EMIT_MODE}
@@ -5739,24 +6222,29 @@ export function ScratchPrototype({
               </div>
             </div>
           ) : null}
-          {motionResult && motionOutcome === "diamond" ? (
-            <MotionCurrencyReveal
-              key={motionResult.resultId}
-              coins={motionResult.coins}
-              diamonds={motionResult.diamonds}
-              resultId={motionResult.resultId}
-              onComplete={afterMotionResultPresentation}
-            />
-          ) : null}
-          {motionResult && motionOutcome === "no-match" ? (
-            <NoMatchOutcome
-              key={motionResult.resultId}
-              onComplete={afterMotionResultPresentation}
-            />
-          ) : null}
           {typeof window !== "undefined" &&
           new URLSearchParams(window.location.search).has("debug") ? (
             <DebugHud />
+          ) : null}
+          {motionStageDebug ? (
+            <div
+              className="photo-scratch-debug"
+              role="toolbar"
+              aria-label="Motion card stages"
+              aria-orientation="vertical"
+            >
+              {MOTION_STAGE_DEBUG.map(({ phase, label }) => (
+                <button
+                  key={phase}
+                  type="button"
+                  className="photo-scratch-debug__btn"
+                  aria-pressed={topBarPhase === phase}
+                  onClick={() => goMotionDebugStage(phase)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           ) : null}
           {!entryReady ? (
             <div
@@ -5824,99 +6312,48 @@ export function ScratchPrototype({
           >
             <div className="stage-game__top-chrome-row is-controls">
               <div className="stage-game__top-chrome-side is-start">
-                {onLeave ? <GamePauseButton onLeave={onLeave} /> : null}
+                {onLeave ? (
+                  <GamePauseButton onLeave={onLeave} zoomMode="motion" />
+                ) : null}
               </div>
               <div className="stage-game__top-chrome-center">
-                {iconRevealerShown &&
-                dockHidden &&
-                (skipToPlay || hasPlayableCard) &&
-                !motionResult ? (
-                  <button
-                    type="button"
-                    className={[
-                      "stage-game__auto-scratch",
-                      autoScratch.enabled ? "is-active" : "",
-                      symbolsHuntComplete ? "is-symbols-complete" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    disabled={autoScratchLocked}
-                    aria-label={
-                      autoScratchLocked
+                {/* Coin bar only — match dock lives on TopSymbolBar (left rail). */}
+                <div className="stage-game__top-coin-badge">
+                  <StageCoinCount
+                    popNonce={coinPopNonce}
+                    awardAmount={coinAwardFlash}
+                    awardFloat="below"
+                  />
+                </div>
+              </div>
+              <div className="stage-game__top-chrome-side is-end">
+                <button
+                  type="button"
+                  className={[
+                    "stage-game__auto-scratch-a",
+                    topBarPhase !== "docked" ? "is-waiting" : "",
+                    autoScratch.enabled ? "is-active" : "",
+                    symbolsHuntComplete ? "is-symbols-complete" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  disabled={autoScratchLocked || topBarPhase !== "docked"}
+                  aria-label={
+                    topBarPhase !== "docked"
+                      ? "Auto scratch unlocks when the symbol dock reaches the top"
+                      : autoScratchLocked
                         ? "Auto scratch unlocks when play starts"
                         : autoScratch.enabled
                           ? "Auto scratch running"
                           : "Enable auto scratch"
-                    }
-                    aria-pressed={autoScratch.enabled}
-                    onClick={() =>
-                      updateAutoScratch({ enabled: !autoScratch.enabled })
-                    }
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 18.45 16.95"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M9.28,9.47c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5ZM7.57,8.19c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0s.2.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM12.27,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM7.14,6.49h-.85c-.28,0-.5-.22-.5-.5s.22-.5.5-.5h.85c.28,0,.5.22.5.5s-.22.5-.5.5ZM8.08,5.29c-.13,0-.26-.05-.35-.15l-.51-.51c-.2-.19-.2-.51,0-.71s.51-.2.71,0l.51.51c.2.19.2.51,0,.71-.1.1-.23.15-.35.15ZM10.47,5.29c-.13,0-.26-.05-.35-.15-.2-.2-.2-.51,0-.71l.51-.51c.2-.2.51-.2.71,0,.19.2.19.51,0,.71l-.51.51c-.1.1-.23.15-.35.15ZM9.28,4.35c-.28,0-.5-.22-.5-.5v-.85c0-.28.22-.5.5-.5s.5.22.5.5v.85c0,.28-.22.5-.5.5Z" />
-                      <rect x="13.27" y="5.83" width="1.5" height="9.79" transform="translate(-3.48 13.06) rotate(-45)" />
-                      <path d="M9.21,13.38c-.19,0-.38-.07-.53-.22L3.1,7.59c-.29-.29-.29-.77,0-1.06s.77-.29,1.06,0l5.57,5.57c.29.29.29.77,0,1.06-.15.15-.34.22-.53.22Z" />
-                      <rect x="8.53" y="5.48" width="2.09" height="1.5" transform="translate(7.21 -4.95) rotate(45)" />
-                      <path d="M6.26,13.51c-.16,0-.32-.06-.44-.18l-2.78-2.78c-.24-.24-.24-.64,0-.88s.64-.24.88,0l2.78,2.78c.24.24.24.64,0,.88-.12.12-.28.18-.44.18Z" />
-                      <path d="M4.25,13.75c-.1,0-.19-.04-.27-.11l-.91-.91c-.15-.15-.15-.38,0-.53s.38-.15.53,0l.91.91c.15.15.15.38,0,.53-.07.07-.17.11-.27.11Z" />
-                      <path d="M13.3,12.13v1.17c0,.61-.49,1.1-1.1,1.1H3.2c-.61,0-1.1-.49-1.1-1.1V3.3c0-.61.49-1.1,1.1-1.1h9c.61,0,1.1.49,1.1,1.1v4.58l1.8,1.8V3.3c0-1.6-1.3-2.9-2.9-2.9H3.2C1.6.4.3,1.7.3,3.3v10c0,1.6,1.3,2.9,2.9,2.9h9c1.4,0,2.58-1,2.84-2.33l-1.74-1.74Z" />
-                    </svg>
-                    <span className="stage-game__auto-scratch-label">AutoScratch</span>
-                  </button>
-                ) : null}
-                {!useBodySymbols && !skipToPlay && matchStartUnlocked ? (
-                  /* Legacy foil path: always 6 top slots (never body 12). */
-                  <div
-                    className={`symbol-bar${
-                      revealedSymbols >= TOP_SYMBOL_COUNT
-                        ? " is-symbols-complete"
-                        : ""
-                    }${claimed ? " is-fully-revealed" : ""}`}
-                    aria-label="Game symbols"
-                  >
-                    {topSymbols
-                      .slice(0, TOP_SYMBOL_COUNT)
-                      .map((typeId, index) => (
-                        <div
-                          key={index}
-                          ref={(el) => {
-                            symbolSlotRefs.current[index] = el;
-                          }}
-                          className={`symbol-slot${
-                            litSymbolSlots[index] ? " is-revealed" : ""
-                          }`}
-                          title={
-                            litSymbolSlots[index]
-                              ? SYMBOL_TYPES[typeId]?.label
-                              : undefined
-                          }
-                        >
-                          {litSymbolSlots[index] ? (
-                            <GameSymbolIcon typeId={typeId} pixelScale={1.2} />
-                          ) : null}
-                        </div>
-                      ))}
-                  </div>
-                ) : null}
-              </div>
-              <div className="stage-game__top-chrome-side is-end">
-                {topBarPhase === "docked" ? (
-                  <div className="stage-game__diamond-enter">
-                    <CurrencyBalances
-                      coins={coins}
-                      diamonds={diamonds}
-                      compact
-                      diamondsOnly
-                    />
-                  </div>
-                ) : null}
+                  }
+                  aria-pressed={autoScratch.enabled}
+                  onClick={() =>
+                    updateAutoScratch({ enabled: !autoScratch.enabled })
+                  }
+                >
+                  <AutoScratchHudIcon />
+                </button>
               </div>
             </div>
             {/* Status row: [ auto + cards-left | notifications ] */}
@@ -5959,14 +6396,10 @@ export function ScratchPrototype({
                   </div>
                 ) : null}
               </div>
-              <div
-                className="stage-game__top-chrome-status-notes"
-                data-progress-toast-slot="1"
-              />
             </div>
           </div>
           {/* One TopSymbolBar for the whole match sequence:
-              center (scratch foil) → docked (fly to top) → showcase. */}
+              center (scratch foil) → docked (left rail) → showcase. */}
           {iconRevealerShown ? (
             <TopSymbolBar
               symbols={topSymbols}
@@ -5974,9 +6407,10 @@ export function ScratchPrototype({
               roundKey={topBarRound}
               matchedSlots={litTopSlots}
               shakingSlots={shakingTopSlots}
+              matchInFlight={flyingCoins.length > 0}
               shakeDelayMs={shakeDelayMs}
               slotElsOutRef={topBarSlotElsRef}
-              forceRevealed={skipToPlay}
+              forceRevealed={skipToPlay || debugForceRevealed}
               onAllRevealed={onTopBarAllRevealed}
               onScratchStart={() => {
                 // First foil stroke: reverse-animate cards-left away for this card.
@@ -5996,6 +6430,10 @@ export function ScratchPrototype({
                 coarsePointer: CURSOR_FX_DEVICE.coarsePointer,
               })}
               onDockHiddenChange={setDockHidden}
+              zoomMode="motion"
+              holdAfterPointerMs={
+                scratchZoom.enabled ? scratchZoom.zoomOutMs : 0
+              }
             />
           ) : null}
           <ScratchFrameProgress
@@ -6006,7 +6444,7 @@ export function ScratchPrototype({
             settling={frameSettling}
           />
 
-          {/* Bottom HUD: [ coin count | Sugar Scratch logo ]. Badge idle-hides. */}
+          {/* Bottom HUD: [ coin count + found toast | Sugar Scratch logo ]. Badge idle-hides. */}
           <div className="stage-game__bottom-chrome">
             <div className="stage-game__bottom-chrome-row is-status">
               <div className="stage-game__bottom-chrome-status-cards">
@@ -6015,7 +6453,7 @@ export function ScratchPrototype({
                     Free play · no rewards
                   </span>
                 ) : null}
-                {coinBadgeShown && topBarPhase === "docked" ? (
+                {topBarPhase === "docked" && handCurrency === "diamonds" ? (
                   <div
                     key={coinBadgeEnterKey}
                     className={[
@@ -6028,12 +6466,19 @@ export function ScratchPrototype({
                       .join(" ")}
                     onAnimationEnd={onCoinBadgeLeaveEnd}
                   >
-                    <StageCoinCount
-                      popNonce={coinPopNonce}
-                      awardAmount={coinAwardFlash}
-                    />
+                    <div
+                      className="stage-game__coin-count"
+                      aria-label={`${formatBalance(diamonds)} diamonds`}
+                    >
+                      <DiamondLottie size={22} aria-hidden />
+                      <span className="tabular-nums">{formatBalance(diamonds)}</span>
+                    </div>
                   </div>
                 ) : null}
+                <div
+                  className="stage-game__bottom-chrome-status-notes"
+                  data-progress-toast-slot="1"
+                />
               </div>
               <div
                 className="stage-game__bottom-chrome-brand"
@@ -6072,17 +6517,20 @@ export function ScratchPrototype({
                   {/* Matches unmount immediately — the flying coin owns the only
                       Lottie copy, then the top-bar slot keeps it. Misses stay. */}
                   {bodyRevealed[index] && !bodyFindHits[index] ? (
-                    <span className="body-symbol-icon">
-                      <GameSymbolIcon
-                        typeId={typeId}
-                        size={BODY_SYMBOL_ICON_PX}
-                        pixelScale={1.2}
-                        preferStatic={shouldPreferStaticSymbolLottie({
-                          coarsePointer: CURSOR_FX_DEVICE.coarsePointer,
-                        })}
-                        paused
-                      />
-                    </span>
+                    <>
+                      <span className="body-symbol-dot" aria-hidden="true" />
+                      <span className="body-symbol-icon is-delayed">
+                        <GameSymbolIcon
+                          typeId={typeId}
+                          size={BODY_SYMBOL_ICON_PX}
+                          pixelScale={1.2}
+                          preferStatic={shouldPreferStaticSymbolLottie({
+                            coarsePointer: CURSOR_FX_DEVICE.coarsePointer,
+                          })}
+                          paused
+                        />
+                      </span>
+                    </>
                   ) : null}
                 </div>
               ))
@@ -6143,6 +6591,7 @@ export function ScratchPrototype({
             ref={bottomVideoRef}
             className="source-video"
             muted
+            autoPlay
             loop
             playsInline
             preload="auto"
@@ -6151,6 +6600,7 @@ export function ScratchPrototype({
             ref={foregroundVideoRef}
             className="source-video"
             muted
+            autoPlay
             loop
             playsInline
             preload="auto"
@@ -6466,29 +6916,6 @@ export function ScratchPrototype({
                 ? ` · prizes ${gameSession.photoPrizeTotal}`
                 : ""}
             </p>
-          </div>
-          <div className="button-row">
-            {gameMode ? (
-              <a className="secondary-button" href="/collection">
-                Game
-              </a>
-            ) : (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => {
-                  setActiveModelId("");
-                  setSelectedCardId("");
-                  setCompletedCardIds([]);
-                  completedCardIdsRef.current = [];
-                }}
-              >
-                Girls
-              </button>
-            )}
-            <a className="secondary-button" href="/dashboard/models">
-              Models
-            </a>
           </div>
           <label>
             Card

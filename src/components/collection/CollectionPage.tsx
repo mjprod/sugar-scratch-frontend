@@ -1,6 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/useAuth";
+import { PageContentEnter } from "@/shared/ui/PageContentEnter";
+import { useMarkPageReady } from "@/shared/ui/usePageReady";
 import {
   resolveCollectionThemeLabel,
   type ScratchReadyGroup,
@@ -13,39 +15,51 @@ import {
   type CollectionPageState,
 } from "@/services/collectionState";
 import { isDemoMode } from "@/lib/demo";
+import { pluralize } from "@/lib/pluralize";
+import { canonicalCreatorId, loadModels, type BackendModel } from "@/services/models";
 import { syncMyPacks } from "@/services/packInventory";
 import type { PurchaseFlowPack } from "@/services/purchase";
 import { resolveUnopenedOpenTarget } from "@/services/scratchResume";
 import { CollectionEmptyState } from "./CollectionEmptyState";
 import { CollectionPromoCarousel } from "./CollectionPromoCarousel";
 import { CollectionSiteFooter } from "./CollectionSiteFooter";
+import { InfluencerHolderSkeleton } from "./InfluencerHolder";
 import { MyCollectionSection } from "./MyCollectionSection";
 import { ReadyToReveal } from "./ReadyToReveal";
 
-function creatorKey(id: string, name: string): string {
-  return (id || name).trim().toLowerCase().replace(/\s+/g, "-");
+function boardId(
+  models: BackendModel[],
+  creator: { id: string; name: string },
+): string {
+  return canonicalCreatorId(models, {
+    creatorId: creator.id,
+    name: creator.name,
+  });
 }
 
-/** Remote revealed creators plus locally owned packs, one row per model. */
+/** Remote revealed creators plus locally owned packs, one card per board creator id. */
 function mergeOwnedCreators(
   remote: CollectionPageState["continueCreators"],
   local: CollectionPageState["continueCreators"],
+  models: BackendModel[] = [],
 ) {
   const byKey = new Map<string, (typeof remote)[number]>();
-  for (const creator of remote) {
-    byKey.set(creatorKey(creator.id, creator.name), creator);
-  }
-  for (const creator of local) {
-    const key = creatorKey(creator.id, creator.name);
+  const put = (creator: (typeof remote)[number]) => {
+    const key = boardId(models, creator);
+    const row = { ...creator, id: key };
     const existing = byKey.get(key);
     if (!existing) {
-      byKey.set(key, creator);
-      continue;
+      byKey.set(key, row);
+      return;
     }
-    if (creator.collected > existing.collected) {
-      byKey.set(key, { ...existing, ...creator });
-    }
-  }
+    const keepIncoming =
+      row.collected > existing.collected ||
+      (row.collected === existing.collected &&
+        row.themesStarted > existing.themesStarted);
+    byKey.set(key, keepIncoming ? row : { ...existing, id: key });
+  };
+  for (const creator of remote) put(creator);
+  for (const creator of local) put(creator);
   return [...byKey.values()];
 }
 
@@ -80,6 +94,24 @@ export function CollectionPage({
     emptyCollectionPageState(),
   );
   const [ready, setReady] = useState(false);
+  const [skeletonVisible, setSkeletonVisible] = useState(true);
+  useMarkPageReady(ready);
+
+  useEffect(() => {
+    if (!ready) {
+      setSkeletonVisible(true);
+      return;
+    }
+    const reduce =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      setSkeletonVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSkeletonVisible(false), 220);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,6 +121,8 @@ export function CollectionPage({
         await syncMyPacks().catch(() => false);
       }
 
+      const models = await loadModels().catch(() => [] as BackendModel[]);
+
       const remote = isDemoMode()
         ? null
         : await fetchCollectionPageStateRemote().catch(() => null);
@@ -96,7 +130,7 @@ export function CollectionPage({
       if (cancelled) return;
 
       if (remote) {
-        const local = getCollectionPageState();
+        const local = getCollectionPageState(models);
         setState({
           ...remote,
           unopenedPackCount: local.unopenedPackCount,
@@ -117,10 +151,11 @@ export function CollectionPage({
           continueCreators: mergeOwnedCreators(
             remote.continueCreators,
             local.continueCreators,
+            models,
           ),
         });
       } else {
-        const local = getCollectionPageState();
+        const local = getCollectionPageState(models);
         setState({
           ...emptyCollectionPageState(),
           unopenedPackCount: local.unopenedPackCount,
@@ -147,6 +182,25 @@ export function CollectionPage({
     profile.displayName,
     profile.username,
   );
+  const themesInProgress = state.continueCreators.reduce(
+    (sum, creator) => sum + (creator.themesStarted || 0),
+    0,
+  );
+
+  function renderGreeting() {
+    return (
+      <header className="mc-greeting">
+        <h1 className="mc-greeting-title">Collection</h1>
+        <p className="mc-greeting-text">
+          Hi, {greetingName}, you have{" "}
+          <span className="mc-greeting-count">
+            {themesInProgress} {pluralize(themesInProgress, "theme")}
+          </span>{" "}
+          in progress…
+        </p>
+      </header>
+    );
+  }
 
   function openPack(pack: UnopenedPack) {
     const target = resolveUnopenedOpenTarget(pack);
@@ -188,22 +242,33 @@ export function CollectionPage({
       style={
         {
           "--bg-primary": "oklch(0.13 0.005 285.67)",
-          "--accent-pink": "oklch(0.711 0.203 357.66)",
+          "--accent-pink": "oklch(0.639 0.256 9.89)",
         } as CSSProperties
       }
     >
-      <div className="collection-page-content mc-page-content page-container">
-        {!ready ? (
-          <CollectionPageSkeleton />
-        ) : state.isTrueEmpty && !revealPacks ? (
-          <CollectionEmptyState onExplorePacks={onExplorePacks} />
-        ) : state.isTrueEmpty && revealPacks ? (
-          <>
-            <header className="mc-greeting">
-              <h1 className="mc-greeting-text">
-                Hi, {greetingName} let&apos;s keep collecting…
-              </h1>
-            </header>
+      <div className="collection-page-content mc-page-content page-container mc-reveal-stack">
+        {skeletonVisible ? (
+          <div
+            className={[
+              "mc-reveal-skeleton",
+              ready ? "is-exiting" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <CollectionPageSkeleton />
+          </div>
+        ) : null}
+
+        {ready && state.isTrueEmpty && !revealPacks ? (
+          <PageContentEnter>
+            <CollectionEmptyState onExplorePacks={onExplorePacks} />
+          </PageContentEnter>
+        ) : null}
+
+        {ready && state.isTrueEmpty && revealPacks ? (
+          <PageContentEnter stagger>
+            {renderGreeting()}
 
             <ReadyToReveal
               onOpenPack={openPack}
@@ -212,16 +277,12 @@ export function CollectionPage({
               inventoryRevision={inventoryRevision}
               forceEmptyReveal
             />
-          </>
-        ) : (
-          <>
-            <header className="mc-greeting">
-              <h1 className="mc-greeting-text">
-                Hi, {greetingName} let&apos;s keep collecting…
-              </h1>
-            </header>
+          </PageContentEnter>
+        ) : null}
 
-            <CollectionPromoCarousel />
+        {ready && !state.isTrueEmpty ? (
+          <PageContentEnter stagger>
+            {renderGreeting()}
 
             <div className="mc-hub">
               <ReadyToReveal
@@ -240,9 +301,11 @@ export function CollectionPage({
               />
             </div>
 
+            <CollectionPromoCarousel />
+
             <CollectionSiteFooter />
-          </>
-        )}
+          </PageContentEnter>
+        ) : null}
       </div>
     </section>
   );
@@ -271,23 +334,25 @@ function CollectionPageSkeleton() {
     <div className="collection-page-skeleton mc-skeleton" aria-busy="true">
       <header className="mc-greeting">
         <SkeletonBar className="search-skeleton-title" width={240} height={19} />
+        <SkeletonBar width="70%" height={16} />
       </header>
-      <div className="mc-promo is-skeleton" aria-hidden="true">
-        <SkeletonBar width="100%" height={100} />
-      </div>
-      <div className="mc-continue-panel is-skeleton" aria-hidden="true">
-        <SkeletonBar width={220} height={19} />
-        <div className="mc-continue-row">
-          {Array.from({ length: 4 }, (_, i) => (
-            <SkeletonBar key={i} width="9.072rem" height="16.128rem" />
+      {/* Stack full-width — same order as .mc-hub (Continue, then Keep Collecting). */}
+      <section className="mc-continue" aria-hidden="true">
+        <div className="mc-continue-panel is-skeleton">
+          <SkeletonBar width={180} height={24} />
+          <span className="search-skeleton mc-skeleton-coverflow" aria-hidden="true" />
+        </div>
+      </section>
+      <section className="mc-models">
+        <h2 className="mc-models-title">Keep Collecting</h2>
+        <div className="mc-model-list" aria-busy="true">
+          {Array.from({ length: 4 }, (_, index) => (
+            <InfluencerHolderSkeleton key={index} />
           ))}
         </div>
-      </div>
-      <div className="mc-models is-skeleton" aria-hidden="true">
-        <SkeletonBar width={160} height={24} />
-        <SkeletonBar width="100%" height={163} />
-        <SkeletonBar width="100%" height={103} />
-        <SkeletonBar width="100%" height={103} />
+      </section>
+      <div className="mc-promo is-skeleton" aria-hidden="true">
+        <SkeletonBar width="100%" height={100} />
       </div>
     </div>
   );

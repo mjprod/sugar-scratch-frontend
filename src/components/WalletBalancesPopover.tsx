@@ -10,17 +10,18 @@ import {
   useState,
   type AnimationEvent as ReactAnimationEvent,
   type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { useConvertPress } from "@/hooks/useConvertPress";
 import { CoinLottie } from "@/components/ui/CoinLottie";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
-import { formatBalance, formatCompactBalance } from "@/lib/formatBalance";
+	import { formatCompactBalance } from "@/lib/formatBalance";
 import {
   bestAffordableCoinExchange,
   formatExchangeDiamondAmount,
   formatExchangeDiamondPreview,
+  minimumCoinExchange,
   type CoinExchangeOption,
 } from "@/services/store";
 import "@/features/packs/packs-entry.css";
@@ -37,8 +38,7 @@ export type WalletBalancesPopoverProps = {
   onLeaveEnd?: () => void;
   /**
    * Convert Dust → Diamonds.
-   * Desktop: hover previews max affordable diamonds on the Dust value.
-   * Coarse pointer (mobile): tap runs the exchange immediately.
+   * Hover/hold previews the exchange; tap converts; hold-release cancels.
    */
   onConvertDust?: (option: CoinExchangeOption) => boolean | Promise<boolean>;
   /** Game HUD: same shell, diamond balance only — no dust or convert. */
@@ -109,22 +109,38 @@ export function WalletBalancesPopover({
 }: WalletBalancesPopoverProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [box, setBox] = useState<FixedBox | null>(null);
-  const [previewExchange, setPreviewExchange] = useState(false);
   const [converting, setConverting] = useState(false);
   const convertingRef = useRef(false);
+  const [iconSwapReady, setIconSwapReady] = useState(false);
 
   const affordable = useMemo(
     () => bestAffordableCoinExchange(coins ?? 0),
     [coins],
   );
+  const previewOption = affordable ?? minimumCoinExchange();
+  const previewDenied = !affordable;
+  const canPreview = Boolean(onConvertDust && !converting);
   const canConvert = Boolean(onConvertDust && affordable && !converting);
+  const {
+    preview: previewExchange,
+    clearPreview,
+    confirmPreview,
+    convertButtonProps,
+  } = useConvertPress(
+    canPreview,
+    () => {
+      void runConvert();
+    },
+    canConvert,
+  );
 
   useLayoutEffect(() => {
     if (!open && !leaving) {
       setBox(null);
-      setPreviewExchange(false);
+      clearPreview();
       setConverting(false);
       convertingRef.current = false;
+      setIconSwapReady(false);
       return;
     }
 
@@ -141,7 +157,7 @@ export function WalletBalancesPopover({
             // Inset from the button's top-right so the bubble clears the progress border.
             top: rect.top + 50,
             left: rect.right - 40,
-            width: 5 * 16,
+            width: 0,
           }
         : {
             // Sit directly under the Diamonds top-nav control.
@@ -289,7 +305,7 @@ export function WalletBalancesPopover({
     try {
       const ok = await onConvertDust(affordable);
       if (ok) {
-        setPreviewExchange(false);
+        clearPreview();
         onClose();
       }
     } finally {
@@ -298,35 +314,60 @@ export function WalletBalancesPopover({
     }
   }
 
-  function handleConvertClick(event: ReactMouseEvent<HTMLButtonElement>) {
-    event.stopPropagation();
-    event.preventDefault();
-    if (!canConvert) return;
-    // Mobile: tap converts immediately. Desktop: click also converts after hover preview.
-    void runConvert();
-  }
+  const showPreview = previewExchange && !converting;
+  useEffect(() => {
+    if (showPreview) setIconSwapReady(true);
+  }, [showPreview]);
 
   if (!open && !leaving) return null;
 
-  const diamondLabel = formatBalance(diamonds);
+  const diamondLabel = formatCompactBalance(diamonds);
   const dustLabel = formatCompactBalance(coins);
-  const previewAmount = affordable
-    ? formatExchangeDiamondAmount(affordable.diamonds)
-    : null;
-  // Default always Dust balance; diamond exchange amount only while hovering convert.
-  const showPreview =
-    previewExchange &&
-    Boolean(previewAmount) &&
-    !isCoarsePointer() &&
-    !converting;
+  const previewAmount = formatExchangeDiamondAmount(
+    previewOption.diamonds,
+    previewDenied ? "denied" : "gain",
+  );
+
+  const exchangeIconStage = (
+    <span
+      className={[
+        "exchange-icon-stage",
+        iconSwapReady ? "is-swap-ready" : "",
+        showPreview ? "is-preview" : "is-idle",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      aria-hidden="true"
+    >
+      <span className="exchange-icon-face exchange-icon-face--coin">
+        <CoinLottie
+          className="wallet-balances-popover__icon wallet-balances-popover__icon--dust"
+          size="1em"
+          animated={false}
+          aria-hidden
+        />
+      </span>
+      <span className="exchange-icon-face exchange-icon-face--diamond">
+        <DiamondLottie
+          className="wallet-balances-popover__icon wallet-balances-popover__icon--preview-diamond"
+          size="1em"
+          animated={showPreview}
+          loop
+          autoplay={showPreview}
+          aria-hidden
+        />
+      </span>
+    </span>
+  );
 
   const style: CSSProperties | undefined = box
     ? {
         position: "fixed",
         top: box.top,
         left: box.left,
-        width: box.width,
-        minWidth: box.width,
+        ...(diamondsOnly
+          ? {}
+          : { width: box.width, minWidth: box.width }),
         transform: diamondsOnly ? "translateX(-100%)" : "translateX(-50%)",
         transformOrigin: diamondsOnly ? "100% 0" : undefined,
         zIndex: 5200,
@@ -342,12 +383,14 @@ export function WalletBalancesPopover({
 
   const hasReceipt = coinReceipt > 0;
   const dustRowLabel = hasReceipt
-    ? `Dust balance ${dustLabel}. Received ${coinReceipt.toLocaleString("en-US")} Coins`
-    : "Dust balance";
+    ? `Coin balance ${dustLabel}. Received ${coinReceipt.toLocaleString("en-US")} Coins`
+    : "Coin balance";
 
-  const convertAria = affordable
-    ? `Convert ${affordable.coins.toLocaleString("en-US")} Coins for ${formatExchangeDiamondPreview(affordable.diamonds)}`
-    : "Not enough Coins to convert";
+  const convertAria = previewDenied
+    ? `Not enough Coins to convert — need ${previewOption.coins.toLocaleString("en-US")} for ${formatExchangeDiamondPreview(previewOption.diamonds, "denied")}`
+    : showPreview
+      ? `Confirm convert ${previewOption.coins.toLocaleString("en-US")} Coins for ${formatExchangeDiamondPreview(previewOption.diamonds)}`
+      : `Convert ${previewOption.coins.toLocaleString("en-US")} Coins for ${formatExchangeDiamondPreview(previewOption.diamonds)}`;
 
   const dialog = (
     <div
@@ -404,14 +447,8 @@ export function WalletBalancesPopover({
               .filter(Boolean)
               .join(" ")}
             aria-label={convertAria}
-            disabled={!canConvert}
-            onMouseEnter={() => {
-              // Preview only on pointer hover — never on focus (dialog autofocus
-              // would otherwise swap Dust → diamonds immediately on open).
-              if (affordable && !isCoarsePointer()) setPreviewExchange(true);
-            }}
-            onMouseLeave={() => setPreviewExchange(false)}
-            onClick={handleConvertClick}
+            disabled={!canPreview}
+            {...convertButtonProps}
           >
             <ConvertDustIcon className="wallet-balances-popover__convert-icon" />
           </button>
@@ -424,6 +461,7 @@ export function WalletBalancesPopover({
           "wallet-balances-popover__row",
           "wallet-balances-popover__row--dust",
           showPreview ? "is-exchange-preview" : "",
+          showPreview && previewDenied ? "is-exchange-denied" : "",
           hasReceipt ? "has-receipt" : "",
         ]
           .filter(Boolean)
@@ -431,45 +469,53 @@ export function WalletBalancesPopover({
         role="group"
         aria-label={dustRowLabel}
       >
-        <div className="wallet-balances-popover__metric wallet-balances-popover__metric--dust">
-          {showPreview ? (
-            <DiamondLottie
-              className="wallet-balances-popover__icon wallet-balances-popover__icon--preview-diamond"
-              size={14}
-              animated
-              loop
-              autoplay
-              aria-hidden
-            />
-          ) : (
-            <CoinLottie
-              className="wallet-balances-popover__icon wallet-balances-popover__icon--dust"
-              size={16}
-              aria-hidden
-            />
-          )}
-          <span
-            className={[
-              "wallet-balances-popover__value",
-              "wallet-balances-popover__value--dust",
-              "tabular-nums",
-              showPreview ? "is-exchange-preview" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            aria-live="polite"
+        {showPreview && !previewDenied ? (
+          <button
+            type="button"
+            className="wallet-balances-popover__metric wallet-balances-popover__metric--dust wallet-balances-popover__preview-confirm"
+            data-convert-confirm
+            aria-label={convertAria}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              confirmPreview();
+            }}
           >
-            {showPreview && previewAmount ? previewAmount : dustLabel}
-          </span>
-          {hasReceipt && !showPreview ? (
+            {exchangeIconStage}
             <span
-              className="wallet-balances-popover__receipt tabular-nums"
-              aria-hidden="true"
+              className="wallet-balances-popover__value wallet-balances-popover__value--dust tabular-nums is-exchange-preview"
+              aria-live="polite"
             >
-              +{formatCompactBalance(coinReceipt)}
+              {previewAmount}
             </span>
-          ) : null}
-        </div>
+          </button>
+        ) : (
+          <div className="wallet-balances-popover__metric wallet-balances-popover__metric--dust">
+            {exchangeIconStage}
+            <span
+              className={[
+                "wallet-balances-popover__value",
+                "wallet-balances-popover__value--dust",
+                "tabular-nums",
+                showPreview ? "is-exchange-preview" : "",
+                showPreview && previewDenied ? "is-exchange-denied" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-live="polite"
+            >
+              {showPreview ? previewAmount : dustLabel}
+            </span>
+            {hasReceipt && !showPreview ? (
+              <span
+                className="wallet-balances-popover__receipt tabular-nums"
+                aria-hidden="true"
+              >
+                +{formatCompactBalance(coinReceipt)}
+              </span>
+            ) : null}
+          </div>
+        )}
       </div>
       )}
     </div>

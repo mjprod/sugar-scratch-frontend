@@ -1,5 +1,6 @@
 import { Heart } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -12,6 +13,10 @@ import {
   CtaButton,
   ctaButtonPropsFromTemplate,
 } from "@/components/cta";
+import { PackPreview } from "@/components/pack-preview/PackPreview";
+import { DiamondLottie } from "@/components/ui/DiamondLottie";
+import "@/components/pack-preview/PackPreview.css";
+import "@/components/creator/mcp-photo-play-cta-css.css";
 import { useAuthActions, useAuthSession } from "@/contexts/useAuth";
 import {
   feedLikeCount,
@@ -25,6 +30,7 @@ import {
   isFollowing,
   unfollowCreator,
 } from "@/services/following";
+import { dropMediaSrc, isIosDecoderCap } from "@/lib/memory/exclusiveMedia";
 
 const DOUBLE_TAP_MS = 280;
 const TAP_MOVE_PX = 14;
@@ -134,8 +140,29 @@ export function CreatorFeedCard({
     feedLikeCount(item.creatorId, item.liked),
   );
   const canOpenCreator = Boolean(item.creatorId && onOpenCreator);
-  const shouldBuffer = active || warm;
+  const shouldBuffer = active || (warm && !isIosDecoderCap());
   const videoKey = item.videoUrl || item.id;
+  const boundVideoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRefProp = useRef(videoRef);
+  videoRefProp.current = videoRef;
+  const bindVideo = useCallback((node: HTMLVideoElement | null) => {
+    boundVideoRef.current = node;
+    videoRefProp.current(node);
+  }, []);
+
+  // Attach in an effect so StrictMode's extra ref(null) / effect cleanup
+  // can blank src and we put it back on the remount. Dropping inside the
+  // callback ref leaves React thinking src is still set.
+  useEffect(() => {
+    if (!shouldBuffer) return;
+    const el = boundVideoRef.current;
+    const url = item.videoUrl;
+    if (!el || !url) return;
+    if (el.getAttribute("src") !== url) el.src = url;
+    return () => {
+      dropMediaSrc(el);
+    };
+  }, [item.videoUrl, shouldBuffer]);
 
   useEffect(() => {
     setFollowing(isFollowing(item.creatorId));
@@ -351,6 +378,8 @@ export function CreatorFeedCard({
                 alt=""
                 aria-hidden="true"
                 className="hf-media-el hf-media-poster"
+                decoding="async"
+                loading={active || warm ? "eager" : "lazy"}
               />
             ) : !shouldBuffer || !mediaReady ? (
               <div
@@ -362,7 +391,7 @@ export function CreatorFeedCard({
             {shouldBuffer ? (
               <video
                 key={videoKey}
-                ref={videoRef}
+                ref={bindVideo}
                 src={item.videoUrl}
                 playsInline
                 muted
@@ -431,6 +460,22 @@ export function CreatorFeedCard({
       <div className={["hf-overlay", active ? "is-visible" : ""].join(" ")}>
         <div className="hf-overlay-inner">
         <div className="hf-info">
+          <div className="hf-name-row">
+            {canOpenCreator ? (
+              <button
+                type="button"
+                className="hf-creator hf-creator--link"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenCreator?.(item.creatorId);
+                }}
+              >
+                {item.creatorName}
+              </button>
+            ) : (
+              <h2 className="hf-creator">{item.creatorName}</h2>
+            )}
+          </div>
           <button
             type="button"
             className={[
@@ -448,62 +493,6 @@ export function CreatorFeedCard({
           >
             {following ? "Following" : "Follow"}
           </button>
-          <div className="hf-name-row">
-            {canOpenCreator ? (
-              <button
-                type="button"
-                className="hf-creator hf-creator--link"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenCreator?.(item.creatorId);
-                }}
-              >
-                {item.creatorName}
-              </button>
-            ) : (
-              <h2 className="hf-creator">{item.creatorName}</h2>
-            )}
-          </div>
-          {tags.length > 0 ? (
-            <ul className="hf-tags" aria-label="Pack tags">
-              {tags.map((tag) => (
-                <li key={tag} className="hf-tag">
-                  {tag}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-
-        <div className="hf-actions">
-          <div className="hf-buy">
-            <CtaButton
-              {...ctaButtonPropsFromTemplate(buyCta)}
-              fillParent
-              label="Buy Pack"
-              costAmount={item.diamondCost}
-              fontSize={15}
-              /* Hairline on-button ring (iOS-safe stroke layer). */
-              strokeWidth={1}
-              /*
-                Viewport-scoped motion:
-                - active + warm neighbors when settled: aurora / particles / orbit
-                - while scrubbing: pause CTA shaders (video decode already busy)
-                - far slides: static CTA only
-                - diamond Lottie stays active-only (heavier wasm loop)
-              */
-              glowOuterBloom={ctaMotionLive ? "lite" : "off"}
-              glowAlwaysOn={ctaMotionLive}
-              auroraPaused={skipAurora}
-              costIconAnimated={active && !reducedMotion}
-              aria-label={`Buy Pack for ${item.diamondCost} diamonds`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onBuy();
-              }}
-            />
-          </div>
-
           <div className="hf-like-wrap">
             <button
               ref={likeBtnRef}
@@ -540,6 +529,86 @@ export function CreatorFeedCard({
               {likeCountLabel}
             </span>
           </div>
+          {tags.length > 0 ? (
+            <ul className="hf-tags" aria-label="Pack tags">
+              {tags.map((tag) => (
+                <li key={tag} className="hf-tag">
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
+        <div className="hf-actions">
+          <div
+            className={[
+              "hf-buy",
+              item.packPosters.length >= 2 ? "has-pack-preview" : "",
+              isMobileFeed ? "is-css" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            {isMobileFeed ? (
+              <div className="mcp-photo-play-cta-css-wrap">
+                <button
+                  type="button"
+                  className="mcp-photo-play-cta-css mcp-photo-play-cta-css--buy"
+                  aria-label={`Buy Pack for ${item.diamondCost} diamonds`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onBuy();
+                  }}
+                >
+                  <span className="mcp-photo-play-cta-css__label">Buy Pack</span>
+                  <span className="mcp-photo-play-cta-css__price">
+                    {item.diamondCost}
+                  </span>
+                  <DiamondLottie
+                    className="mcp-photo-play-cta-css__diamond"
+                    size={14}
+                    animated={active && !reducedMotion}
+                    aria-hidden
+                  />
+                </button>
+              </div>
+            ) : (
+              <CtaButton
+                {...ctaButtonPropsFromTemplate(buyCta)}
+                fillParent
+                label="Buy Pack"
+                costAmount={item.diamondCost}
+                /* Hairline on-button ring (iOS-safe stroke layer). */
+                strokeWidth={1}
+                /*
+                  Viewport-scoped motion:
+                  - active + warm neighbors when settled: aurora / particles / orbit
+                  - while scrubbing: pause CTA shaders (video decode already busy)
+                  - far slides: static CTA only
+                  - diamond Lottie stays active-only (heavier wasm loop)
+                */
+                glowOuterBloom={ctaMotionLive ? "lite" : "off"}
+                glowAlwaysOn={ctaMotionLive}
+                auroraPaused={skipAurora}
+                costIconAnimated={active && !reducedMotion}
+                aria-label={`Buy Pack for ${item.diamondCost} diamonds`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onBuy();
+                }}
+              />
+            )}
+          </div>
+          <div className="hf-pack-slot" aria-hidden={item.packPosters.length < 2}>
+            {item.packPosters.length >= 2 ? (
+              <PackPreview
+                left={item.packPosters[0]!}
+                right={item.packPosters[1]!}
+                open={active}
+              />
+            ) : null}
+          </div>
         </div>
         </div>
       </div>
@@ -571,7 +640,7 @@ function CandyHeart({
         <linearGradient id={fillId} x1="14%" y1="6%" x2="86%" y2="94%">
           <stop offset="0%" stopColor={soft ? "oklch(0.848 0.097 351.66)" : "oklch(0.876 0.077 351.45)"} />
           <stop offset="38%" stopColor="oklch(0.692 0.223 356.89)" />
-          <stop offset="72%" stopColor="oklch(0.656 0.212 354.31)" />
+          <stop offset="72%" stopColor="oklch(0.639 0.256 9.89)" />
           <stop offset="100%" stopColor="oklch(0.508 0.188 355.38)" />
         </linearGradient>
         <radialGradient id={shineId} cx="34%" cy="26%" r="42%">

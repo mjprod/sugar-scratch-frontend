@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Receipt } from "lucide-react";
 import { AppPageShell } from "@/components/AppPageShell";
+import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import {
   HistoryDateRangeSelect,
@@ -31,6 +32,33 @@ import {
 import "./history.css";
 
 const PAGE_SIZE = 20;
+const HISTORY_CTA = ctaButtonPropsFromTemplate("squircleCTA");
+const NO_TRANSACTION_ART = "/images/history/imageNoTransaction";
+
+function TransactionHistoryEmptyArt() {
+  return (
+    <picture>
+      <source
+        type="image/jxl"
+        srcSet={`${NO_TRANSACTION_ART}@1x.jxl 1x, ${NO_TRANSACTION_ART}@2x.jxl 2x`}
+      />
+      <source
+        type="image/webp"
+        srcSet={`${NO_TRANSACTION_ART}@1x.webp 1x, ${NO_TRANSACTION_ART}@2x.webp 2x`}
+      />
+      <img
+        className="history-empty-art-img"
+        src={`${NO_TRANSACTION_ART}@1x.png`}
+        srcSet={`${NO_TRANSACTION_ART}@1x.png 1x, ${NO_TRANSACTION_ART}@2x.png 2x`}
+        alt=""
+        width={354}
+        height={330}
+        decoding="async"
+        draggable={false}
+      />
+    </picture>
+  );
+}
 
 const FILTERS: { id: TransactionFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -45,12 +73,14 @@ export function TransactionHistoryScreen({
   onVisitStore,
   onOpenGameHistory,
   onGetHelp,
+  onReportIssue,
   initialSelectedId,
 }: {
   onBack: () => void;
   onVisitStore: () => void;
   onOpenGameHistory: (purchaseTransactionId?: string) => void;
-  onGetHelp?: () => void;
+  onGetHelp?: (transactionId?: string) => void;
+  onReportIssue?: (transactionId: string) => void;
   initialSelectedId?: string | null;
 }) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
@@ -152,13 +182,10 @@ export function TransactionHistoryScreen({
             flash("Receipt not available yet");
           }}
           onReport={() => {
-            onGetHelp?.();
-            flash("Report an issue opened in prototype");
+            if (onReportIssue) onReportIssue(selected.id);
+            else onGetHelp?.(selected.id);
           }}
-          onHelp={() => {
-            onGetHelp?.();
-            flash("Help Centre opened in prototype");
-          }}
+          onHelp={() => onGetHelp?.(selected.id)}
         />
         {notice ? <HistoryToast message={notice} /> : null}
       </AppPageShell>
@@ -191,17 +218,19 @@ export function TransactionHistoryScreen({
         <HistoryError
           message="We couldn’t load your transactions."
           onRetry={() => void load()}
-          onHelp={onGetHelp}
+          onHelp={onGetHelp ? () => onGetHelp() : undefined}
         />
       ) : rows.length === 0 ? (
         <HistoryEmpty
+          art={<TransactionHistoryEmptyArt />}
           title="No transactions yet"
           copy="Your purchases and exchanges will appear here."
-          actionLabel="Visit Store"
+          actionLabel="Get Diamonds"
           onAction={onVisitStore}
         />
       ) : filtered.length === 0 ? (
         <HistoryEmpty
+          art={<TransactionHistoryEmptyArt />}
           title="No transactions match this filter."
           copy="Try another filter or date range."
           actionLabel="View all transactions"
@@ -371,7 +400,7 @@ export function TransactionHistoryScreen({
 
 function HistoryToast({ message }: { message: string }) {
   return (
-    <div className="fixed bottom-28 left-1/2 z-40 -translate-x-1/2 rounded-full border border-white/10 bg-black/85 px-4 py-2 text-[13px] backdrop-blur-md">
+    <div className="fixed bottom-28 left-1/2 z-40 -translate-x-1/2 rounded-full border border-white/10 bg-black/85 px-4 py-2 text-caption backdrop-blur-md">
       {message}
     </div>
   );
@@ -473,15 +502,21 @@ function TransactionDetail({
       </div>
       <div className="history-detail-actions">
         {row.type === "diamond_purchase" ? (
-          <button type="button" className="history-empty-cta" onClick={onReceipt}>
-            <Receipt className="mr-1 inline size-4" aria-hidden="true" />
-            View receipt
-          </button>
+          <div className="history-empty-cta">
+            <CtaButton
+              {...HISTORY_CTA}
+              fillParent
+              label="View receipt"
+              leadingIcon={<Receipt className="size-4" aria-hidden="true" />}
+              costAmount={null}
+              onClick={onReceipt}
+            />
+          </div>
         ) : null}
         {showGameLink ? (
           <button
             type="button"
-            className="history-empty-cta history-empty-cta--ghost"
+            className="history-empty-cta--ghost"
             onClick={onViewGameHistory}
           >
             View related game history
@@ -489,14 +524,14 @@ function TransactionDetail({
         ) : null}
         <button
           type="button"
-          className="history-empty-cta history-empty-cta--ghost"
+          className="history-empty-cta--ghost"
           onClick={onReport}
         >
           Report an issue
         </button>
         <button
           type="button"
-          className="history-empty-cta history-empty-cta--ghost"
+          className="history-empty-cta--ghost"
           onClick={onHelp}
         >
           Get help

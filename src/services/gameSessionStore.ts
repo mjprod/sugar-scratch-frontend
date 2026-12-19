@@ -6,6 +6,8 @@ export type PackScratchLink = {
   readyPackId: string;
   packName: string;
   creator: string;
+  /** Board creator id (`GET /api/me/creators/{id}/board`). Display name is `creator`. */
+  creatorId?: string;
   coverUrl?: string;
   themeName?: string;
   openingSession: OpeningSession;
@@ -67,7 +69,7 @@ export type GameSession = {
   packScratch?: PackScratchLink;
   /** Photo Cards awarded by the Motion Card that just completed (legacy). */
   lastMotionWinPhotoIds?: string[];
-  /** Result overlay waiting for auto-advance to the next motion card. */
+  /** Motion result waiting on /game/win or /game/nowin before the next card. */
   pendingMotionResult?: {
     cardId: string;
     /** Legacy field — motion wins no longer award photo cards. */

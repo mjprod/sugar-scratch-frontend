@@ -5,7 +5,6 @@ import {
   useState,
   type AnimationEvent,
 } from "react";
-import { useAuth } from "@/contexts/useAuth";
 import { isNewUserForHomepageHero } from "@/services/collectionState";
 import {
   DAILY_REWARD_DIAMONDS,
@@ -14,33 +13,24 @@ import {
   getDailyRewardResetAt,
   isDailyRewardClaimedToday,
 } from "@/services/dailyReward";
+import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
+import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import {
   CLAIM_CARD_EXIT_FALLBACK_MS,
   nextClaimUiPhaseOnTick,
   shouldArmClaimExitFallback,
   type ClaimUiPhase,
 } from "./playerWelcomeClaimPhase";
+import { useMcpCtaGradMotion } from "@/components/creator/useMcpCtaGradMotion";
+import "@/components/creator/mcp-photo-play-cta-css.css";
+
+const MOBILE_CTA_QUERY = "(max-width: 980px)";
 
 function track(event: string, payload?: Record<string, unknown>) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
     new CustomEvent("sugar:analytics", { detail: { event, payload } }),
   );
-}
-
-function firstNameFromProfile(profile: {
-  displayName: string;
-  username: string;
-  email: string;
-}): string {
-  const raw =
-    profile.displayName.trim() ||
-    profile.username.trim() ||
-    profile.email.split("@")[0]?.trim() ||
-    "";
-  if (!raw) return "there";
-  const first = raw.split(/\s+/)[0] ?? raw;
-  return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
 function prefersReducedMotion(): boolean {
@@ -54,21 +44,19 @@ function prefersReducedMotion(): boolean {
 export function PlayerWelcomeBar({
   onClaimed,
   onClaimAttempt,
-  claimLabel = "FREE",
   readySubtitle,
+  auroraPaused = false,
 }: {
   onClaimed: (diamonds: number) => void;
   onClaimAttempt?: () => boolean;
-  /** CTA label when the daily gift is available. */
-  claimLabel?: string;
-  /** Override subtitle while the daily gift is still claimable. */
+  /** Override title while the daily gift is still claimable. */
   readySubtitle?: string;
+  /** Pause live aurora while the page scroller is moving. */
+  auroraPaused?: boolean;
 }) {
-  const { profile } = useAuth();
   const titleId = useId();
   const barRef = useRef<HTMLElement>(null);
   const isNewUser = isNewUserForHomepageHero();
-  const firstName = firstNameFromProfile(profile);
   const [claimed, setClaimed] = useState(() => isDailyRewardClaimedToday());
   const [uiPhase, setUiPhase] = useState<ClaimUiPhase>(() =>
     isDailyRewardClaimedToday() ? "claimed" : "ready",
@@ -82,9 +70,23 @@ export function PlayerWelcomeBar({
   const [exitHeightPx, setExitHeightPx] = useState<number | null>(null);
   /** True only after a live claim transition (not cold load already-claimed). */
   const [playClaimedEnter, setPlayClaimedEnter] = useState(false);
+  const [cssClaimCta, setCssClaimCta] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia(MOBILE_CTA_QUERY).matches
+      : false,
+  );
+  const claimGradWrapRef = useMcpCtaGradMotion(cssClaimCta);
   const exitDoneRef = useRef(false);
   const uiPhaseRef = useRef<ClaimUiPhase>(uiPhase);
   uiPhaseRef.current = uiPhase;
+
+  useEffect(() => {
+    const media = window.matchMedia(MOBILE_CTA_QUERY);
+    const sync = () => setCssClaimCta(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   function finishClaimExit() {
     if (exitDoneRef.current) return;
@@ -180,14 +182,8 @@ export function PlayerWelcomeBar({
   }
 
   const countdown = formatCountdown(remaining);
-  const greetingTitle = isNewUser
-    ? `Welcome to Sugar, ${firstName}!`
-    : `Welcome back, ${firstName}!`;
-  const greetingSubtitle =
-    readySubtitle ??
-    (isNewUser
-      ? "Your collection starts here ✨"
-      : "Keep collecting, you're on a roll ✨");
+  const greetingTitle =
+    readySubtitle ?? "Claim today’s free gift…";
 
   const showCard = uiPhase === "ready" || uiPhase === "exiting";
   const showClaimed = uiPhase === "claimed";
@@ -240,23 +236,97 @@ export function PlayerWelcomeBar({
               <span className="player-welcome-gift__bow" />
             </span>
             <div className="player-welcome-copy">
-              <h3 id={titleId} className="player-welcome-title">
+              <h2 id={titleId} className="player-welcome-title">
                 {greetingTitle}
-              </h3>
-              <p className="player-welcome-subtitle">{greetingSubtitle}</p>
+              </h2>
             </div>
           </div>
 
           <div className="player-welcome-reward">
-            <button
-              type="button"
-              className="player-welcome-claim"
-              disabled={claiming || uiPhase === "exiting"}
-              aria-busy={claiming || uiPhase === "exiting"}
-              onClick={handleClaim}
+            <div
+              className={[
+                "player-welcome-claim",
+                cssClaimCta ? "is-css" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
             >
-              {claiming ? "Claiming…" : claimLabel}
-            </button>
+              {cssClaimCta ? (
+                <div
+                  ref={claimGradWrapRef}
+                  className="mcp-photo-play-cta-css-wrap mcp-photo-play-cta-css-wrap--gold"
+                >
+                  <button
+                    type="button"
+                    className="mcp-photo-play-cta-css mcp-photo-play-cta-css--claim mcp-photo-play-cta-css--gold"
+                    aria-label={
+                      claiming
+                        ? "Claiming…"
+                        : `Collect ${DAILY_REWARD_DIAMONDS} Now`
+                    }
+                    disabled={claiming || uiPhase === "exiting"}
+                    aria-busy={claiming || uiPhase === "exiting"}
+                    onClick={handleClaim}
+                  >
+                    {claiming ? (
+                      <span className="mcp-photo-play-cta-css__label">
+                        Claiming…
+                      </span>
+                    ) : (
+                      <>
+                        <span className="mcp-photo-play-cta-css__label">
+                          Collect
+                        </span>
+                        <span className="player-welcome-claim-diamonds">
+                          <DiamondLottie
+                            className="mcp-photo-play-cta-css__diamond"
+                            size={14}
+                            aria-hidden
+                          />
+                          <span className="mcp-photo-play-cta-css__price">
+                            {DAILY_REWARD_DIAMONDS}
+                          </span>
+                        </span>
+                        <span className="mcp-photo-play-cta-css__label">
+                          Now
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <CtaButton
+                  {...ctaButtonPropsFromTemplate("pillGoldCTA")}
+                  fillParent
+                  type="button"
+                  label={
+                    claiming ? (
+                      "Claiming…"
+                    ) : (
+                      <>
+                        Collect
+                        <span className="player-welcome-claim-diamonds">
+                          <DiamondLottie size={14} aria-hidden />
+                          {DAILY_REWARD_DIAMONDS}
+                        </span>
+                        Now
+                      </>
+                    )
+                  }
+                  aria-label={
+                    claiming
+                      ? "Claiming…"
+                      : `Collect ${DAILY_REWARD_DIAMONDS} Now`
+                  }
+                  costAmount={null}
+                  strokeWidth={1}
+                  auroraFrozen={auroraPaused}
+                  disabled={claiming || uiPhase === "exiting"}
+                  aria-busy={claiming || uiPhase === "exiting"}
+                  onClick={handleClaim}
+                />
+              )}
+            </div>
 
             {burst ? (
               <span className="player-welcome-burst" aria-hidden="true">

@@ -73,7 +73,7 @@
   --cta-cursor-angle: 45deg;
   --cta-aurora-base: oklch(0.244 0.098 3.75);
   --cta-label-color: oklch(0.934 0.036 0.4);
-  --cta-font-size: 18px;
+  --cta-font-size: var(--text-title);
   /* Pointed-hex tip depth (fraction of height; default 0.27). */
   --cta-tip: calc(var(--cta-h) * 0.27);
 
@@ -331,7 +331,7 @@
       transparent 55%
     ),
     linear-gradient(
-      105deg,
+      var(--cta-aurora-angle, 105deg),
       color-mix(in srgb, var(--cta-stroke-a, oklch(0.483 0.193 357.41)) 35%, transparent) 0%,
       color-mix(in srgb, var(--cta-stroke-b, oklch(0.591 0.242 355.7)) 42%, transparent) 46%,
       color-mix(in srgb, var(--cta-stroke-c, oklch(0.671 0.182 48.12)) 28%, transparent) 100%
@@ -432,7 +432,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.28em;
-  padding: 0 18px;
+  padding: 0 var(--space-4-5);
   color: var(--cta-label-color);
   font-size: var(--cta-font-size);
   font-weight: 400;
@@ -449,7 +449,7 @@
   /* Keep copy clear of the pointed tips and vertically centered. */
   box-sizing: border-box;
   height: 100%;
-  padding: 0 calc(var(--cta-tip) * 0.55 + 12px);
+  padding: 0 calc(var(--cta-tip) * 0.55 + var(--space-3));
   gap: 0.22em;
 }
 

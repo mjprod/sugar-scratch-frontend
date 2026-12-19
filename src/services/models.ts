@@ -1,6 +1,7 @@
 /** Creator models and foil packs from `/api/models`. */
 
 import { apiFetch } from "../lib/api";
+import { CATALOG_TTL_MS, cachedRequest } from "../lib/cachedRequest";
 import { normalizeMediaUrl } from "../lib/mediaUrl";
 
 export type BackendModel = {
@@ -32,8 +33,18 @@ export type BackendModel = {
   ultraCardTrailerPosterUrl?: string | null;
   /** Landscape model cover (recommended 820×312), e.g. "/models/julianaval/cover.webp". */
   coverUrl?: string | null;
+  /** Transparent profile dress cutout 1× (347×626). */
+  profileDressUrl?: string | null;
+  /** Transparent profile dress cutout 2× (566×1024). */
+  profileDress2xUrl?: string | null;
   theme_avatars?: Record<string, string> | null;
+  /** theme_id → this girl's movie sticker mp4. */
+  theme_movie_stickers?: Record<string, string> | null;
+  /** theme_id → still from that girl's movie sticker. */
+  theme_movie_sticker_posters?: Record<string, string> | null;
   tags?: string[];
+  /** published: for sale. unpublished: hidden. deprecated: buyers keep owned cards. */
+  status?: "published" | "unpublished" | "deprecated" | null;
 };
 
 export type FoilSlot = 1 | 2;
@@ -142,6 +153,26 @@ export function matchModel(
   }
 
   return models.length === 1 ? models[0]! : null;
+}
+
+/**
+ * Creator id for `/api/me/creators/{id}/board` and `/creator/:id`.
+ * That id is the catalog model id (`julianaval`), never a display-name slug
+ * (`juliana`) — the slug 404s on the board endpoint.
+ */
+export function canonicalCreatorId(
+  models: BackendModel[],
+  hints: { packId?: string | null; name?: string | null; creatorId?: string | null } = {},
+): string {
+  const model = matchModel(models, {
+    packId: hints.packId || hints.creatorId,
+    name: hints.name,
+  });
+  if (model?.id) return model.id;
+  const explicit = optionalString(hints.creatorId);
+  if (explicit) return explicit;
+  const name = optionalString(hints.name);
+  return name ? normalizeKey(name) : "";
 }
 
 export function foilsFromModel(model: BackendModel): FoilPack[] {
@@ -269,6 +300,14 @@ export function modelCoverUrl(model: BackendModel | null | undefined) {
   return optionalMedia(model?.coverUrl);
 }
 
+/** Prefer 2× dress cutout when present; fall back to 1×. */
+export function modelProfileDressUrl(model: BackendModel | null | undefined) {
+  return (
+    optionalMedia(model?.profileDress2xUrl) ||
+    optionalMedia(model?.profileDressUrl)
+  );
+}
+
 export function modelSwipePosterUrl(model: BackendModel | null | undefined) {
   return optionalMedia(model?.swipePosterUrl);
 }
@@ -319,16 +358,14 @@ function sortModels(models: BackendModel[]) {
   });
 }
 
-let modelsPromise: Promise<BackendModel[]> | null = null;
-
 export async function fetchModels(): Promise<BackendModel[]> {
   const data = await apiFetch<{ models?: BackendModel[] }>("/api/models");
   return data && Array.isArray(data.models) ? sortModels(data.models) : [];
 }
 
+/** Preferred entry point: shares one `/api/models` request across the screen. */
 export function loadModels() {
-  modelsPromise ??= fetchModels();
-  return modelsPromise;
+  return cachedRequest("/api/models", CATALOG_TTL_MS, fetchModels);
 }
 
 export async function loadModelProfile(

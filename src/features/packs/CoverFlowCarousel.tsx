@@ -16,6 +16,7 @@ import {
 	  type MutableRefObject,
 	  type ReactNode,
 	} from 'react'
+import { createPortal } from 'react-dom'
 import type { Group, Object3D, PerspectiveCamera } from 'three'
 import {
   Box3,
@@ -36,9 +37,11 @@ import {
 			  PACK_MODEL_URL,
 			  PACK_VIDEO_FIT_MODE,
 			  pauseAllVideoTextures,
+			  pickPackFaceTexture,
 			  resolvePackTextureSize,
 			  resolveTargetMaterial,
 			  uniquifyMeshMaterial,
+		  usePosterTexture,
 		  useVideoTexture,
 		  type VideoTextureTransform,
 	} from '@/lib/pack3d'
@@ -55,6 +58,7 @@ import { BuyButton } from '@/features/reveal/components/BuyButton'
 import {
   CtaButton,
   ctaButtonPropsFromTemplate,
+  SQUIRCLE_AURORA_STOPS,
 } from '@/shared/ui/cta'
 import { DiamondLottie } from '@/components/ui/DiamondLottie'
 import { notifyCartRemoveIntent } from '@/services/cart'
@@ -90,6 +94,7 @@ import {
 } from './types'
 import {
   DEFAULT_CARD_TOP_DEBUG,
+  DEFAULT_CARD_TOP_LOTTIE_ANCHOR,
   getCardTopDebug,
   reportCardTopBounds,
   subscribeCardTopDebug,
@@ -99,8 +104,11 @@ import {
   loadCardTopTearTimeline,
   sampleCardTopTear,
 } from './cardTopTearTimeline'
+import { PACK_OPEN_SPIN_YAW } from './packOpenLock'
 import { CoverflowBuyConfirm } from '@/features/packs/CoverflowBuyConfirm'
 import { clampBuyPackQuantity } from '@/services/purchase'
+import '@/features/packs/packs.css'
+import '@/features/packs/packs-entry.css'
 
 /** Optimized pack mesh with a named cardTop for the tear. */
 export const PACK_MODEL_URL_V2 = '/assets/CardPack2-min.glb'
@@ -125,8 +133,9 @@ const ACTIVE_Y_LIFT = 0.12
 const ACTIVE_SCALE_BOOST = 1.11
 const ACTIVE_Z_FORWARD = 0.18
 
-// --- In-place open sequence (same beats as reveal PackMesh, local coverflow space) ---
+// --- Locked pack-open sequence (flipped tear → opposite Y spin) ---
 // Durations ~10% faster than the original reveal timing.
+// Yaw sense: +anticipation, −spin path, −overshoot (see packOpenLock.ts).
 const OPEN_SPIN_TURNS = 2
 const OPEN_SPIN_MS = 810
 const OPEN_SPIN_BLUR_PX = 1.5
@@ -414,17 +423,17 @@ export const HOME_MOBILE_COVERFLOW_CAMERA: CoverFlowCameraSettings = {
   modelY: -0.3,
 }
 
-type BuyPackCtaDims = { width: number; height: number; fontSize: number; strokeWidth: number }
+type BuyPackCtaDims = { width: number; height: number; strokeWidth: number }
 export type BuyPackCtaSize = { desktop: BuyPackCtaDims; mobile: BuyPackCtaDims }
 /** Packs hex CTA size — taller shell with vertically centered title + cost. */
 export const DEFAULT_BUY_PACK_CTA_SIZE: BuyPackCtaSize = {
-  desktop: { width: 187, height: 70, fontSize: 12, strokeWidth: 2 },
-  mobile: { width: 176, height: 60, fontSize: 13, strokeWidth: 2 },
+  desktop: { width: 187, height: 70, strokeWidth: 2 },
+  mobile: { width: 159, height: 60, strokeWidth: 2 },
 }
 /** Compact height so the Pack Pocket text control fits under it (home). */
 export const HOME_BUY_PACK_CTA_SIZE: BuyPackCtaSize = {
-  desktop: { width: 187, height: 48, fontSize: 12, strokeWidth: 2 },
-  mobile: { width: 176, height: 42, fontSize: 13, strokeWidth: 2 },
+  desktop: { width: 187, height: 48, strokeWidth: 2 },
+  mobile: { width: 159, height: 42, strokeWidth: 2 },
 }
 
 /** Per-surface look: everything the home and packs/tear carousels tune differently. */
@@ -599,8 +608,13 @@ interface CoverFlowCarouselProps {
   cameraSettings?: CoverFlowCameraSettings
   /** Override the built-in desktop/mobile cover-flow spacing. */
   layout?: CoverFlowLayoutSettings
-  /** Homepage: ignore swipe-down deactivate so the page can keep scrolling. */
-  disableSwipeDownDeactivate?: boolean
+	  /** Homepage: ignore swipe-down deactivate so the page can keep scrolling. */
+	  disableSwipeDownDeactivate?: boolean
+	  /**
+	   * Tear page keeps a pack selected, so paging to the next pack opens it.
+	   * That open used to be a right swipe. Require a left swipe instead.
+	   */
+	  openOnLeftSwipe?: boolean
   /** Browse surfaces (cart): ignore global packOpenRequested / auto-open. */
   disablePackOpenReveal?: boolean
   /** Homepage: ignore wheel so it neither pages packs nor traps page scroll. */
@@ -652,11 +666,23 @@ type CardTopRestTransform = {
 
 function measureCardTopLocalBounds(cardTop: Object3D) {
   cardTop.updateWorldMatrix(true, true)
-  const box = new Box3().setFromObject(cardTop)
-  if (box.isEmpty()) return null
+  const worldBox = new Box3().setFromObject(cardTop)
+  if (worldBox.isEmpty()) return null
+  // Transform all 8 world-AABB corners into cardTop local space, then
+  // rebuild the local AABB (min/max alone break under rotation).
   const inverse = cardTop.matrixWorld.clone().invert()
-  const min = box.min.clone().applyMatrix4(inverse)
-  const max = box.max.clone().applyMatrix4(inverse)
+  const corners = [
+    new Vector3(worldBox.min.x, worldBox.min.y, worldBox.min.z),
+    new Vector3(worldBox.min.x, worldBox.min.y, worldBox.max.z),
+    new Vector3(worldBox.min.x, worldBox.max.y, worldBox.min.z),
+    new Vector3(worldBox.min.x, worldBox.max.y, worldBox.max.z),
+    new Vector3(worldBox.max.x, worldBox.min.y, worldBox.min.z),
+    new Vector3(worldBox.max.x, worldBox.min.y, worldBox.max.z),
+    new Vector3(worldBox.max.x, worldBox.max.y, worldBox.min.z),
+    new Vector3(worldBox.max.x, worldBox.max.y, worldBox.max.z),
+  ].map((corner) => corner.applyMatrix4(inverse))
+  const box = new Box3().setFromPoints(corners)
+  const { min, max } = box
   return {
     min: { x: min.x, y: min.y, z: min.z },
     max: { x: max.x, y: max.y, z: max.z },
@@ -743,6 +769,10 @@ function applyCardTopOpacity(cardTop: Object3D, opacity: number) {
 }
 
 function resolveCardTopDebugPose(debug: CardTopDebugState): CardTopDebugState {
+  // Lab / key editing: keep the live debug pose while a keyframe is selected.
+  if (debug.showGizmo && debug.selectedTearKeyId) {
+    return debug
+  }
   const tearing = debug.tearPlaying || debug.tearT > 0.001
   // Shared debug state keeps a leftover torn pose after rewind (position /
   // opacity persist independently of tearT). Active packs used to apply that
@@ -967,12 +997,14 @@ function TearLottieHud({
 }) {
   const [debug, setDebug] = useState(getCardTopDebug)
   useEffect(() => subscribeCardTopDebug(setDebug), [])
+  // Anchor the swipe HUD to the seal, not the 3D hinge pivot.
+  const anchor = DEFAULT_CARD_TOP_LOTTIE_ANCHOR
   return (
     <Html
       position={[
-        debug.pivot.x + debug.lottieOffset.x,
-        modelY + debug.pivot.y + debug.lottieOffset.y,
-        debug.pivot.z + debug.lottieOffset.z,
+        anchor.x + debug.lottieOffset.x,
+        modelY + anchor.y + debug.lottieOffset.y,
+        anchor.z + debug.lottieOffset.z,
       ]}
       center
       transform={false}
@@ -985,6 +1017,111 @@ function TearLottieHud({
         <div style={{ pointerEvents: 'auto' }}>{children}</div>
       </LazyMotion>
     </Html>
+  )
+}
+
+/**
+ * drei Html lives under a CSS transform + pointer-events:none ancestors.
+ * Cursor's embedded browser (and some Electron builds) click the canvas
+ * instead. Portal the real control to document.body, like Buy Pack confirm.
+ */
+function PortaledCartRemove({
+  confirmAbove,
+  children,
+}: {
+  confirmAbove: boolean
+  children: ReactNode
+}) {
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null)
+
+  useLayoutEffect(() => {
+    let raf = 0
+    let live = true
+    let stale = 0
+    const last = { top: NaN, left: NaN }
+
+    const measure = () => {
+      const el = anchorRef.current
+      if (!el) return false
+      const r = el.getBoundingClientRect()
+      if (r.width + r.height <= 0) return false
+      const top = r.top
+      const left = r.left + r.width / 2
+      if (
+        Math.abs(last.top - top) < 0.5 &&
+        Math.abs(last.left - left) < 0.5
+      ) {
+        return false
+      }
+      last.top = top
+      last.left = left
+      setBox({ top, left })
+      return true
+    }
+
+    const tick = () => {
+      raf = 0
+      if (!live) return
+      if (measure()) stale = 0
+      else stale += 1
+      // drei Html keeps translating after pointerup — chase until it settles.
+      if (stale < 45) raf = window.requestAnimationFrame(tick)
+    }
+
+    const kick = () => {
+      if (!live) return
+      stale = 0
+      if (!raf) raf = window.requestAnimationFrame(tick)
+    }
+
+    kick()
+    window.addEventListener('resize', kick)
+    window.addEventListener('scroll', kick, true)
+    window.addEventListener('pointerdown', kick)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', kick)
+    vv?.addEventListener('scroll', kick)
+
+    return () => {
+      live = false
+      if (raf) window.cancelAnimationFrame(raf)
+      window.removeEventListener('resize', kick)
+      window.removeEventListener('scroll', kick, true)
+      window.removeEventListener('pointerdown', kick)
+      vv?.removeEventListener('resize', kick)
+      vv?.removeEventListener('scroll', kick)
+    }
+  }, [])
+
+  return (
+    <>
+      <div
+        ref={anchorRef}
+        className="coverflow-cart-remove-anchor"
+        aria-hidden="true"
+      />
+      {box
+        ? createPortal(
+            <div
+              className={`coverflow-cart-remove-portaled${
+                confirmAbove ? ' is-confirm-above' : ''
+              }`}
+              style={{
+                position: 'fixed',
+                top: box.top,
+                left: box.left,
+                transform: 'translateX(-50%)',
+                zIndex: 5200,
+                pointerEvents: 'auto',
+              }}
+            >
+              {children}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   )
 }
 
@@ -1194,7 +1331,7 @@ function CoverFlowPack({
 
   useEffect(() => {
     if (!confirmingAdd) return
-    const timeout = window.setTimeout(() => setConfirmingAdd(false), 580)
+    const timeout = window.setTimeout(() => setConfirmingAdd(false), 300)
     return () => window.clearTimeout(timeout)
   }, [confirmingAdd])
 
@@ -1300,6 +1437,7 @@ useEffect(() => {
 
 	  const removeControl =
 	    onRemove && !isRemoving ? (
+	      <PortaledCartRemove confirmAbove={!isMobile}>
 	      <div className="coverflow-cart-remove-wrap">
 	        <button
 	          type="button"
@@ -1307,6 +1445,7 @@ useEffect(() => {
 	          aria-label={`Remove ${item.packName || item.girlName} from cart`}
 	          aria-expanded={removeConfirmOpen || removeConfirmLeaving}
 	          aria-controls={`coverflow-cart-remove-confirm-${item.id}`}
+	          onPointerDown={(event) => event.stopPropagation()}
 	          onClick={(event) => {
 	            event.stopPropagation()
 	            if (removeConfirmOpen) closeRemoveConfirm()
@@ -1361,6 +1500,7 @@ useEffect(() => {
 	          </div>
 	        ) : null}
 	      </div>
+	      </PortaledCartRemove>
 	    ) : null
 
   useEffect(() => {
@@ -1681,19 +1821,23 @@ const ctaSize = isMobile ? preset.buyCtaSize.mobile : preset.buyCtaSize.desktop
     stageActive &&
     ((isCenter && (!hasActiveSelection || isActive)) ||
       (isRevealHero && revealMode))
-  const { texture } = useVideoTexture(
-    item.videoUrl,
-    item.fitMode || PACK_VIDEO_FIT_MODE,
+  const faceFit = item.fitMode || PACK_VIDEO_FIT_MODE
+  const faceSize = resolvePackTextureSize(isMobile, offset)
+  const { texture: posterTexture } = usePosterTexture(
+    item.posterUrl,
+    faceFit,
     textureTransform,
-    {
-      flipY: true,
-      playing: facePlaying,
-      textureSize: resolvePackTextureSize(isMobile, offset),
-      enabled: Boolean(item.videoUrl),
-      // Crisp stills for side packs — soft DOF reads as muddy at reduced texture sizes.
-      soft: false,
-    },
+    { flipY: true, textureSize: faceSize },
   )
+  const video = useVideoTexture(item.videoUrl, faceFit, textureTransform, {
+    flipY: true,
+    playing: facePlaying,
+    textureSize: faceSize,
+    // Forefront only — neighbors stay on the poster (no extra decoder).
+    enabled: Boolean(item.videoUrl) && facePlaying,
+    soft: false,
+  })
+  const texture = pickPackFaceTexture(video, posterTexture)
 
 const { scene, cardTop, cardTopRest, cardTopBounds } = useMemo(() => {
     const cloned = cloneSceneWithMaterials(gltf.scene)
@@ -1813,8 +1957,10 @@ useLayoutEffect(() => {
 
 	  useEffect(() => {
 	    if (!targetMaterial || !texture) return
-	    return applyPackFaceMaterial(targetMaterial, texture)
-	  }, [targetMaterial, texture])
+	    const restore = applyPackFaceMaterial(targetMaterial, texture)
+	    invalidate()
+	    return restore
+	  }, [invalidate, targetMaterial, texture])
 
   const setPackBlur = (blurPx: number) => {
     const next = Math.max(0, blurPx)
@@ -2002,8 +2148,10 @@ useFrame((state, delta) => {
         motion.scale = lerp(openAnim.fromScale, anticScale, wind)
         modelRot.x = lerp(openAnim.fromRotX, end.rotX, dropT)
         modelRot.z = lerp(openAnim.fromRotZ, end.rotZ, dropT)
+        // Locked yaw (packOpenLock): flipped seal peels right, pack winds the other way.
         modelRot.y =
-          openAnim.baseRotY - wind * OPEN_ANTICIPATION_DEG
+          openAnim.baseRotY +
+          PACK_OPEN_SPIN_YAW.anticipationSign * wind * OPEN_ANTICIPATION_DEG
         applyOpacity(1)
         setPackBlur(0)
 
@@ -2060,10 +2208,13 @@ useFrame((state, delta) => {
         motion.scale = lerp(spinScale, end.scale, spinDropPortion)
 
         const spinPathDeg = OPEN_ANTICIPATION_DEG + OPEN_SPIN_TURNS * 360
-        const spunY = openAnim.baseRotY + spinEased * spinPathDeg
+        const spunY =
+          openAnim.baseRotY +
+          PACK_OPEN_SPIN_YAW.spinPathSign * spinEased * spinPathDeg
         const turns = Math.round((spunY - end.rotY) / 360)
         const spunNorm = spunY - turns * 360
-        const overshootTarget = end.rotY + OPEN_OVERSHOOT_DEG
+        const overshootTarget =
+          end.rotY + PACK_OPEN_SPIN_YAW.overshootSign * OPEN_OVERSHOOT_DEG
         const yawSettle = easeOutCubic(clamp01((t - 0.5) / 0.5))
         const yawEased = easeOutBackSlow(yawSettle, 1.15)
         modelRot.y = lerp(spunNorm, overshootTarget, yawEased)
@@ -2542,7 +2693,7 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
                           : ''
                     }${shortHudGlass ? ' is-short-glass' : ''}`}
                     aria-hidden={playOnlyCta ? !isCenter : !browseHudVisible}
-                    {...(playOnlyCta && !isCenter
+                    {...(!browseHudVisible || (playOnlyCta && !isCenter)
                       ? { inert: true }
                       : {})}
                   >
@@ -2571,7 +2722,6 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
 		                </span>
 		              </p>
 		            )}
-			{isMobile ? null : removeControl}
 			          </div>
 		        </Html>
 		      ) : null}
@@ -2682,7 +2832,8 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
                     cornerRadius={12} /* 0.75rem */
                     // Force red squircle plate (coverflow used to pin gold hex chrome).
                     auroraBaseColor="#42001b"
-                    auroraColorStops={['#aa3c6b', '#ea2e89', '#42001b', '#933e4c']}
+                    auroraColorStops={SQUIRCLE_AURORA_STOPS}
+                    auroraRotation={45}
                     glowColors={['#aa085f', '#e00083', '#eb6a00']}
                     glowColor="326 90 30"
                     strokeColor="rgba(170, 8, 95, 0.42)"
@@ -2697,6 +2848,7 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
                         ? confirmTotal
                         : unitPrice,
                     )}
+                    style={{ ['--cta-aurora-angle' as string]: '45deg' }}
                     className="coverflow-buy-pack-cta__button"
                     tabIndex={visuallyDisabled ? -1 : 0}
                     disabled={visuallyDisabled}
@@ -2761,7 +2913,7 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
                     disabled={pocketDisabled}
                     aria-disabled={pocketDisabled || undefined}
                     aria-label={
-                      pocketDisabled ? 'Already in Pack Pocket' : 'Add to Pocket'
+                      pocketDisabled ? 'Already in My Packs' : 'Add to My Packs'
                     }
                     onClick={(event) => {
                       event.stopPropagation()
@@ -2803,11 +2955,10 @@ const handleClick = (event: ThreeEvent<MouseEvent>) => {
 	      <CtaButton
 	        {...ctaButtonPropsFromTemplate('squircleCTA')}
 		        fillParent
-		        fontSize={12}
 	        strokeWidth={1}
 	        cornerRadius={999}
 	        auroraBaseColor="#42001b"
-	        auroraColorStops={['#aa3c6b', '#ea2e89', '#42001b', '#933e4c']}
+	        auroraColorStops={SQUIRCLE_AURORA_STOPS}
 	        glowColors={['#aa085f', '#e00083', '#eb6a00']}
 	        glowColor="326 90 30"
 	        strokeColor="rgba(170, 8, 95, 0.42)"
@@ -3034,7 +3185,8 @@ export function CoverFlowCarousel({
   onPlayNow,
   cameraSettings: cameraSettingsProp,
   layout: layoutProp,
-  disableSwipeDownDeactivate = false,
+	  disableSwipeDownDeactivate = false,
+	  openOnLeftSwipe = false,
   disablePackOpenReveal = false,
   disableWheelPaging = false,
   tearHud,
@@ -3226,15 +3378,17 @@ const [isMobileViewportActive, setIsMobileViewportActive] = useState(() =>
   const focusedOwnerId = focusedPackId ? ownerIdFromPackId(focusedPackId) : null
   catalog.resolveProductSharedMedia(revealingModelId ?? focusedOwnerId)
 
-  // Prefetch fan media for the focused model. Never clear cards to null while
-  // revealing — that left a black stage after the pack ducked behind a missing fan.
+  // Prefetch this model's fan only. Never call fetchPackFanCatalog() without a
+  // model id — that used to dump Juliana cards into a Halli open.
   useEffect(() => {
+    if (!revealingModelId) {
+      setBackendFan(null)
+      return
+    }
     let cancelled = false
-    void fetchPackFanCatalog(revealingModelId).then(async (result) => {
-      if (cancelled) return
-      const fan =
-        result && result.cards.length > 0 ? result : await fetchPackFanCatalog()
-      if (!cancelled && fan) setBackendFan(fan)
+    setBackendFan(null)
+    void fetchPackFanCatalog(revealingModelId).then((result) => {
+      if (!cancelled) setBackendFan(result)
     })
     return () => {
       cancelled = true
@@ -3255,14 +3409,13 @@ const [isMobileViewportActive, setIsMobileViewportActive] = useState(() =>
     autoStartKey: revealAutoStartKey,
     autoStartDelayMs: 80,
   })
-  // Don't wait on backendFan — local role videos fill empty API pools so the
-  // fan always has cards once revealMode is on (avoids post-tear black screen).
   const revealCards = useMemo(
     () =>
       revealMode
         ? createMixedCategoryPackCards({
           characters: catalog.characters,
           backendFan,
+          modelId: revealingModelId,
           packSlot: revealingPackSlot,
           seed: sequence.runId,
           girlName: fanGirlName,
@@ -3274,6 +3427,7 @@ const [isMobileViewportActive, setIsMobileViewportActive] = useState(() =>
       revealMode,
       revealingPackId,
       revealingPackSlot,
+      revealingModelId,
       sequence.runId,
       backendFan,
       catalog.characters,
@@ -3290,7 +3444,8 @@ const selectedIdRef = useRef(selectedId)
   const onPlayNowRef = useRef(onPlayNow)
   const revealCardsRef = useRef(revealCards)
   const revealModeRef = useRef(revealMode)
-  const disableSwipeDownDeactivateRef = useRef(disableSwipeDownDeactivate)
+		  const disableSwipeDownDeactivateRef = useRef(disableSwipeDownDeactivate)
+	  const openOnLeftSwipeRef = useRef(openOnLeftSwipe)
   const revealShowPlayRef = useRef(false)
   const revealingCharacterIdRef = useRef(revealingCharacterId)
   const focusIndexRef = useRef(0)
@@ -3392,8 +3547,12 @@ useEffect(() => {
   }, [revealMode])
 
   useEffect(() => {
-    disableSwipeDownDeactivateRef.current = disableSwipeDownDeactivate
-  }, [disableSwipeDownDeactivate])
+	    disableSwipeDownDeactivateRef.current = disableSwipeDownDeactivate
+	  }, [disableSwipeDownDeactivate])
+	
+	  useEffect(() => {
+	    openOnLeftSwipeRef.current = openOnLeftSwipe
+	  }, [openOnLeftSwipe])
 
   useEffect(() => {
     revealShowPlayRef.current = sequence.showPlay
@@ -3654,11 +3813,23 @@ useEffect(() => {
         return
       }
 
-      const nextIndex = clamp(
-        focusIndexRef.current + delta,
-        0,
-        items.length - 1,
-      )
+	      // Tear open used to follow a right swipe, which pages to the next pack.
+	      // On this surface a left swipe (negative delta) is that open, and a
+	      // right swipe is ignored. Other carousels keep the normal mapping.
+	      const pageDelta = openOnLeftSwipeRef.current
+	        ? delta < 0
+	          ? 1
+	          : 0
+	        : delta
+	      if (pageDelta === 0) {
+	        return
+	      }
+	
+	      const nextIndex = clamp(
+	        focusIndexRef.current + pageDelta,
+	        0,
+	        items.length - 1,
+	      )
       const nextItem = items[nextIndex]
       const wasActive = selectedIdRef.current !== null
 
@@ -3714,17 +3885,17 @@ useEffect(() => {
         return
       }
 
-      if (key === 'ArrowRight' || key === 'Right') {
-        event.preventDefault()
-        moveFocus(1)
-        return
-      }
-
-      if (key === 'ArrowLeft' || key === 'Left') {
-        event.preventDefault()
-        moveFocus(-1)
-        return
-      }
+	      if (key === 'ArrowRight' || key === 'Right') {
+	        event.preventDefault()
+	        moveFocus(1)
+	        return
+	      }
+	
+	      if (key === 'ArrowLeft' || key === 'Left') {
+	        event.preventDefault()
+	        moveFocus(-1)
+	        return
+	      }
 
       if (key === 'ArrowUp' || key === 'Up') {
         if (!focused) return
@@ -3924,9 +4095,9 @@ useEffect(() => {
         return
       }
 
-      // Slightly longer than the ease so one gesture = one smooth card move.
-      wheelLockUntilRef.current = now + 220
-      moveFocus(dominantDelta > 0 ? 1 : -1)
+	      // Slightly longer than the ease so one gesture = one smooth card move.
+	      wheelLockUntilRef.current = now + 220
+	      moveFocus(dominantDelta > 0 ? 1 : -1)
     }
 
     stage.addEventListener('wheel', handleWheel, { passive: false })
@@ -4013,10 +4184,10 @@ useEffect(() => {
         }, 160)
       }
 
-      const commitSwipe = (direction: number) => {
-        moveFocus(direction)
-        finishGesture('swipe')
-      }
+	      const commitSwipe = (direction: number) => {
+	        moveFocus(direction)
+	        finishGesture('swipe')
+	      }
 
       const commitActivate = (mode: LiveGestureMode = 'activate') => {
         // Pack mesh onClick already selected + focused; don't re-activate the
@@ -4101,9 +4272,9 @@ useEffect(() => {
           absX >= SWIPE_DISTANCE_PX &&
           (speed >= SWIPE_VELOCITY || peakSpeedRef.current >= SWIPE_VELOCITY)
         ) {
-          const direction =
-            swipeX !== 0 ? (swipeX < 0 ? 1 : -1) : mx < 0 ? 1 : -1
-          commitSwipe(direction)
+	          const direction =
+	            swipeX !== 0 ? (swipeX < 0 ? 1 : -1) : mx < 0 ? 1 : -1
+	          commitSwipe(direction)
           event?.preventDefault?.()
           return
         }
@@ -4248,24 +4419,24 @@ useEffect(() => {
           horizontal &&
           absX >= SWIPE_DISTANCE_PX * 0.75)
       ) {
-        // swipeX: -1 left, 1 right. Our carousel: left swipe => next (+1).
-        const direction = swipeX !== 0 ? (swipeX < 0 ? 1 : -1) : mx < 0 ? 1 : -1
-        commitSwipe(direction)
-        return
-      }
-
-      // Fallback: long horizontal drag with enough speed on release.
-      // Uses peak speed so a fast flick still counts even if release slows.
-      if (
-        horizontal &&
-        absX >= SWIPE_DISTANCE_PX &&
-        (motionTiltEnabled ||
-          speed >= SWIPE_VELOCITY ||
-          peakSpeedRef.current >= SWIPE_VELOCITY)
-      ) {
-        commitSwipe(mx < 0 ? 1 : -1)
-        return
-      }
+	        // swipeX: -1 left, 1 right. Our carousel: left swipe => next (+1).
+	        const direction = swipeX !== 0 ? (swipeX < 0 ? 1 : -1) : mx < 0 ? 1 : -1
+	        commitSwipe(direction)
+	        return
+	      }
+	
+	      // Fallback: long horizontal drag with enough speed on release.
+	      // Uses peak speed so a fast flick still counts even if release slows.
+	      if (
+	        horizontal &&
+	        absX >= SWIPE_DISTANCE_PX &&
+	        (motionTiltEnabled ||
+	          speed >= SWIPE_VELOCITY ||
+	          peakSpeedRef.current >= SWIPE_VELOCITY)
+	      ) {
+	        commitSwipe(mx < 0 ? 1 : -1)
+	        return
+	      }
 
       // Non-swipe release (including unfinished scrub) eases upright.
       finishGesture('idle')
@@ -4348,6 +4519,10 @@ useEffect(() => {
 		              antialias: !isMobileViewportActive,
 		              alpha: true,
 		              premultipliedAlpha: false,
+		              // Default high-performance fights the pack-face decoder
+		              // for the same GPU slot — the iOS webglcontextlost.
+		              powerPreference: 'low-power',
+		              failIfMajorPerformanceCaveat: false,
 		            }}
 	            onCreated={({ gl, scene, invalidate }) => {
 	              // Keep the WebGL clear fully transparent so the CSS gradient is visible.
@@ -4438,28 +4613,31 @@ isMobile={isMobileViewportActive}
                     type="button"
                     label={revealContinueLabel}
                     costAmount={null}
-                    fontSize={15}
                     strokeWidth={1}
                     onClick={() => onRevealContinue(revealCards)}
                   />
                 </div>
-                {onRevealSaveLater ? (
-                  <button
-                    type="button"
-                    className="motion-reveal__later"
-                    onClick={onRevealSaveLater}
-                  >
-                    {revealSaveLaterLabel}
-                  </button>
-                ) : null}
-                {onRevealSaveAndOpenNext ? (
-                  <button
-                    type="button"
-                    className="motion-reveal__later"
-                    onClick={onRevealSaveAndOpenNext}
-                  >
-                    {revealSaveAndOpenNextLabel}
-                  </button>
+                {onRevealSaveLater || onRevealSaveAndOpenNext ? (
+                  <div className="motion-reveal__later-stack">
+                    {onRevealSaveLater ? (
+                      <button
+                        type="button"
+                        className="motion-reveal__later"
+                        onClick={onRevealSaveLater}
+                      >
+                        {revealSaveLaterLabel}
+                      </button>
+                    ) : null}
+                    {onRevealSaveAndOpenNext ? (
+                      <button
+                        type="button"
+                        className="motion-reveal__later"
+                        onClick={onRevealSaveAndOpenNext}
+                      >
+                        {revealSaveAndOpenNextLabel}
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </>
             ) : revealingCharacterId ? (
@@ -4483,7 +4661,9 @@ isMobile={isMobileViewportActive}
           </div>
         ) : null}
 
-        {!isMobileViewportActive && !revealMode ? (
+        {/* Mobile home uses CSS carousel arrows; WebGL coverflow (creator packs /
+            desktop / cart) still needs these — don't hide on narrow viewports. */}
+        {!revealMode ? (
           <div className="coverflow-nav">
             <button
               type="button"

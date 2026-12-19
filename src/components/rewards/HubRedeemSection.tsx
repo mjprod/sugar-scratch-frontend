@@ -1,5 +1,6 @@
-import { Check, Gift, Loader2, Ticket } from "lucide-react";
+import { Check, Gift, Ticket } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { CtaButton, ctaButtonPropsFromTemplate } from "@/components/cta";
 import { DiamondLottie } from "@/components/ui/DiamondLottie";
 import {
   REDEEM_ERROR_COPY,
@@ -77,15 +78,14 @@ export function HubRedeemSection({
       className="hub-module hub-redeem"
       aria-labelledby="hub-redeem-heading"
     >
-      <h2
-        id="hub-redeem-heading"
-        className="hub-section-label hub-section-label--redeem"
-      >
-        <Ticket className="size-3.5" aria-hidden="true" />
-        {heading}
-      </h2>
-
       <div className="hub-redeem-card">
+        <h2
+          id="hub-redeem-heading"
+          className="hub-section-label hub-section-label--redeem"
+        >
+          <Ticket className="size-3.5" aria-hidden="true" />
+          {heading}
+        </h2>
         <p className="hub-redeem-lead">
           Have a code? Redeem it for your reward.
         </p>
@@ -118,20 +118,17 @@ export function HubRedeemSection({
             aria-describedby={error ? "hub-redeem-error" : undefined}
             className="hub-redeem-input"
           />
-          <button
-            type="submit"
-            disabled={busy || !code.trim()}
-            className="hub-redeem-submit"
-          >
-            {busy ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Loading…
-              </>
-            ) : (
-              "Redeem"
-            )}
-          </button>
+          <div className="hub-redeem-cta">
+            <CtaButton
+              {...ctaButtonPropsFromTemplate("squircleCTA")}
+              fillParent
+              type="submit"
+              disabled={busy || !code.trim()}
+              label={busy ? "Loading…" : "Redeem"}
+              costAmount={null}
+              strokeWidth={1}
+            />
+          </div>
         </form>
 
         {error ? (
@@ -200,10 +197,10 @@ function HubRedeemSuccess({
           <Gift className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold tracking-[-0.01em]">
+          <p className="text-body font-semibold tracking-[-0.01em]">
             {reward.sceneName}
           </p>
-          <p className="mt-0.5 text-[12px] text-white/50">
+          <p className="mt-0.5 text-caption text-white/50">
             From @{reward.creatorHandle} · Unopened Packs
           </p>
         </div>
@@ -212,7 +209,7 @@ function HubRedeemSuccess({
         <button
           type="button"
           onClick={onOpenNow}
-          className="mt-4 h-11 w-full rounded-full bg-white text-[13px] font-semibold text-[oklch(0.147_0.011_285.01)] transition active:scale-[0.98] sm:w-auto sm:px-5"
+          className="mt-4 h-11 w-full rounded-full bg-white text-caption font-semibold text-[oklch(0.147_0.011_285.01)] transition active:scale-[0.98] sm:w-auto sm:px-5"
         >
           Open Now
         </button>

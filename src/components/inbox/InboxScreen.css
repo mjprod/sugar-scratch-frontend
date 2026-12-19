@@ -1,48 +1,81 @@
 /* theme.css rules owned by InboxPage (lazy route CSS). */
+body[data-theme="v8"] .inbox-page {
+  width: 100%;
+  min-height: 0;
+  background: oklch(0.13 0.005 285.67);
+  position: relative;
+}
+
+/* Desktop Inbox sits below the liquid top nav so Back + filter stay visible. */
+@media (min-width: 821px) {
+  body[data-theme="v8"] .app-layout--hud .app-page-shell.inbox-page {
+    padding-top: var(--app-diamond-offset);
+    padding-bottom: var(--space-12);
+  }
+
+  body[data-theme="v8"] .inbox-page .subpage-header {
+    position: static;
+  }
+
+  body[data-theme="v8"] .inbox-header-filter .inbox-filter {
+    width: auto;
+    padding: 0 var(--space-3);
+    border-radius: 999px;
+    justify-content: flex-start;
+  }
+}
+
+/* Mobile Inbox keeps the liquid bottom dock — clear the footer chrome. */
+@media (max-width: 820.98px) {
+  body[data-theme="v8"] .app-page-shell.inbox-page {
+    padding-bottom: var(--app-footer-offset);
+  }
+}
+
 body[data-theme="v8"] .inbox-page .app-page-shell-inner {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
 }
-@media (min-width: 769px) {
+
+body[data-theme="v8"] .inbox-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+  border: 1px solid oklch(1 0 0 / 0.12);
+  background: oklch(1 0 0 / 0.04);
+  color: oklch(1 0 0 / 0.62);
+  font-size: var(--text-title);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+body[data-theme="v8"] .inbox-header-filter .inbox-filter {
+  padding: 0;
+  width: 40px;
+  justify-content: center;
+  border-radius: 12px;
+}
+
+body[data-theme="v8"] .inbox-filter.is-active {
+  border-color: oklch(0.639 0.256 9.89 / 0.55);
+  background: oklch(0.639 0.256 9.89 / 0.16);
+  color: oklch(0.86 0.08 354.31);
+}
+@media (min-width: 821px) {
 
   body[data-theme="v8"] .inbox-header-filter .inbox-filter-label {
     display: inline;
   }
 }
 
-body[data-theme="v8"] .inbox-unread-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: oklch(0.688 0.215 4.09);
-  box-shadow: 0 0 8px oklch(0.688 0.215 4.09 / 0.55);
-}
-
 body[data-theme="v8"] .inbox-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-body[data-theme="v8"] .inbox-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-body[data-theme="v8"] .inbox-section-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: oklch(1 0 0 / 0.55);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 body[data-theme="v8"] .inbox-header-filter .inbox-filter-label {
@@ -70,9 +103,9 @@ body[data-theme="v8"] .inbox-item {
   display: grid;
   grid-template-columns: 6px 44px minmax(0, 1fr) auto 16px;
   align-items: center;
-  gap: 10px 12px;
+  gap: var(--space-2-5) var(--space-3);
   width: 100%;
-  padding: 14px 14px;
+  padding: var(--space-3-5) var(--space-3-5);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -90,7 +123,7 @@ body[data-theme="v8"] .inbox-item:hover .inbox-item-chevron {
 }
 
 body[data-theme="v8"] .inbox-item:focus-visible {
-  outline: 2px solid oklch(0.711 0.203 357.66 / 0.7);
+  outline: 2px solid oklch(0.639 0.256 9.89 / 0.7);
   outline-offset: -2px;
 }
 
@@ -114,7 +147,7 @@ body[data-theme="v8"] .inbox-thumb {
 
 body[data-theme="v8"] .inbox-thumb--avatar {
   border-radius: 999px;
-  border: 1px solid oklch(0.711 0.203 357.66 / 0.35);
+  border: 1px solid oklch(0.639 0.256 9.89 / 0.35);
 }
 
 body[data-theme="v8"] .inbox-thumb--pack {
@@ -135,7 +168,7 @@ body[data-theme="v8"] .inbox-thumb--icon.is-bell {
 }
 
 body[data-theme="v8"] .inbox-thumb--icon.is-gift {
-  background: oklch(0.656 0.212 354.31 / 0.18);
+  background: oklch(0.639 0.256 9.89 / 0.18);
   color: oklch(0.823 0.11 346.02);
 }
 
@@ -163,7 +196,7 @@ body[data-theme="v8"] .inbox-item-body {
 
 body[data-theme="v8"] .inbox-item-title {
   color: oklch(1 0 0);
-  font-size: 0.95rem;
+  font-size: var(--text-title);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.25;
@@ -171,7 +204,7 @@ body[data-theme="v8"] .inbox-item-title {
 
 body[data-theme="v8"] .inbox-item-subtitle {
   color: oklch(1 0 0 / 0.48);
-  font-size: 0.8rem;
+  font-size: var(--text-title);
   line-height: 1.35;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -181,7 +214,7 @@ body[data-theme="v8"] .inbox-item-subtitle {
 
 body[data-theme="v8"] .inbox-item-time {
   color: oklch(1 0 0 / 0.38);
-  font-size: 0.72rem;
+  font-size: var(--text-title);
   font-weight: 500;
   white-space: nowrap;
   justify-self: end;
@@ -197,14 +230,34 @@ body[data-theme="v8"] .inbox-item-chevron {
 body[data-theme="v8"] .inbox-empty-wrap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
+}
+
+@media (min-width: 821px) {
+  body[data-theme="v8"] .inbox-page.app-page-shell--secondary {
+    min-height: 100dvh;
+  }
+
+  body[data-theme="v8"] .inbox-page .app-page-shell-inner {
+    flex: 1;
+    min-height: 0;
+  }
+
+  body[data-theme="v8"] .inbox-empty-wrap {
+    flex: 1;
+  }
+
+  body[data-theme="v8"] .inbox-empty-wrap .app-empty {
+    flex: 1;
+    min-height: 0;
+  }
 }
 
 @media (max-width: 1023px) {
   body[data-theme="v8"] .inbox-item {
     grid-template-columns: 6px 40px minmax(0, 1fr) auto 14px;
-    gap: 8px 10px;
-    padding: 12px;
+    gap: var(--space-2) var(--space-2-5);
+    padding: var(--space-3);
   }
 
   body[data-theme="v8"] .inbox-thumb {
@@ -213,16 +266,83 @@ body[data-theme="v8"] .inbox-empty-wrap {
   }
 
   body[data-theme="v8"] .inbox-item-title {
-    font-size: 0.9rem;
+    font-size: var(--text-title);
   }
 }
 
 body[data-theme="v8"] .inbox-empty-wrap {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
-body[data-theme="v8"] .inbox-empty-wrap .inbox-section-head {
-  margin-bottom: 0;
+body[data-theme="v8"] .inbox-item--skeleton {
+  pointer-events: none;
+  cursor: default;
+}
+
+body[data-theme="v8"] .inbox-skeleton-thumb {
+  border-radius: 12px;
+  background: oklch(1 0 0 / 0.08);
+  animation: inbox-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+body[data-theme="v8"] .inbox-skeleton-line {
+  display: block;
+  border-radius: 6px;
+  background: oklch(1 0 0 / 0.08);
+  animation: inbox-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+body[data-theme="v8"] .inbox-skeleton-line.is-title {
+  width: 56%;
+  height: 14px;
+}
+
+body[data-theme="v8"] .inbox-skeleton-line.is-sub {
+  width: 78%;
+  height: 11px;
+  margin-top: var(--space-1);
+  opacity: 0.75;
+}
+
+body[data-theme="v8"] .inbox-skeleton-line.is-time {
+  width: 36px;
+  height: 10px;
+  justify-self: end;
+}
+
+body[data-theme="v8"] .inbox-skeleton-chevron {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: oklch(1 0 0 / 0.06);
+  justify-self: center;
+}
+
+@keyframes inbox-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="v8"] .inbox-skeleton-thumb,
+  body[data-theme="v8"] .inbox-skeleton-line {
+    animation: none;
+  }
+}
+
+body[data-theme="v8"] .app-empty-art:has(.inbox-empty-art) {
+  width: auto;
+  height: auto;
+}
+
+body[data-theme="v8"] .inbox-empty-art {
+  display: block;
+  width: 11rem;
+  height: auto;
 }

@@ -2,10 +2,10 @@
 /* Category Leaderboard — same panel system as Continue Collecting */
 body[data-theme="v8"] .category-leaderboard-tabs {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   overflow-x: auto;
-  margin-bottom: 12px;
-  padding-bottom: 2px;
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-0-5);
   scrollbar-width: none;
 }
 
@@ -21,25 +21,40 @@ body[data-theme="v8"] .category-leaderboard-tab:focus-visible {
 body[data-theme="v8"] .category-leaderboard-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   transition: opacity 180ms ease;
 }
 
 body[data-theme="v8"] .category-leaderboard-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
   margin: 0;
-  padding: 20px 12px;
+  padding: var(--space-5) var(--space-3);
   border: 1px dashed oklch(1 0 0 / 0.1);
   border-radius: 14px;
-  color: oklch(1 0 0 / 0.45);
-  font-size: 13px;
   text-align: center;
+}
+
+body[data-theme="v8"] .category-leaderboard-empty-art {
+  display: block;
+  width: 9rem;
+  height: auto;
+  rotate: -9deg;
+}
+
+body[data-theme="v8"] .category-leaderboard-empty-copy {
+  margin: 0;
+  color: oklch(1 0 0 / 0.45);
+  font-size: var(--text-caption);
 }
 
 body[data-theme="v8"] .category-leaderboard-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--space-2-5);
+  padding: var(--space-2-5);
   border: 1px solid oklch(1 0 0 / 0.06);
   border-radius: 14px;
   background: oklch(1 0 0 / 0.03);
@@ -54,7 +69,7 @@ body[data-theme="v8"] .category-leaderboard-rank {
   width: 22px;
   flex-shrink: 0;
   color: oklch(1 0 0 / 0.4);
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -86,7 +101,7 @@ body[data-theme="v8"] .category-leaderboard-info {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   flex: 1;
   padding: 0;
@@ -115,15 +130,21 @@ body[data-theme="v8"] .category-leaderboard-stats {
 
 body[data-theme="v8"] .category-leaderboard-pack {
   color: oklch(1 0 0);
-  font-size: 13px;
+  font-size: var(--text-title);
   font-weight: 600;
   letter-spacing: 0.26px;
 }
 
-body[data-theme="v8"] .category-leaderboard-author,
+body[data-theme="v8"] .category-leaderboard-author {
+  color: oklch(1 0 0 / 0.7);
+  font-size: var(--text-title);
+  font-weight: 400;
+  letter-spacing: 0.24px;
+}
+
 body[data-theme="v8"] .category-leaderboard-stats {
   color: oklch(1 0 0 / 0.7);
-  font-size: 11px;
+  font-size: var(--text-title);
   font-weight: 400;
   letter-spacing: 0.24px;
 }
@@ -133,7 +154,7 @@ body[data-theme="v8"] .category-leaderboard-actions {
   flex-shrink: 0;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 /* Slot for parent-filled squircle CTA (leaderboard Play). */
@@ -154,13 +175,26 @@ body[data-theme="v8"] .category-leaderboard {
 }
 
 body[data-theme="v8"] .category-leaderboard.rank-leaderboard {
-  margin-top: 2rem;
+  margin-top: var(--gap-section);
+}
+
+body[data-theme="v8"] .home-v2 .category-leaderboard.is-title-sentence.rank-leaderboard .continue-collecting-header {
+  margin-bottom: var(--space-5);
+}
+
+body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board.rank-leaderboard .category-leaderboard-tabs {
+  margin-bottom: var(--space-5);
 }
 
 /* Category leaderboard title sentence-ish on v2 */
-body[data-theme="v8"] .home-v2 .category-leaderboard .continue-collecting-title {
+body[data-theme="v8"] .home-v2 .category-leaderboard.is-title-sentence.rank-leaderboard .continue-collecting-title {
+  font-family: var(--font-maytra);
+  color: var(--color-page-title);
   text-transform: none;
-  letter-spacing: 0.28px;
+  letter-spacing: 0;
+  font-size: var(--text-page);
+  font-weight: 400;
+  line-height: var(--text-page--line-height);
 }
 
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-tabs::-webkit-scrollbar {
@@ -169,7 +203,7 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
 
 @media (min-width: 1024px) {
   body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-tabs {
-    padding-inline-end: 2rem;
+    padding-inline-end: var(--space-8);
   }
 }
 
@@ -242,11 +276,11 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-tab.is-active {
   border-color: rgba(255, 3, 121, 0.2);
   background-image: linear-gradient(
-    180deg,
-    rgba(170, 0, 79, 0.41) 0%,
+    45deg,
+    color-mix(in srgb, var(--color-rose-dark) 41%, transparent) 0%,
     rgba(68, 0, 32, 0.175) 23.558%,
     rgba(0, 0, 0, 0.5) 50.001%,
-    rgba(169, 0, 79, 0.41) 84.617%
+    color-mix(in srgb, var(--color-rose-dark) 41%, transparent) 84.617%
   );
   background-color: transparent;
   color: #fff;
@@ -259,18 +293,18 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
 }
 
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-list {
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 /* Figma 4thPlace+ neutral cards (9:147). */
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-row {
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3-5);
   border-radius: 20px;
   border: 1px solid #201c2a;
   background-color: #0b0b12;
   background-image: linear-gradient(
-    103.75deg,
+    201deg,
     rgba(25, 17, 39, 0.2) 2.4985%,
     rgb(11, 11, 18) 100%
   );
@@ -282,7 +316,7 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
   border-color: rgba(102, 74, 9, 0.75);
   background-color: #000;
   background-image: linear-gradient(
-    253.59deg,
+    201deg,
     rgba(169, 118, 0, 0.41) 15.693%,
     rgba(0, 0, 0, 0.5) 50.182%,
     rgba(68, 0, 32, 0.175) 76.529%,
@@ -295,7 +329,7 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
   border-color: rgba(81, 101, 102, 0.75);
   background-color: #000;
   background-image: linear-gradient(
-    72.63deg,
+    201deg,
     rgba(153, 169, 170, 0.41) 0%,
     rgba(61, 67, 68, 0.175) 23.558%,
     rgba(0, 0, 0, 0.5) 50.001%,
@@ -308,7 +342,7 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
   border-color: rgba(102, 56, 41, 0.75);
   background-color: #000;
   background-image: linear-gradient(
-    252.15deg,
+    201deg,
     rgba(169, 93, 68, 0.41) 15.217%,
     rgba(0, 0, 0, 0.5) 49.46%,
     rgba(68, 37, 27, 0.175) 75.617%,
@@ -322,7 +356,7 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
   width: 29px;
   min-width: 29px;
   height: 29px;
-  font-size: 16px;
+  font-size: var(--text-title);
   font-weight: 700;
   line-height: 1;
 }
@@ -370,22 +404,30 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
 
 /* Figma pack text container (9:60) — 1 column, 3 rows, 4px gap. */
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-info {
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-pack {
-  font-family: Inter, system-ui, sans-serif;
-  font-size: 13px;
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--text-title);
   font-weight: 600;
   letter-spacing: 0.26px;
   color: #fff;
   line-height: normal;
 }
 
-body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-author,
+body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-author {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--text-title);
+  font-weight: 400;
+  letter-spacing: 0.24px;
+  color: rgba(255, 255, 255, 0.7);
+  line-height: normal;
+}
+
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-stats {
-  font-family: Inter, system-ui, sans-serif;
-  font-size: 11px;
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--text-title);
   font-weight: 400;
   letter-spacing: 0.24px;
   color: rgba(255, 255, 255, 0.7);
@@ -395,7 +437,7 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-actions {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-play {
@@ -403,4 +445,20 @@ body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-le
   min-width: 88px;
   height: 34px;
   min-height: 34px;
+}
+
+@media (min-width: 1024px) {
+  body[data-theme="v8"] .category-leaderboard-play,
+  body[data-theme="v8"] .home-v2 .category-leaderboard.is-figma-board .category-leaderboard-play {
+    width: 116px;
+    min-width: 116px;
+  }
+}
+
+body[data-theme="v8"] .home-v2:has(.rank-leaderboard) .home-page-inner {
+  flex: 1 0 auto;
+}
+
+body[data-theme="v8"] .home-v2:has(.rank-leaderboard) .home-site-footer {
+  margin-top: auto;
 }
