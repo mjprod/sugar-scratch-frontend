@@ -8,6 +8,7 @@ import {
   buildProfileThemeMotionSlides,
   profileDeckThemesFromCatalog,
   sceneMediaForGirl,
+  themeKeyedMedia,
   themeMoviesFromCatalog,
   themeStickersFromCatalog,
 } from "./creatorThemeMotionSlides.ts";

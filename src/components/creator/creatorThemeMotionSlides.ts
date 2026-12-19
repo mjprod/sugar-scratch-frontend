@@ -2,6 +2,7 @@ import {
   packItemToIteration,
   type Iteration,
 } from "@/features/packs/types";
+import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import { canonicalThemeKey } from "@/services/collection";
 
 /** Profile coverflow theme order. */
@@ -113,8 +114,10 @@ export function themeKeyedMedia(
   for (const [themeId, url] of Object.entries(byThemeId)) {
     const trimmed = url?.trim() || "";
     if (!trimmed) continue;
+    const normalized = normalizeMediaUrl(trimmed);
+    if (!normalized) continue;
     const key = canonicalThemeKey(themeId);
-    if (key && !map[key]) map[key] = trimmed;
+    if (key && !map[key]) map[key] = normalized;
   }
   return map;
 }
